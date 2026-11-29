@@ -1,4 +1,4 @@
-import { sanitizeHtml } from "../../utils/sanitizeHtml";
+import { sanitizeBody, sanitizeHtml } from "../../utils/sanitizeHtml";
 
 describe("sanitizeHtml", () => {
 	it("Should keep allowed tags and attributes", () => {
@@ -163,5 +163,37 @@ describe("sanitizeHtml", () => {
 		// Assert
 
 		expect(actual).toBe('<img src="//cdn.example.com/a.png">');
+	});
+});
+
+describe("sanitizeBody", () => {
+	it("Should keep every block when the body has more blocks than a call takes arguments", () => {
+		// Arrange
+
+		const doc = document.implementation.createHTMLDocument();
+		doc.body.innerHTML = "<p>a</p>".repeat(200_000);
+
+		// Act
+
+		const actual = sanitizeBody(doc.body);
+
+		// Assert
+
+		expect(actual.childElementCount).toBe(200_000);
+	});
+
+	it("Should drop disallowed tags and keep their content", () => {
+		// Arrange
+
+		const doc = document.implementation.createHTMLDocument();
+		doc.body.innerHTML = "<p>a<script>x()</script></p><custom>b</custom>";
+
+		// Act
+
+		const actual = sanitizeBody(doc.body);
+
+		// Assert
+
+		expect(actual.innerHTML).toBe("<p>a</p>b");
 	});
 });

@@ -6,13 +6,13 @@ use thiserror::Error;
 
 use crate::SourceError;
 use crate::backend::dto::backend_dto::{UpdatePasswordDto, UserInformationDto};
-use crate::generated_code::{ChangeBatch, PullResponse};
+use crate::generated_code::{ChangeBatch, PullResponse, PushResponse};
 
 #[derive(Error, Debug)]
 pub enum AmberBackendClientError {
     #[error("Invalid credentials!")]
     InvalidCredentials,
-    #[error("Unauthorized!")]
+    #[error("Your session has ended, please sign in again")]
     Unauthorized,
     #[error("The server responded with {status}: {detail}")]
     UnexpectedResponse { status: u16, detail: String },
@@ -93,7 +93,11 @@ pub trait AmberBackendClient: Send + Sync {
     async fn update_password(&self, dto: UpdatePasswordDto) -> Result<(), AmberBackendClientError>;
 
     /// Pushes this device's local changes to the backend.
-    async fn push_changes(&self, batch: ChangeBatch) -> Result<(), AmberBackendClientError>;
+    /// The server seqs the push wrote, or `None` from a backend that doesn't report them.
+    async fn push_changes(
+        &self,
+        batch: &ChangeBatch,
+    ) -> Result<Option<PushResponse>, AmberBackendClientError>;
 
     /// Pulls remote changes since `since_server_seq` (`None` for a full pull).
     async fn pull_changes(

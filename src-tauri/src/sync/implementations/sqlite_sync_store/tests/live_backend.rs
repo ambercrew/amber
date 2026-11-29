@@ -42,6 +42,14 @@ impl SecretsRepository for MemorySecrets {
         self.0.lock().unwrap().insert(key.into(), value.into());
         Ok(())
     }
+
+    async fn set_secrets(&self, entries: &[(&str, &str)]) -> Result<(), SecretsRepositoryError> {
+        let mut map = self.0.lock().unwrap();
+        for (key, value) in entries {
+            map.insert((*key).into(), (*value).into());
+        }
+        Ok(())
+    }
 }
 
 /// A small xorshift, so a failing run can be replayed from its seed.

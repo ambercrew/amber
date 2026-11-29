@@ -2,13 +2,19 @@ use tauri::{App, WebviewWindowBuilder};
 
 use crate::AppRuntime;
 
-// Alloy style has no Chrome accelerators, so F12 is scripted; the runtime already scripts Ctrl+Shift+I.
+// Alloy style has no Chrome accelerators, so F12 (dev tools) and F5 (reload) are scripted in
+// development; the runtime already scripts Ctrl+Shift+I.
 #[cfg(all(feature = "cef", debug_assertions))]
-const F12_DEVTOOLS_SCRIPT: &str = r#"
+const DEV_SHORTCUTS_SCRIPT: &str = r#"
 document.addEventListener("keydown", event => {
-    if (event.key !== "F12" || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
-    event.preventDefault();
-    window.__TAURI_INTERNALS__.invoke("plugin:webview|internal_toggle_devtools");
+    if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+    if (event.key === "F12") {
+        event.preventDefault();
+        window.__TAURI_INTERNALS__.invoke("plugin:webview|internal_toggle_devtools");
+    } else if (event.key === "F5") {
+        event.preventDefault();
+        location.reload();
+    }
 });
 "#;
 
@@ -23,7 +29,7 @@ pub fn create_config_windows(app: &App<AppRuntime>) -> tauri::Result<()> {
             builder.browser_runtime_style(RuntimeStyle::Alloy)
         };
         #[cfg(all(feature = "cef", debug_assertions))]
-        let builder = builder.initialization_script(F12_DEVTOOLS_SCRIPT);
+        let builder = builder.initialization_script(DEV_SHORTCUTS_SCRIPT);
         #[cfg_attr(not(feature = "cef"), expect(unused_variables))]
         let window = builder.build()?;
         #[cfg(feature = "cef")]

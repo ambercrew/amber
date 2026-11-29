@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::PathBuf};
 
 use async_trait::async_trait;
-use tokio::fs;
+use tokio::{fs, io::AsyncWriteExt, sync::Mutex};
 
 use crate::{
     infrastructure::value_objects::app_data_directory::AppDataDirectory,
@@ -15,12 +15,16 @@ const SECRETS_FILE_NAME: &str = ".dev.secrets";
 
 pub struct DiskSecretsRepository {
     path: PathBuf,
+    /// Serializes reads and read-modify-writes: concurrent saves would drop each other's keys, and on
+    /// Windows a rename over a file being read fails.
+    lock: Mutex<()>,
 }
 
 impl DiskSecretsRepository {
     pub fn new(app_data_directory: &AppDataDirectory) -> Self {
         Self {
             path: app_data_directory.get_path().join(SECRETS_FILE_NAME),
+            lock: Mutex::new(()),
         }
     }
 
@@ -36,19 +40,35 @@ impl DiskSecretsRepository {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent).await?;
         }
-        fs::write(&self.path, serde_json::to_string(map).unwrap()).await
+        // Written and synced beside the file, then renamed over it, so a crash or power cut
+        // mid-write leaves the old secrets rather than a truncated file that loses all of them.
+        let temp_path = self.path.with_extension("tmp");
+        let mut file = fs::File::create(&temp_path).await?;
+        file.write_all(serde_json::to_string(map).unwrap().as_bytes())
+            .await?;
+        file.sync_all().await?;
+        drop(file);
+        fs::rename(&temp_path, &self.path).await
     }
 }
 
 #[async_trait]
 impl SecretsRepository for DiskSecretsRepository {
     async fn get_secret(&self, key: &str) -> Option<String> {
+        let _guard = self.lock.lock().await;
         self.read_all().await.remove(key)
     }
 
     async fn set_secret(&self, key: &str, value: &str) -> Result<(), SecretsRepositoryError> {
+        self.set_secrets(&[(key, value)]).await
+    }
+
+    async fn set_secrets(&self, entries: &[(&str, &str)]) -> Result<(), SecretsRepositoryError> {
+        let _guard = self.lock.lock().await;
         let mut map = self.read_all().await;
-        map.insert(key.to_string(), value.to_string());
+        for (key, value) in entries {
+            map.insert(key.to_string(), value.to_string());
+        }
         self.write_all(&map)
             .await
             .map_err(|e| SecretsRepositoryError::CannotSave(Box::new(e)))
@@ -57,6 +77,8 @@ impl SecretsRepository for DiskSecretsRepository {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use crate::test_utils::create_temp_directory;
 
     use super::*;
@@ -96,6 +118,54 @@ mod tests {
         // Assert
 
         assert_eq!(repo.get_secret("key").await.as_deref(), Some("new"));
+    }
+
+    #[tokio::test]
+    async fn set_secrets_multiple_entries_all_persisted_to_disk() {
+        // Arrange
+
+        let dir = AppDataDirectory::new(create_temp_directory().await);
+        let repo = DiskSecretsRepository::new(&dir);
+        repo.set_secret("other", "kept").await.unwrap();
+
+        // Act
+
+        repo.set_secrets(&[("a", "1"), ("b", "2")]).await.unwrap();
+
+        // Assert
+
+        let repo2 = DiskSecretsRepository::new(&dir);
+        assert_eq!(repo2.get_secret("a").await.as_deref(), Some("1"));
+        assert_eq!(repo2.get_secret("b").await.as_deref(), Some("2"));
+        assert_eq!(repo2.get_secret("other").await.as_deref(), Some("kept"));
+    }
+
+    #[tokio::test]
+    async fn set_secrets_concurrent_saves_all_persisted_to_disk() {
+        // Arrange
+
+        let dir = AppDataDirectory::new(create_temp_directory().await);
+        let repo = Arc::new(DiskSecretsRepository::new(&dir));
+
+        // Act
+
+        let saves = (0..20).map(|i| {
+            let repo = repo.clone();
+            tokio::spawn(async move { repo.set_secret(&format!("key-{i}"), "value").await })
+        });
+        for save in saves.collect::<Vec<_>>() {
+            save.await.unwrap().unwrap();
+        }
+
+        // Assert
+
+        let repo2 = DiskSecretsRepository::new(&dir);
+        for i in 0..20 {
+            assert_eq!(
+                repo2.get_secret(&format!("key-{i}")).await.as_deref(),
+                Some("value")
+            );
+        }
     }
 
     #[tokio::test]

@@ -5,6 +5,7 @@ import { buildUpdateSettingsRequest } from "../../api/settings/dto/updateSetting
 import { AppDispatch, RootState } from "../store";
 import { sync, withoutSync } from "../sync/syncActions";
 import { loadUserState } from "../user/userActions";
+import { hideSessionEndedNotice } from "../user/sessionEnded";
 import { UserInformationDto } from "../../api/backend/dto/userInformationDto";
 import { setUserInformation } from "../user/userReducer";
 import { saveCachedUserInformation } from "../user/userInformationCache";
@@ -102,6 +103,7 @@ async function loadAppState(
 	const elementTreePromise = dispatch(loadElementTree());
 
 	if (userInformationDto) {
+		hideSessionEndedNotice();
 		saveCachedUserInformation(userInformationDto);
 		dispatch(setUserInformation(userInformationDto));
 	} else {

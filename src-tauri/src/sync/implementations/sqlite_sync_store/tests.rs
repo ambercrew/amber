@@ -749,6 +749,80 @@ async fn mark_pushed_advances_cursor() {
 }
 
 #[tokio::test]
+async fn skip_pushed_server_seqs_cursor_at_previous_moves_to_last() {
+    // Arrange
+
+    let injector = create_test_injector().await;
+    let scope = injector.start_scope();
+    let store = scope.resolve::<dyn SyncStore>().await;
+    store.set_last_pulled_server_seq(10).await.unwrap();
+
+    // Act
+
+    let moved = store.skip_pushed_server_seqs(10, 15).await.unwrap();
+
+    // Assert
+
+    assert!(moved);
+    assert_eq!(Some(15), store.get_last_pulled_server_seq().await.unwrap());
+}
+
+#[tokio::test]
+async fn skip_pushed_server_seqs_cursor_behind_previous_keeps_cursor() {
+    // Arrange
+
+    let injector = create_test_injector().await;
+    let scope = injector.start_scope();
+    let store = scope.resolve::<dyn SyncStore>().await;
+    store.set_last_pulled_server_seq(8).await.unwrap();
+
+    // Act
+
+    let moved = store.skip_pushed_server_seqs(10, 15).await.unwrap();
+
+    // Assert
+
+    assert!(!moved);
+    assert_eq!(Some(8), store.get_last_pulled_server_seq().await.unwrap());
+}
+
+#[tokio::test]
+async fn skip_pushed_server_seqs_no_cursor_and_first_push_moves_to_last() {
+    // Arrange
+
+    let injector = create_test_injector().await;
+    let scope = injector.start_scope();
+    let store = scope.resolve::<dyn SyncStore>().await;
+
+    // Act
+
+    let moved = store.skip_pushed_server_seqs(0, 3).await.unwrap();
+
+    // Assert
+
+    assert!(moved);
+    assert_eq!(Some(3), store.get_last_pulled_server_seq().await.unwrap());
+}
+
+#[tokio::test]
+async fn skip_pushed_server_seqs_no_cursor_and_earlier_pushes_keeps_no_cursor() {
+    // Arrange
+
+    let injector = create_test_injector().await;
+    let scope = injector.start_scope();
+    let store = scope.resolve::<dyn SyncStore>().await;
+
+    // Act
+
+    let moved = store.skip_pushed_server_seqs(4, 6).await.unwrap();
+
+    // Assert
+
+    assert!(!moved);
+    assert_eq!(None, store.get_last_pulled_server_seq().await.unwrap());
+}
+
+#[tokio::test]
 async fn row_mode_insert_blob_value_returns_error() {
     // Arrange
 
@@ -4062,7 +4136,7 @@ mod multi_device {
     use crate::backend::clients::amber_backend_client::{
         AmberBackendClient, AmberBackendClientError, MockAmberBackendClient,
     };
-    use crate::generated_code::{CellChange, ChangeBatch, PullResponse};
+    use crate::generated_code::{CellChange, ChangeBatch, PullResponse, PushResponse};
     use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
     use crate::infrastructure::value_objects::db_transaction::DbTransaction;
     use crate::sync::engine::SyncEngine;
@@ -4093,10 +4167,12 @@ mod multi_device {
     }
 
     impl FakeServer {
-        fn push(&self, batch: ChangeBatch) {
+        /// Like the backend, answers with the run of seqs it wrote.
+        fn push(&self, batch: &ChangeBatch) -> PushResponse {
             std::thread::sleep(*self.latency.lock().unwrap());
             let mut state = self.state.lock().unwrap();
-            let mut cells = batch.cells;
+            let previous_server_seq = state.last_seq;
+            let mut cells = batch.cells.clone();
             cells.sort_by_key(|cell| cell.col != merge::DELETED_COL);
             for cell in cells {
                 let key = (cell.tbl.clone(), cell.row_id.clone(), cell.col.clone());
@@ -4129,6 +4205,10 @@ mod multi_device {
                 state.last_seq += 1;
                 let seq = state.last_seq;
                 state.cells.insert(key, (cell, seq));
+            }
+            PushResponse {
+                previous_server_seq,
+                last_server_seq: state.last_seq,
             }
         }
 
@@ -4176,10 +4256,9 @@ mod multi_device {
         async fn new(server: &Arc<FakeServer>) -> Self {
             let mut client = MockAmberBackendClient::new();
             let pushing = server.clone();
-            client.expect_push_changes().returning(move |batch| {
-                pushing.push(batch);
-                Ok(())
-            });
+            client
+                .expect_push_changes()
+                .returning(move |batch| Ok(Some(pushing.push(batch))));
             let pulling = server.clone();
             client
                 .expect_pull_changes()

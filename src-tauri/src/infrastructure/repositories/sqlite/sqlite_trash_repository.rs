@@ -57,12 +57,14 @@ impl TrashRepository for SqliteTrashRepository {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
 
+        // The `+`s in these walks keep SQLite on the parent index: the trash indexes match nearly every
+        // row, and visiting them per step took 40 s on a 30k-element tree.
         let rows = sqlx::query!(
             r#"WITH RECURSIVE subtree(element_id) AS (
                 SELECT element_id FROM meta WHERE element_id = $1
                 UNION ALL
                 SELECT m.element_id FROM meta m JOIN subtree s ON m.parent_id = s.element_id
-                WHERE m.trashed_root = 0
+                WHERE +m.trashed_root = 0
             )
             UPDATE meta
             SET trashed_at = NULL,
@@ -91,7 +93,7 @@ impl TrashRepository for SqliteTrashRepository {
                 WHERE trashed_root = 1 AND trashed_at IS NOT NULL
                 UNION ALL
                 SELECT s.root_id, m.element_id FROM meta m JOIN subtrees s ON m.parent_id = s.element_id
-                WHERE m.trashed_root = 0
+                WHERE +m.trashed_root = 0
             )
             SELECT
                 m.element_id as "element_id: uuid::fmt::Hyphenated",
@@ -155,7 +157,7 @@ impl TrashRepository for SqliteTrashRepository {
                 UNION ALL
                 SELECT child.element_id, c.trashed_at
                 FROM meta child JOIN cascade c ON child.parent_id = c.element_id
-                WHERE child.trashed_at IS NULL
+                WHERE +child.trashed_at IS NULL
             )
             UPDATE meta
             SET trashed_at = (

@@ -807,6 +807,7 @@ function signedInStore() {
 		user: {
 			isSignedIn: true,
 			isOffline: false,
+			isSessionEnded: false,
 			userInformation: { isEmailVerified: true } as UserInformationDto,
 		},
 	});

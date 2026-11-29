@@ -66,6 +66,11 @@ impl SyncStore for SqliteSyncStore {
         push_pull::set_last_pulled_server_seq(guard.as_mut(), seq).await
     }
 
+    async fn skip_pushed_server_seqs(&self, previous: i64, last: i64) -> Result<bool, SyncError> {
+        let mut guard = self.tx.lock().await;
+        push_pull::skip_pushed_server_seqs(guard.as_mut(), previous, last).await
+    }
+
     async fn stage_remote(&self, batch: ChangeBatch) -> Result<(), SyncError> {
         let sync_clock = self.db_pool.sync_clock().await;
         let mut guard = self.tx.lock().await;

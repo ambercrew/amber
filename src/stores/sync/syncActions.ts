@@ -22,6 +22,7 @@ import {
 	selectUserInformation,
 } from "../user/userSelectors";
 import { setOnline } from "../user/userReducer";
+import { endSessionIfRejected } from "../user/sessionEnded";
 
 export interface SyncOptions {
 	skipIfKnownOffline?: boolean;
@@ -116,7 +117,9 @@ export function sync(options?: SyncOptions) {
 		} catch (e) {
 			// eslint-disable-next-line no-console
 			console.error(e);
-			notifications.show({ message: errorToString(e), color: "red" });
+			// An ended session gets its own notice instead of the error.
+			if (!(await dispatch(endSessionIfRejected())))
+				notifications.show({ message: errorToString(e), color: "red" });
 			return false;
 		} finally {
 			try {

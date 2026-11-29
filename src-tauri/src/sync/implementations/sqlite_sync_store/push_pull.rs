@@ -139,3 +139,32 @@ pub(super) async fn set_last_pulled_server_seq(
 
     Ok(())
 }
+
+/// Writes without reading first, so the transaction never holds a stale snapshot.
+pub(super) async fn skip_pushed_server_seqs(
+    tx: &mut SqliteConnection,
+    previous: i64,
+    last: i64,
+) -> Result<bool, SyncError> {
+    let updated =
+        sqlx::query("UPDATE local_configurations SET value = ?3 WHERE name = ?1 AND value = ?2")
+            .bind(LAST_PULLED_SERVER_SEQ_CONFIG)
+            .bind(previous.to_string())
+            .bind(last.to_string())
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+    if updated > 0 || previous != 0 {
+        return Ok(updated > 0);
+    }
+
+    let inserted = sqlx::query(
+        "INSERT INTO local_configurations(name, value) VALUES (?1, ?2) ON CONFLICT(name) DO NOTHING",
+    )
+    .bind(LAST_PULLED_SERVER_SEQ_CONFIG)
+    .bind(last.to_string())
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    Ok(inserted > 0)
+}

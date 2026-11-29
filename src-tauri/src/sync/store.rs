@@ -38,6 +38,10 @@ pub trait SyncStore: Send + Sync {
 
     async fn set_last_pulled_server_seq(&self, seq: i64) -> Result<(), SyncError>;
 
+    /// Moves the pull cursor from `previous` to `last` (no cursor counting as 0) when it's at `previous`,
+    /// so the cells a push just wrote aren't pulled back. Returns whether it moved.
+    async fn skip_pushed_server_seqs(&self, previous: i64, last: i64) -> Result<bool, SyncError>;
+
     /// Stores a pulled page for `take_staged`, advancing the HLC clock past it. Errors, staging nothing, on a
     /// page from a device on a newer schema.
     async fn stage_remote(&self, batch: ChangeBatch) -> Result<(), SyncError>;

@@ -64,8 +64,8 @@ impl DefaultSyncEngine {
     /// Its transactions are short, commit before any network call and write before they read, so the
     /// app's own writes go on during a sync and neither side fails on a stale snapshot.
     async fn sync_inner(&self) -> Result<SyncOutcome, SyncError> {
-        // Pull first so the server doesn't echo back what we're about to push. What a failed pull staged
-        // is applied too, as each page was refused or staged whole.
+        // Pull first, so a push's cells come right after the cursor and `push` can skip them. What a
+        // failed pull staged is applied too, as each page was refused or staged whole.
         let pulled = self.pull().await;
         let mut outcome = SyncOutcome::new();
         let applied = self.apply_staged(&mut outcome).await;
@@ -90,20 +90,45 @@ impl DefaultSyncEngine {
         let batch = self.store.changes_since_last_push().await?;
         self.commit().await?;
 
-        for chunk in Self::chunk_by_size(batch.cells, MAX_PUSH_BATCH_BYTES) {
-            let up_to_hlc = chunk.last().map(|cell| Hlc::parse(&cell.hlc)).transpose()?;
-            let Some(up_to_hlc) = up_to_hlc else {
+        let batches = Self::chunk_by_size(batch.cells, MAX_PUSH_BATCH_BYTES);
+        if !batches.is_empty() {
+            let bytes: usize = batches
+                .iter()
+                .flat_map(|b| &b.cells)
+                .map(|c| c.encoded_len())
+                .sum();
+            log::info!(
+                "Pushing {bytes} bytes ({:.1} MB) of local changes in {} request(s)",
+                bytes as f64 / 1_000_000.0,
+                batches.len()
+            );
+        }
+        for batch in &batches {
+            let Some(last) = batch.cells.last() else {
                 continue;
             };
-            self.backend_client
-                .push_changes(ChangeBatch { cells: chunk })
-                .await?;
+            let up_to_hlc = Hlc::parse(&last.hlc)?;
+            self.push(batch).await?;
             // Later local writes stamp higher HLCs, so moving the cursor here never skips one.
             self.store.mark_pushed(&up_to_hlc).await?;
             self.commit().await?;
         }
 
         Ok(outcome)
+    }
+
+    /// Pushes `batch`, then moves the pull cursor past the cells it wrote when nothing else came between.
+    /// The caller commits, with `mark_pushed`.
+    async fn push(&self, batch: &ChangeBatch) -> Result<(), SyncError> {
+        let pushed = self.backend_client.push_changes(batch).await?;
+        if let Some(pushed) = pushed
+            && pushed.last_server_seq > pushed.previous_server_seq
+        {
+            self.store
+                .skip_pushed_server_seqs(pushed.previous_server_seq, pushed.last_server_seq)
+                .await?;
+        }
+        Ok(())
     }
 
     /// Stages every page, committing each with the cursor, so a restart resumes where the pull stopped.
@@ -173,7 +198,7 @@ impl DefaultSyncEngine {
 
     /// Groups cells into batches under `max_bytes`, in order; a single cell over the cap ships alone
     /// rather than being dropped or split.
-    fn chunk_by_size(cells: Vec<CellChange>, max_bytes: usize) -> Vec<Vec<CellChange>> {
+    fn chunk_by_size(cells: Vec<CellChange>, max_bytes: usize) -> Vec<ChangeBatch> {
         let mut chunks = Vec::new();
         let mut current = Vec::new();
         let mut current_bytes = 0usize;
@@ -181,7 +206,9 @@ impl DefaultSyncEngine {
         for cell in cells {
             let cell_bytes = cell.encoded_len();
             if !current.is_empty() && current_bytes + cell_bytes > max_bytes {
-                chunks.push(std::mem::take(&mut current));
+                chunks.push(ChangeBatch {
+                    cells: std::mem::take(&mut current),
+                });
                 current_bytes = 0;
             }
             current_bytes += cell_bytes;
@@ -189,7 +216,7 @@ impl DefaultSyncEngine {
         }
 
         if !current.is_empty() {
-            chunks.push(current);
+            chunks.push(ChangeBatch { cells: current });
         }
 
         chunks
@@ -217,7 +244,7 @@ mod tests {
     use crate::backend::clients::amber_backend_client::{
         AmberBackendClientError, MockAmberBackendClient,
     };
-    use crate::generated_code::{CellChange, PullResponse};
+    use crate::generated_code::{CellChange, PullResponse, PushResponse};
     use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
     use crate::infrastructure::value_objects::db_transaction::DbTransaction;
     use crate::sync::hlc::DeviceId;
@@ -297,6 +324,86 @@ mod tests {
         injector
     }
 
+    /// Syncs a local note twice against a server whose pushes report `pushed`, returning each pull's cursor.
+    async fn pull_cursors_after_push(pushed: PushResponse) -> Vec<Option<i64>> {
+        let pulled_since = Arc::new(Mutex::new(Vec::new()));
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning({
+            let pulled_since = pulled_since.clone();
+            move |since| {
+                pulled_since.lock().unwrap().push(since);
+                Ok(PullResponse {
+                    cells: vec![],
+                    next_server_seq: since.unwrap_or(5).max(5),
+                    has_more: false,
+                })
+            }
+        });
+        backend_client
+            .expect_push_changes()
+            .returning(move |_| Ok(Some(pushed)));
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        scope
+            .resolve::<dyn SyncStore>()
+            .await
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        insert_note(&tx, "1", "Title", "Body").await;
+        scope.save_changes().await.unwrap();
+
+        for _ in 0..2 {
+            let scope = injector.start_scope();
+            scope
+                .resolve::<DefaultSyncEngine>()
+                .await
+                .sync()
+                .await
+                .unwrap();
+            scope.save_changes().await.unwrap();
+        }
+        pulled_since.lock().unwrap().clone()
+    }
+
+    #[tokio::test]
+    async fn sync_push_right_after_pull_cursor_skips_pulling_own_cells() {
+        // Arrange
+
+        let pushed = PushResponse {
+            previous_server_seq: 5,
+            last_server_seq: 8,
+        };
+
+        // Act
+
+        let actual = pull_cursors_after_push(pushed).await;
+
+        // Assert
+
+        assert_eq!(vec![None, Some(8)], actual);
+    }
+
+    #[tokio::test]
+    async fn sync_push_after_another_devices_cells_pulls_from_cursor() {
+        // Arrange
+
+        let pushed = PushResponse {
+            previous_server_seq: 6,
+            last_server_seq: 8,
+        };
+
+        // Act
+
+        let actual = pull_cursors_after_push(pushed).await;
+
+        // Assert
+
+        assert_eq!(vec![None, Some(5)], actual);
+    }
+
     #[tokio::test]
     async fn sync_no_local_changes_does_not_push() {
         // Arrange
@@ -341,7 +448,7 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(()));
+            .returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let scope = injector.start_scope();
@@ -384,7 +491,7 @@ mod tests {
                 })
             }
         });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
 
@@ -648,7 +755,7 @@ mod tests {
                     has_more: false,
                 })
             });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let setup_scope = injector.start_scope();
@@ -953,7 +1060,7 @@ mod tests {
                 has_more: false,
             })
         });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let setup_scope = injector.start_scope();
@@ -1022,8 +1129,8 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .returning(move |batch| {
-                *pushed_batch_clone.lock().unwrap() = Some(batch);
-                Ok(())
+                *pushed_batch_clone.lock().unwrap() = Some(batch.clone());
+                Ok(None)
             });
 
         let injector = initialize_test_injector(backend_client).await;
@@ -1114,8 +1221,8 @@ mod tests {
         backend_client
             .expect_push_changes()
             .returning(move |batch| {
-                pushed_clone.lock().unwrap().extend(batch.cells);
-                Ok(())
+                pushed_clone.lock().unwrap().extend(batch.cells.clone());
+                Ok(None)
             });
 
         let injector = initialize_test_injector(backend_client).await;
@@ -1194,7 +1301,7 @@ mod tests {
                 })
             }
         });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let setup_scope = injector.start_scope();
@@ -1410,7 +1517,7 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(()));
+            .returning(|_| Ok(None));
 
         let mut injector = initialize_test_injector(backend_client).await;
         let task: Arc<dyn crate::sync::post_sync_task::PostSyncTask> = Arc::new(task);
@@ -1449,7 +1556,7 @@ mod tests {
         });
         backend_client.expect_push_changes().returning(|_| {
             std::thread::sleep(std::time::Duration::from_millis(500));
-            Ok(())
+            Ok(None)
         });
 
         let injector = initialize_test_injector(backend_client).await;
@@ -1517,7 +1624,7 @@ mod tests {
             move |_| {
                 std::thread::sleep(std::time::Duration::from_millis(1_000));
                 push_done.store(true, std::sync::atomic::Ordering::SeqCst);
-                Ok(())
+                Ok(None)
             }
         });
 
@@ -1588,7 +1695,7 @@ mod tests {
                 has_more: false,
             })
         });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let scope = injector.start_scope();
@@ -1703,7 +1810,7 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(()));
+            .returning(|_| Ok(None));
         backend_client
             .expect_push_changes()
             .times(1)
@@ -1768,7 +1875,7 @@ mod tests {
         // Assert
 
         assert_eq!(1, actual.len());
-        assert_eq!(1, actual[0].len());
+        assert_eq!(1, actual[0].cells.len());
     }
 
     #[test]
@@ -1789,7 +1896,7 @@ mod tests {
 
         assert_eq!(3, actual.len());
         for chunk in &actual {
-            assert_eq!(1, chunk.len());
+            assert_eq!(1, chunk.cells.len());
         }
     }
 
@@ -1806,7 +1913,7 @@ mod tests {
         // Assert
 
         assert_eq!(1, actual.len());
-        assert_eq!(1, actual[0].len());
+        assert_eq!(1, actual[0].cells.len());
     }
 
     #[test]
@@ -1826,6 +1933,6 @@ mod tests {
         // Assert
 
         assert_eq!(1, actual.len());
-        assert_eq!(3, actual[0].len());
+        assert_eq!(3, actual[0].cells.len());
     }
 }

@@ -18,6 +18,7 @@ import {
 import { signOut } from "../../../stores/user/userActions";
 import {
 	selectIsOffline,
+	selectIsSessionEnded,
 	selectIsSignedIn,
 	selectUserInformation,
 } from "../../../stores/user/userSelectors";
@@ -25,6 +26,7 @@ import {
 function AccountMenu() {
 	const isSignedIn = useAppSelector(selectIsSignedIn);
 	const isOffline = useAppSelector(selectIsOffline);
+	const isSessionEnded = useAppSelector(selectIsSessionEnded);
 	const userInformation = useAppSelector(selectUserInformation);
 	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
@@ -41,8 +43,8 @@ function AccountMenu() {
 					leftSection={<UserCircleIcon size={18} />}>
 					<Group gap={4} wrap="nowrap" miw={0}>
 						<Text truncate="end">
-							{isSignedIn && userInformation
-								? `${userInformation.firstName} ${userInformation.lastName}${isOffline ? " (offline)" : ""}`
+							{(isSignedIn || isSessionEnded) && userInformation
+								? `${userInformation.firstName} ${userInformation.lastName}${accountStatus(isOffline, isSessionEnded)}`
 								: "Sign in"}
 						</Text>
 						<CaretDownIcon size={12} />
@@ -73,13 +75,27 @@ function AccountMenu() {
 						<Menu.Item
 							leftSection={<SignInIcon size={16} />}
 							onClick={() => dispatch(openAuthModal("sign-in"))}>
-							Sign in
+							{isSessionEnded ? "Sign in again" : "Sign in"}
 						</Menu.Item>
-						<Menu.Item
-							leftSection={<UserPlusIcon size={16} />}
-							onClick={() => dispatch(openAuthModal("sign-up"))}>
-							Sign up
-						</Menu.Item>
+						{isSessionEnded ? (
+							// Leaves this account's database for the signed-out one.
+							<Menu.Item
+								color="red"
+								leftSection={<SignOutIcon size={16} />}
+								onClick={() =>
+									void dispatch(signOut(navigate))
+								}>
+								Sign out
+							</Menu.Item>
+						) : (
+							<Menu.Item
+								leftSection={<UserPlusIcon size={16} />}
+								onClick={() =>
+									dispatch(openAuthModal("sign-up"))
+								}>
+								Sign up
+							</Menu.Item>
+						)}
 						<Menu.Divider />
 						<CommandMenuItem id="open-settings">
 							Settings
@@ -89,6 +105,11 @@ function AccountMenu() {
 			</Menu.Dropdown>
 		</Menu>
 	);
+}
+
+function accountStatus(isOffline: boolean, isSessionEnded: boolean) {
+	if (isSessionEnded) return " (signed out)";
+	return isOffline ? " (offline)" : "";
 }
 
 export default AccountMenu;

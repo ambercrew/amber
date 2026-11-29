@@ -36,6 +36,15 @@ pub struct GoogleSignInDto {
 pub struct SignInResponseDto {
     pub user: UserInformationDto,
     pub token: String,
+    /// Absent when the endpoint keeps the existing refresh token (verify-email).
+    #[serde(default)]
+    pub refresh_token: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshSessionDto {
+    pub refresh_token: String,
 }
 
 #[derive(Serialize, Deserialize, Debug)]

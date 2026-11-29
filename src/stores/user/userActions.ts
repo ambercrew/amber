@@ -30,12 +30,15 @@ import {
 	loadCachedUserInformation,
 	saveCachedUserInformation,
 } from "./userInformationCache";
+import { endSessionIfRejected, sessionEnded } from "./sessionEnded";
 
 export function loadUserState() {
 	return async function (dispatch: AppDispatch): Promise<void> {
 		const isSignedIn = await isSignedInApi();
 		if (!isSignedIn) {
-			clearCachedUserInformation();
+			// A profile cached but no tokens: the session ended, as signing out clears the cache.
+			const cached = loadCachedUserInformation();
+			if (cached) dispatch(sessionEnded(cached));
 			return;
 		}
 
@@ -51,6 +54,7 @@ export function loadUserState() {
 		} catch (e) {
 			// eslint-disable-next-line no-console
 			console.error(e);
+			await dispatch(endSessionIfRejected());
 		}
 	};
 }

@@ -29,6 +29,7 @@ describe("VerifyEmailModal", () => {
 				user: {
 					isSignedIn: true,
 					isOffline: false,
+					isSessionEnded: false,
 					userInformation: makeUserInformation({
 						isEmailVerified: false,
 					}),
@@ -52,6 +53,7 @@ describe("VerifyEmailModal", () => {
 				user: {
 					isSignedIn: true,
 					isOffline: false,
+					isSessionEnded: false,
 					userInformation: makeUserInformation({
 						isEmailVerified: true,
 					}),
@@ -75,6 +77,7 @@ describe("VerifyEmailModal", () => {
 				user: {
 					isSignedIn: false,
 					isOffline: false,
+					isSessionEnded: false,
 					userInformation: null,
 				},
 			},
@@ -94,6 +97,7 @@ describe("VerifyEmailModal", () => {
 				user: {
 					isSignedIn: true,
 					isOffline: false,
+					isSessionEnded: false,
 					userInformation: makeUserInformation({
 						isEmailVerified: false,
 					}),

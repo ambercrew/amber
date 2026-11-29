@@ -16,6 +16,7 @@ function renderSyncUi(isSyncing: boolean, isFinishingBeforeClose: boolean) {
 				user: {
 					isSignedIn: true,
 					isOffline: false,
+					isSessionEnded: false,
 					userInformation: {
 						isEmailVerified: true,
 					} as UserInformationDto,
