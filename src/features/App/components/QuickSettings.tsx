@@ -154,9 +154,15 @@ export default function QuickSettings() {
 		<Popover
 			opened={opened}
 			onChange={setOpened}
-			width="min(340px, calc(100vw - 1rem))"
+			width="min(340px, calc(100vw - 2rem))"
 			shadow="md"
-			position="bottom-end">
+			position="bottom-end"
+			// On a narrow screen the card overflows its button's left: shift it into view rather than flip it to
+			// bottom-start, which overflows the right, toggling a scrollbar that moves it back and forth.
+			middlewares={{
+				flip: { crossAxis: false },
+				shift: { limiter: undefined },
+			}}>
 			<Popover.Target>
 				{/* Hidden while open, so it doesn't cover the card. */}
 				<AppTooltip label={LABEL} disabled={opened}>
