@@ -243,7 +243,7 @@ fn table_configs() -> Vec<TableSyncConfig> {
         },
         TableSyncConfig {
             name: "learning_asset_skips",
-            // Column granularity: a skip's cell holds only `skipped_at`, not a JSON copy of the row.
+            // Column granularity: a deferral's cell holds only `skipped_at`, not a JSON copy of the row.
             granularity: Granularity::Column,
             fk_constraints: vec![FkConstraint::new(
                 "element_id",

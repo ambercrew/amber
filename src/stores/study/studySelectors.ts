@@ -4,6 +4,9 @@ import { elementKey, isSameElement } from "../../utils/elementKey";
 
 export const selectStudyStatus = (state: RootState) => state.study.status;
 export const selectStudyQueue = (state: RootState) => state.study.queue;
+// Deferring moves an element to the end of the queue, which needs something else in it.
+export const selectStudyCanDefer = (state: RootState) =>
+	state.study.queue.length > 1;
 export const selectStudyTotalCount = (state: RootState) =>
 	state.study.totalCount;
 export const selectStudyScope = (state: RootState) => state.study.studyScope;

@@ -10,7 +10,7 @@ import {
 	applyScheduleChangeAction,
 	dropSuspendedElementsAction,
 	nextLearningAssetAction,
-	skipLearningAssetAction,
+	deferLearningAssetAction,
 	startStudySession,
 	stopStudySessionAction,
 } from "../../../stores/study/studyActions";
@@ -32,7 +32,7 @@ import {
 	getLearningAssetReview,
 	registerCardReview,
 	nextLearningAsset,
-	skipLearningAsset,
+	deferLearningAsset,
 } from "../../../api/study/api/studyApi";
 import {
 	elementExists,
@@ -806,8 +806,8 @@ describe("nextLearningAssetAction", () => {
 	});
 });
 
-describe("skipLearningAssetAction", () => {
-	it("Should move the skipped learning asset to the end of the queue and advance without incrementing any counts", async () => {
+describe("deferLearningAssetAction", () => {
+	it("Should move the deferred learning asset to the end of the queue and advance without incrementing any counts", async () => {
 		// Arrange
 
 		const navigate = vi.fn() as unknown as NavigateFunction;
@@ -826,7 +826,7 @@ describe("skipLearningAssetAction", () => {
 		// Act
 
 		await store.dispatch(
-			skipLearningAssetAction(
+			deferLearningAssetAction(
 				{ type: "learningAsset", id: "1" },
 				navigate,
 			),
@@ -842,7 +842,7 @@ describe("skipLearningAssetAction", () => {
 		]);
 		expect(state.counts.learningAssets).toBe(0);
 		expect(state.counts.finished).toBe(0);
-		expect(skipLearningAsset).toHaveBeenCalledWith({
+		expect(deferLearningAsset).toHaveBeenCalledWith({
 			type: "learningAsset",
 			id: "1",
 		});
@@ -851,7 +851,7 @@ describe("skipLearningAssetAction", () => {
 		});
 	});
 
-	it("Should keep the session active and revisit the same element when skipping the only learning asset in the queue", async () => {
+	it("Should keep the session active and revisit the same element when deferring the only learning asset in the queue", async () => {
 		// Arrange
 
 		const navigate = vi.fn() as unknown as NavigateFunction;
@@ -866,7 +866,7 @@ describe("skipLearningAssetAction", () => {
 		// Act
 
 		await store.dispatch(
-			skipLearningAssetAction(
+			deferLearningAssetAction(
 				{ type: "learningAsset", id: "1" },
 				navigate,
 			),
@@ -882,7 +882,7 @@ describe("skipLearningAssetAction", () => {
 		});
 	});
 
-	it("Should wrap around to the front of the queue when the last learning asset in the queue is skipped", async () => {
+	it("Should wrap around to the front of the queue when the last learning asset in the queue is deferred", async () => {
 		// Arrange
 
 		const navigate = vi.fn() as unknown as NavigateFunction;
@@ -901,7 +901,7 @@ describe("skipLearningAssetAction", () => {
 		// Act
 
 		await store.dispatch(
-			skipLearningAssetAction(
+			deferLearningAssetAction(
 				{ type: "learningAsset", id: "3" },
 				navigate,
 			),

@@ -10,10 +10,11 @@ import {
 	finishLearningAssetAction,
 	gradeCardAction,
 	nextLearningAssetAction,
-	skipLearningAssetAction,
+	deferLearningAssetAction,
 } from "../../../stores/study/studyActions";
 import { answerShown } from "../../../stores/study/studyReducer";
 import {
+	selectStudyCanDefer,
 	selectStudyCardPhase,
 	selectStudyAway,
 	selectStudySessionElement,
@@ -35,7 +36,7 @@ import {
 	NEXT_LEARNING_ASSET_SHORTCUT,
 	PICK_DUE_DATE_SHORTCUT,
 	SHOW_ANSWER_SHORTCUT,
-	SKIP_LEARNING_ASSET_SHORTCUT,
+	DEFER_LEARNING_ASSET_SHORTCUT,
 } from "../../../config/shortcuts";
 
 const RATINGS: { rating: Rating; label: string; shortcut: string }[] = [
@@ -51,6 +52,7 @@ function StudySessionBar() {
 	const runCommand = useRunCommand();
 	const current = useAppSelector(selectStudySessionElement);
 	const away = useAppSelector(selectStudyAway);
+	const canDefer = useAppSelector(selectStudyCanDefer);
 	const cardPhase = useAppSelector(selectStudyCardPhase);
 	const shownAt = useAppSelector(selectStudyShownAt);
 	const currentKey = current ? `${current.type}:${current.id}` : null;
@@ -108,13 +110,13 @@ function StudySessionBar() {
 					[GRADE_GOOD_SHORTCUT, gradeShortcut("good")],
 					[GRADE_EASY_SHORTCUT, gradeShortcut("easy")],
 					[
-						SKIP_LEARNING_ASSET_SHORTCUT,
-						learningAssetShortcut(
-							id =>
+						DEFER_LEARNING_ASSET_SHORTCUT,
+						learningAssetShortcut(id => {
+							if (canDefer)
 								void dispatch(
-									skipLearningAssetAction(id, navigate),
-								),
-						),
+									deferLearningAssetAction(id, navigate),
+								);
+						}),
 					],
 					[
 						NEXT_LEARNING_ASSET_SHORTCUT,
@@ -184,17 +186,30 @@ function StudySessionBar() {
 				<Group gap="xs" wrap="nowrap" align="flex-end">
 					<AppTooltip
 						touch
-						label="Move to the end of the queue"
-						shortcut={SKIP_LEARNING_ASSET_SHORTCUT}>
+						label={
+							canDefer
+								? "Move to the end of the queue"
+								: "Nothing else is due to move it behind"
+						}
+						shortcut={
+							canDefer ? DEFER_LEARNING_ASSET_SHORTCUT : undefined
+						}>
+						{/* data-disabled rather than disabled, so the tooltip still shows its reason */}
 						<Button
 							variant="default"
 							size="sm"
-							onClick={() =>
-								void dispatch(
-									skipLearningAssetAction(current, navigate),
-								)
-							}>
-							Skip
+							data-disabled={!canDefer || undefined}
+							aria-disabled={!canDefer}
+							onClick={() => {
+								if (canDefer)
+									void dispatch(
+										deferLearningAssetAction(
+											current,
+											navigate,
+										),
+									);
+							}}>
+							Later
 						</Button>
 					</AppTooltip>
 					<AppTooltip

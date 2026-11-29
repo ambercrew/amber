@@ -18,8 +18,8 @@ use crate::saved_searches::repositories::saved_search_repository::SavedSearchRep
 use crate::search::repositories::search_repository::SearchRepository;
 use crate::study::repositories::card_review_log_repository::CardReviewLogRepository;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
+use crate::study::repositories::learning_asset_deferral_repository::LearningAssetDeferralRepository;
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
-use crate::study::repositories::learning_asset_skip_repository::LearningAssetSkipRepository;
 use crate::study::repositories::study_profile_repository::StudyProfileRepository;
 use crate::study::services::due_elements_service::DueElementsService;
 use crate::study::services::profile_resolution_service::{
@@ -37,7 +37,7 @@ pub struct DefaultDueElementsService {
     card_review_repository: Arc<dyn CardReviewRepository>,
     card_review_log_repository: Arc<dyn CardReviewLogRepository>,
     learning_asset_review_repository: Arc<dyn LearningAssetReviewRepository>,
-    learning_asset_skip_repository: Arc<dyn LearningAssetSkipRepository>,
+    learning_asset_deferral_repository: Arc<dyn LearningAssetDeferralRepository>,
     meta_repository: Arc<dyn MetaRepository>,
     saved_search_repository: Arc<dyn SavedSearchRepository>,
     search_repository: Arc<dyn SearchRepository>,
@@ -251,11 +251,11 @@ impl DueElementsService for DefaultDueElementsService {
             order_by_priority_with_fuzz(due, &priorities, fuzz_factor, local_date(Utc::now()));
         let ordered = self.apply_daily_rules(ordered).await?;
 
-        let skipped = self
-            .learning_asset_skip_repository
-            .get_skipped_since(start_of_today_utc())
+        let deferred = self
+            .learning_asset_deferral_repository
+            .get_deferred_since(start_of_today_utc())
             .await?;
-        Ok(defer_skipped(ordered, &skipped))
+        Ok(move_deferred_last(ordered, &deferred))
     }
 }
 
@@ -334,18 +334,18 @@ fn known_or_default(rules: &HashMap<Uuid, DailyRule>, profile_id: Uuid, default_
     }
 }
 
-/// Moves the elements in `skipped` (earliest skip first) to the end, in the order they were skipped.
-fn defer_skipped(mut entries: Vec<DueElement>, skipped: &[Uuid]) -> Vec<DueElement> {
-    if skipped.is_empty() {
+/// Moves the elements in `deferred` (earliest first) to the end, in the order they were deferred.
+fn move_deferred_last(mut entries: Vec<DueElement>, deferred: &[Uuid]) -> Vec<DueElement> {
+    if deferred.is_empty() {
         return entries;
     }
-    let skip_order: HashMap<Uuid, usize> = skipped
+    let deferral_order: HashMap<Uuid, usize> = deferred
         .iter()
         .enumerate()
         .map(|(order, id)| (*id, order))
         .collect();
-    // Stable, and `None` sorts first, so the elements not skipped keep their order.
-    entries.sort_by_key(|entry| skip_order.get(&entry.element_id.id()).copied());
+    // Stable, and `None` sorts first, so the elements not deferred keep their order.
+    entries.sort_by_key(|entry| deferral_order.get(&entry.element_id.id()).copied());
     entries
 }
 
@@ -428,9 +428,9 @@ mod tests {
             sqlite_card_review_log_repository::SqliteCardReviewLogRepository,
             sqlite_card_review_repository::SqliteCardReviewRepository,
             sqlite_extract_repository::SqliteExtractRepository,
+            sqlite_learning_asset_deferral_repository::SqliteLearningAssetDeferralRepository,
             sqlite_learning_asset_repository::SqliteLearningAssetRepository,
             sqlite_learning_asset_review_repository::SqliteLearningAssetReviewRepository,
-            sqlite_learning_asset_skip_repository::SqliteLearningAssetSkipRepository,
             sqlite_meta_repository::SqliteMetaRepository,
             sqlite_study_profile_repository::SqliteStudyProfileRepository,
             sqlite_synced_configuration_repository::SqliteSyncedConfigurationRepository,
@@ -477,8 +477,8 @@ mod tests {
         );
         register_scope!(
             injector,
-            dyn LearningAssetSkipRepository,
-            SqliteLearningAssetSkipRepository
+            dyn LearningAssetDeferralRepository,
+            SqliteLearningAssetDeferralRepository
         );
         register_scope!(
             injector,
@@ -717,24 +717,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_due_elements_skipped_today_puts_them_last_in_skip_order() {
+    async fn get_due_elements_deferred_today_puts_them_last_in_deferral_order() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let card_repo = scope.resolve::<dyn CardRepository>().await;
-        let skip_repo = scope.resolve::<dyn LearningAssetSkipRepository>().await;
+        let deferral_repo = scope.resolve::<dyn LearningAssetDeferralRepository>().await;
         let service = scope.resolve::<dyn DueElementsService>().await;
-        let first_skipped = create_new_card(&card_repo, "first skipped").await;
-        let not_skipped = create_new_card(&card_repo, "not skipped").await;
-        let second_skipped = create_new_card(&card_repo, "second skipped").await;
+        let first_deferred = create_new_card(&card_repo, "first deferred").await;
+        let not_deferred = create_new_card(&card_repo, "not deferred").await;
+        let second_deferred = create_new_card(&card_repo, "second deferred").await;
         let now = Utc::now();
-        skip_repo
-            .record_skip(first_skipped.id(), now - Duration::seconds(1))
+        deferral_repo
+            .record_deferral(first_deferred.id(), now - Duration::seconds(1))
             .await
             .unwrap();
-        skip_repo
-            .record_skip(second_skipped.id(), now)
+        deferral_repo
+            .record_deferral(second_deferred.id(), now)
             .await
             .unwrap();
 
@@ -744,29 +744,29 @@ mod tests {
 
         // Assert
 
-        assert_eq!(vec![not_skipped, first_skipped, second_skipped], actual);
+        assert_eq!(vec![not_deferred, first_deferred, second_deferred], actual);
     }
 
     #[tokio::test]
-    async fn get_due_elements_skipped_before_today_keeps_it_in_place() {
+    async fn get_due_elements_deferred_before_today_keeps_it_in_place() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let card_repo = scope.resolve::<dyn CardRepository>().await;
-        let skip_repo = scope.resolve::<dyn LearningAssetSkipRepository>().await;
+        let deferral_repo = scope.resolve::<dyn LearningAssetDeferralRepository>().await;
         let service = scope.resolve::<dyn DueElementsService>().await;
-        let skipped_yesterday = create_new_card(&card_repo, "skipped yesterday").await;
-        let skipped_today = create_new_card(&card_repo, "skipped today").await;
-        skip_repo
-            .record_skip(
-                skipped_yesterday.id(),
+        let deferred_yesterday = create_new_card(&card_repo, "deferred yesterday").await;
+        let deferred_today = create_new_card(&card_repo, "deferred today").await;
+        deferral_repo
+            .record_deferral(
+                deferred_yesterday.id(),
                 start_of_today_utc() - Duration::hours(1),
             )
             .await
             .unwrap();
-        skip_repo
-            .record_skip(skipped_today.id(), Utc::now())
+        deferral_repo
+            .record_deferral(deferred_today.id(), Utc::now())
             .await
             .unwrap();
 
@@ -776,11 +776,11 @@ mod tests {
 
         // Assert
 
-        assert_eq!(vec![skipped_yesterday, skipped_today], actual);
+        assert_eq!(vec![deferred_yesterday, deferred_today], actual);
     }
 
     #[test]
-    fn defer_skipped_skipped_elements_moves_them_last_in_skip_order() {
+    fn move_deferred_last_deferred_elements_moves_them_last_in_deferral_order() {
         // Arrange
 
         let entries = ordered_entries(4);
@@ -790,11 +790,11 @@ mod tests {
             entries[3].element_id,
             entries[1].element_id,
         ];
-        let skipped = vec![entries[3].element_id.id(), entries[1].element_id.id()];
+        let deferred = vec![entries[3].element_id.id(), entries[1].element_id.id()];
 
         // Act
 
-        let actual = ids(defer_skipped(entries, &skipped));
+        let actual = ids(move_deferred_last(entries, &deferred));
 
         // Assert
 

@@ -19,8 +19,8 @@ use crate::study::dto::learning_asset_review_dto::LearningAssetReviewResponseDto
 use crate::study::dto::registered_card_review_response_dto::RegisteredCardReviewResponseDto;
 use crate::study::dto::study_scope_request_dto::StudyScopeRequestDto;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
+use crate::study::repositories::learning_asset_deferral_repository::LearningAssetDeferralRepository;
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
-use crate::study::repositories::learning_asset_skip_repository::LearningAssetSkipRepository;
 use crate::study::services::card_grading_service::CardGradingService;
 use crate::study::services::due_elements_service::DueElementsService;
 use crate::study::services::element_status_service::ElementStatusService;
@@ -79,17 +79,17 @@ pub async fn get_due_elements(
     Ok(due_elements.into_iter().map(Into::into).collect())
 }
 
-/// Records the skip on every device, so today's queue puts the element last after a restart.
+/// Records the deferral on every device, so today's queue puts the element last after a restart.
 #[tauri::command]
-pub async fn skip_learning_asset(
+pub async fn defer_learning_asset(
     injector: State<'_, Arc<Injector>>,
     element_id: ElementId,
 ) -> Result<(), ApiError> {
     let scope = injector.start_write_scope().await?;
     scope
-        .resolve::<dyn LearningAssetSkipRepository>()
+        .resolve::<dyn LearningAssetDeferralRepository>()
         .await
-        .record_skip(element_id.id(), Utc::now())
+        .record_deferral(element_id.id(), Utc::now())
         .await?;
     scope.save_changes().await?;
     Ok(())

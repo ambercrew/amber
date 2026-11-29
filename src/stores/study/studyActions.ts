@@ -7,7 +7,7 @@ import {
 	getLearningAssetReview,
 	finishLearningAsset,
 	nextLearningAsset,
-	skipLearningAsset,
+	deferLearningAsset,
 } from "../../api/study/api/studyApi";
 import { paths } from "../../paths";
 import { CardReviewDto } from "../../api/study/dto/cardReviewDto";
@@ -26,7 +26,7 @@ import {
 	indexOfElement,
 	learningAssetAdvanced,
 	learningAssetFinished,
-	learningAssetSkipped,
+	learningAssetDeferred,
 	newlyDueElementsAdded,
 	sessionAdvanced,
 	sessionElementShown,
@@ -311,14 +311,14 @@ export function nextLearningAssetAction(
 	};
 }
 
-export function skipLearningAssetAction(
+export function deferLearningAssetAction(
 	elementId: ElementId,
 	navigate: NavigateFunction,
 ) {
 	return async (dispatch: AppDispatch, getState: () => RootState) => {
 		const currentIndex = selectStudyIndex(getState());
-		await skipLearningAsset(elementId);
-		dispatch(learningAssetSkipped({ elementId }));
+		await deferLearningAsset(elementId);
+		dispatch(learningAssetDeferred({ elementId }));
 		await advanceSession(
 			dispatch,
 			getState,
@@ -372,7 +372,7 @@ async function advanceSession(
 	let nextIndex =
 		currentIndex >= queueAfterCompletion.length ? 0 : currentIndex;
 
-	// A requeued or skipped element at the very end has nowhere further back to go, so it keeps the
+	// A requeued or deferred element at the very end has nowhere further back to go, so it keeps the
 	// slot about to be shown; wrap around instead of showing it again.
 	if (
 		queueAfterCompletion.length > 1 &&
