@@ -3,10 +3,12 @@ import {
 	KeyboardEvent,
 	SyntheticEvent,
 	useEffect,
+	useEffectEvent,
 	useRef,
 	useState,
 } from "react";
 import { useNavigate } from "react-router";
+import { addListener } from "@reduxjs/toolkit";
 import { useStore } from "react-redux";
 import { notifications } from "@mantine/notifications";
 import { Button, Loader, Progress, Stack, Text } from "@mantine/core";
@@ -22,6 +24,7 @@ import { selectIsImportModalOpened } from "../../../stores/app/appSelectors";
 import { selectCurrentElement } from "../../../stores/elements/elementsSelectors";
 import {
 	closeImportModal,
+	ImportLinkRequest,
 	openImportModal,
 } from "../../../stores/app/appReducer";
 import { RootState } from "../../../stores/store";
@@ -152,6 +155,29 @@ function ImportModal() {
 	}
 
 	const showModal = () => dispatch(openImportModal());
+
+	// A link sent from elsewhere (e.g. one clicked in an imported page) is staged under its parent.
+	const stageRequestedLink = useEffectEvent(
+		({ url, parent }: ImportLinkRequest) => {
+			// A running import shows its progress instead, and clears the staged items when it ends.
+			if (phase.kind === "importing") return;
+			updateItems(staged => addUrl(staged, url));
+			setPickedParent(parent);
+		},
+	);
+
+	useEffect(
+		() =>
+			dispatch(
+				addListener({
+					actionCreator: openImportModal,
+					effect: ({ payload }) => {
+						if (payload) stageRequestedLink(payload);
+					},
+				}),
+			),
+		[dispatch],
+	);
 
 	function updateItems(update: (items: ImportItem[]) => ImportItem[]) {
 		setItems(update);

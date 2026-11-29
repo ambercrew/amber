@@ -680,4 +680,32 @@ describe("ImportModal", () => {
 		expect(screen.queryByText("article.pdf")).not.toBeInTheDocument();
 		expect(runFileImport).not.toHaveBeenCalled();
 	});
+
+	it("Should import the link into its parent when the modal is opened with a link", async () => {
+		// Arrange
+
+		vi.mocked(getElementMeta).mockResolvedValue(FOLDER_META);
+		const { store } = await renderOpenedModal();
+		act(() => {
+			store.dispatch(
+				openImportModal({
+					url: "https://example.com/article",
+					parent: FOLDER_META.elementId,
+				}),
+			);
+		});
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		await waitFor(() => {
+			expect(runUrlImport).toHaveBeenCalledWith(
+				"https://example.com/article",
+				expect.objectContaining({ parent: FOLDER_META.elementId }),
+			);
+		});
+	});
 });

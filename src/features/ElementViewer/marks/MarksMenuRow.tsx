@@ -4,8 +4,6 @@ import {
 	Center,
 	createScopedKeydownHandler,
 	Group,
-	Stack,
-	Text,
 	useMenuContext,
 } from "@mantine/core";
 import { CommandId, commandsById } from "../../../commands/commands";
@@ -159,7 +157,10 @@ function MarkSplitButton({ slot }: { slot: MarkSlot }) {
 	}
 
 	return (
-		<AppTooltip label={setLabel} shortcut={setShortcut}>
+		// Says what a mark is for, as the row has no heading to explain it.
+		<AppTooltip
+			label={`${setLabel}, to jump back to later`}
+			shortcut={setShortcut}>
 			<Button.Group aria-label={`Mark ${slot}`}>
 				<MarkButton
 					slot={slot}
@@ -194,23 +195,13 @@ function MarkSplitButton({ slot }: { slot: MarkSlot }) {
 	);
 }
 
-/** The three mark slots, shown above the read point items in a learning asset's right-click menu. */
+/** The three mark slots, shown below the read point items in a learning asset's right-click menu. */
 export default function MarksMenuRow() {
 	return (
-		<Stack gap="xs" px="sm" pt={4} pb="xs">
-			<div>
-				<Text size="sm" fw={600}>
-					Marks
-				</Text>
-				<Text size="xs" c="dimmed">
-					Save up to {MARK_SLOTS.length} spots to jump back to
-				</Text>
-			</div>
-			<Group gap="sm" wrap="nowrap" data-marks-row>
-				{MARK_SLOTS.map(slot => (
-					<MarkSplitButton key={slot} slot={slot} />
-				))}
-			</Group>
-		</Stack>
+		<Group gap="sm" wrap="nowrap" px="sm" py="xs" data-marks-row>
+			{MARK_SLOTS.map(slot => (
+				<MarkSplitButton key={slot} slot={slot} />
+			))}
+		</Group>
 	);
 }

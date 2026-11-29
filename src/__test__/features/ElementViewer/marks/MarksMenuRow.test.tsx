@@ -66,6 +66,22 @@ describe("MarksMenuRow", () => {
 		).toEqual(["Set mark 2 here"]);
 	});
 
+	it("Should explain what a mark is for in an unset mark's tooltip when it's hovered", async () => {
+		// Arrange
+
+		renderRow([]);
+
+		// Act
+
+		fireEvent.mouseEnter(screen.getByRole("group", { name: "Mark 1" }));
+
+		// Assert
+
+		expect(await screen.findByRole("tooltip")).toHaveTextContent(
+			"Set mark 1 here, to jump back to later",
+		);
+	});
+
 	it("Should offer to go to a set mark with its position when it's set", () => {
 		// Arrange
 

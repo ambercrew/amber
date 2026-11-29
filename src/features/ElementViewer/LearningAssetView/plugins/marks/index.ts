@@ -10,7 +10,7 @@ export const marksPlugin: LearningAssetPlugin = {
 	Provider: MarksProvider,
 	SplitPlugin: MarksGutter,
 	ContextMenuItems: MarksMenuRow,
-	// Above the read point items, as in the PDF view.
-	contextMenuOrder: -1,
+	// Last, as in the PDF view: its labelled block of buttons would split the menu's plain rows.
+	contextMenuOrder: 1,
 	Overlay: MarksScrollbarOverlay,
 };

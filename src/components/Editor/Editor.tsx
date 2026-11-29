@@ -11,7 +11,6 @@ import {
 	Typography,
 	useComputedColorScheme,
 } from "@mantine/core";
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { SlashMenuPlugin } from "./plugins/SlashMenuPlugin";
 import { CodeLanguagePlugin } from "./plugins/CodePlugin/CodeLanguagePlugin";
 import { CodeShortcutsExtension } from "./plugins/CodePlugin/CodeShortcutsExtension";
@@ -34,7 +33,7 @@ import {
 } from "./plugins/ImagePlugin/imageOcclusionOverlayContext";
 import { LinkClickPlugin } from "./plugins/LinkPlugin/LinkClickPlugin";
 import { LinkOpenerProvider } from "./plugins/LinkPlugin/LinkOpenerProvider";
-import { useLinkOpener } from "./plugins/LinkPlugin/linkOpenerContext";
+import { LinkMenuItems } from "./plugins/LinkPlugin/LinkMenuItems";
 import {
 	editorExtensionDependencies,
 	editorNodes,
@@ -84,7 +83,6 @@ function EditorContent({
 	onContextMenuClose,
 }: EditorProps) {
 	const colorScheme = useComputedColorScheme("light");
-	const { openLink } = useLinkOpener();
 	const [contextMenuLinkUrl, setContextMenuLinkUrl] = useState<string | null>(
 		null,
 	);
@@ -196,11 +194,7 @@ function EditorContent({
 			{!contextMenuDisabled && (
 				<Menu.Dropdown>
 					{contextMenuLinkUrl && (
-						<Menu.Item
-							leftSection={<ArrowSquareOutIcon size={16} />}
-							onClick={() => openLink(contextMenuLinkUrl)}>
-							Open link
-						</Menu.Item>
+						<LinkMenuItems url={contextMenuLinkUrl} />
 					)}
 					{contextMenuLinkUrl && contextMenuItems && <Menu.Divider />}
 					{contextMenuItems}

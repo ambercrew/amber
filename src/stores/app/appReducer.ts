@@ -3,6 +3,13 @@ import { loadVirtualKeyboardSuppressed } from "./virtualKeyboardStorage";
 import { PriorityNeighborsResponseDto } from "../../api/elements/dto/priorityNeighborsDto";
 import { ReadPointSource } from "../../types/elements/readPointSource";
 import { MarkSlot } from "../../types/elements/learningAssetMark";
+import { ElementId } from "../../types/elements/elementId";
+
+/** A link for the Import modal to stage, and where to import it (`null` for the top level). */
+export interface ImportLinkRequest {
+	url: string;
+	parent: ElementId | null;
+}
 
 export type AuthModalTab = "sign-in" | "sign-up";
 
@@ -86,7 +93,11 @@ const appSlice = createSlice({
 		markStartLoadingOfInitialState: state => {
 			state.startedInitialStateLoading = true;
 		},
-		openImportModal: state => {
+		// The modal listens for the link, so it's staged once rather than kept as state.
+		openImportModal: (
+			state,
+			_action: PayloadAction<ImportLinkRequest | undefined>,
+		) => {
 			state.importModalOpened = true;
 		},
 		closeImportModal: state => {
