@@ -12,7 +12,7 @@ import useAppSelector from "../../../../hooks/useAppSelector";
 import { changeStudyScopeAction } from "../../../../stores/study/studyScopeActions";
 import { selectStudyStatus } from "../../../../stores/study/studySelectors";
 import { elementStudyScope } from "../../../../utils/studyScope";
-import { useRecentCustomQueries } from "../../../Study/hooks/useRecentCustomQueries";
+import { useRecentCustomQueries } from "../../../../components/QueryPicker/useRecentCustomQueries";
 import { elementTypeOptions } from "../../../../utils/elementTypeOptions";
 import { ElementNodeType } from "../../../../types/elements/elementNodeType";
 import { useRunCommand } from "../../../../commands/useRunCommand";

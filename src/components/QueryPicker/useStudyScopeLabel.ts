@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { StudyScopeDto } from "../../../api/study/dto/studyScopeDto";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
-import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
-import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
-import { listStudyProfiles } from "../../../api/study/api/studyProfileApi";
-import { getElementName } from "../../../api/elements/api/elementsApi";
-import { formatFilter } from "../../../components/ElementFilters/utils/filterDisplay";
-import { getFilterFieldMeta } from "../../../components/ElementFilters/utils/filterFieldMeta";
-import useApi from "../../../hooks/useApi";
-import useAppDispatch from "../../../hooks/useAppDispatch";
-import useAppSelector from "../../../hooks/useAppSelector";
-import { loadBibliographicalSourcesAction } from "../../../stores/bibliographicalSources/bibliographicalSourcesActions";
-import { selectBibliographicalSources } from "../../../stores/bibliographicalSources/bibliographicalSourcesSelectors";
-import { findTreeNode } from "../../../utils/elementTree";
-import { selectElementTree } from "../../../stores/elements/elementsSelectors";
+import { StudyScopeDto } from "../../api/study/dto/studyScopeDto";
+import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
+import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
+import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
+import { listStudyProfiles } from "../../api/study/api/studyProfileApi";
+import { getElementName } from "../../api/elements/api/elementsApi";
+import { formatFilter } from "../ElementFilters/utils/filterDisplay";
+import { getFilterFieldMeta } from "../ElementFilters/utils/filterFieldMeta";
+import useApi from "../../hooks/useApi";
+import useAppDispatch from "../../hooks/useAppDispatch";
+import useAppSelector from "../../hooks/useAppSelector";
+import { loadBibliographicalSourcesAction } from "../../stores/bibliographicalSources/bibliographicalSourcesActions";
+import { selectBibliographicalSources } from "../../stores/bibliographicalSources/bibliographicalSourcesSelectors";
+import { findTreeNode } from "../../utils/elementTree";
+import { selectElementTree } from "../../stores/elements/elementsSelectors";
 
 export const CUSTOM_QUERY_LABEL = "Custom query";
 

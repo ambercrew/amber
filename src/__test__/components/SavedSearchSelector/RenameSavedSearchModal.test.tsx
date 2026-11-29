@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import RenameSavedSearchModal from "../../../../../features/ElementsBrowser/components/SavedSearch/RenameSavedSearchModal";
-import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
+import RenameSavedSearchModal from "../../../components/SavedSearchSelector/RenameSavedSearchModal";
+import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
 const INITIAL_NAME = "Math cards";
 

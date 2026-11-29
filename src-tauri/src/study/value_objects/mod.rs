@@ -7,4 +7,3 @@ pub mod leech_action;
 pub mod priority_inheritance_policy;
 pub mod rating;
 pub mod step_unit;
-pub mod study_scope;

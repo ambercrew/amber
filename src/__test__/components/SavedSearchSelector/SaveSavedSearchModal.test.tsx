@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import SaveSavedSearchModal from "../../../../../features/ElementsBrowser/components/SavedSearch/SaveSavedSearchModal";
-import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
+import SaveSavedSearchModal from "../../../components/SavedSearchSelector/SaveSavedSearchModal";
+import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
 function render() {
 	const onClose = vi.fn();

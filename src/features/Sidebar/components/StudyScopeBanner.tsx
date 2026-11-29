@@ -8,7 +8,7 @@ import useApi from "../../../hooks/useApi";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { useRunCommand } from "../../../commands/useRunCommand";
 import { selectStudyScope } from "../../../stores/study/studySelectors";
-import { useStudyScopeLabel } from "../../Study/hooks/useStudyScopeLabel";
+import { useStudyScopeLabel } from "../../../components/QueryPicker/useStudyScopeLabel";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { SAVED_SEARCHES_CHANGED } from "../../../types/events/savedSearchesChangedEvent";
 import {

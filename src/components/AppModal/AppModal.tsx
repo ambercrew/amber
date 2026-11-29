@@ -1,6 +1,7 @@
 import { Modal, ModalProps } from "@mantine/core";
 import { useIsSmallScreen } from "../../hooks/useIsSmallScreen";
 import useBackButtonPress from "../../hooks/useBackButtonPress";
+import { useEscapeToClose } from "../../hooks/useEscapeToClose";
 import { BackButtonPriority } from "../../managers/backButtonManager";
 import { safeAreaVerticalStyle } from "../../utils/safeArea";
 
@@ -30,11 +31,12 @@ function AppModal({
 
 	// An open modal takes the back button so it dismisses the modal rather than
 	// navigating. Modals that refuse escape refuse back too.
-	useBackButtonPress(
+	const isTopmost = useBackButtonPress(
 		onClose,
 		opened && closeOnEscape,
 		BackButtonPriority.Medium,
 	);
+	useEscapeToClose(onClose, opened && closeOnEscape, isTopmost);
 
 	return (
 		<Modal
@@ -42,7 +44,8 @@ function AppModal({
 			onClose={onClose}
 			fullScreen={isFullScreen}
 			centered={centered}
-			closeOnEscape={closeOnEscape}
+			// Handled by `useEscapeToClose`, which only closes the topmost overlay.
+			closeOnEscape={false}
 			closeButtonProps={{ "aria-label": "Close", ...closeButtonProps }}
 			styles={
 				isFullScreen

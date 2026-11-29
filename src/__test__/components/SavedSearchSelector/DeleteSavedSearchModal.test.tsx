@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import DeleteSavedSearchModal from "../../../../../features/ElementsBrowser/components/SavedSearch/DeleteSavedSearchModal";
-import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
+import DeleteSavedSearchModal from "../../../components/SavedSearchSelector/DeleteSavedSearchModal";
+import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
 const SAVED_SEARCH_NAME = "Math cards";
 

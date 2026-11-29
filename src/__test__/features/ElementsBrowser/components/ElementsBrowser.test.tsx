@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ElementsBrowser from "../../../../features/ElementsBrowser/components/ElementsBrowser";
 import { TagsFilter } from "../../../../api/savedSearches/dto/elementFilter";
@@ -9,6 +9,7 @@ import { listSavedSearches } from "../../../../api/savedSearches/api/savedSearch
 import { searchElements } from "../../../../api/search/api/searchApi";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import { DEFAULT_SEARCH_SORT } from "../../../../utils/searchSort";
+import { SAVED_SEARCHES_CHANGED } from "../../../../types/events/savedSearchesChangedEvent";
 
 vi.mock(
 	import("../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
@@ -277,5 +278,35 @@ describe("ElementsBrowser", () => {
 				sort: { column: "priority", direction: "desc" },
 			}),
 		);
+	});
+
+	it("Should list a saved search created elsewhere when saved searches change", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render();
+		await waitFor(() => expect(listSavedSearches).toHaveBeenCalled());
+		vi.mocked(listSavedSearches).mockResolvedValue([
+			{
+				id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
+				createdAt: "2026-01-01T00:00:00Z",
+				modifiedAt: "2026-01-01T00:00:00Z",
+				name: "Plants",
+				sort: null,
+			},
+		]);
+
+		// Act
+
+		await act(async () => {
+			window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
+		});
+		await user.click(
+			screen.getByRole("button", { name: /Untitled search/ }),
+		);
+
+		// Assert
+
+		expect(await screen.findByText("Plants")).toBeInTheDocument();
 	});
 });

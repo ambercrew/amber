@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useLocalStorage } from "@mantine/hooks";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
 
 const MAX_RECENT_QUERIES = 5;
 

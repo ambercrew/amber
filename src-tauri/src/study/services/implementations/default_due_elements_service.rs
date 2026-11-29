@@ -13,9 +13,8 @@ use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
-use crate::saved_searches::entities::saved_search_filter::ElementFilter;
-use crate::saved_searches::repositories::saved_search_repository::SavedSearchRepository;
-use crate::search::repositories::search_repository::SearchRepository;
+use crate::saved_searches::value_objects::element_scope::ElementScope;
+use crate::search::services::search_service::SearchService;
 use crate::study::repositories::card_review_log_repository::CardReviewLogRepository;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
 use crate::study::repositories::learning_asset_deferral_repository::LearningAssetDeferralRepository;
@@ -30,7 +29,6 @@ use crate::study::value_objects::due_element::DueElement;
 use crate::study::value_objects::fuzz_factor_configuration::{
     FUZZ_FACTOR_CONFIGURATION_NAME, FuzzFactorConfiguration,
 };
-use crate::study::value_objects::study_scope::StudyScope;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultDueElementsService {
@@ -39,8 +37,7 @@ pub struct DefaultDueElementsService {
     learning_asset_review_repository: Arc<dyn LearningAssetReviewRepository>,
     learning_asset_deferral_repository: Arc<dyn LearningAssetDeferralRepository>,
     meta_repository: Arc<dyn MetaRepository>,
-    saved_search_repository: Arc<dyn SavedSearchRepository>,
-    search_repository: Arc<dyn SearchRepository>,
+    search_service: Arc<dyn SearchService>,
     synced_configuration_repository: Arc<dyn SyncedConfigurationRepository>,
     profile_resolution_service: Arc<dyn ProfileResolutionService>,
     study_profile_repository: Arc<dyn StudyProfileRepository>,
@@ -59,35 +56,15 @@ impl DefaultDueElementsService {
         Ok(due)
     }
 
-    async fn scope_filters(
-        &self,
-        scope: StudyScope,
-    ) -> Result<Vec<ElementFilter>, RepositoryError> {
-        match scope {
-            StudyScope::SavedSearch(id) => Ok(self
-                .saved_search_repository
-                .get_filters(id)
-                .await?
-                .into_iter()
-                .map(|saved| saved.filter)
-                .collect()),
-            StudyScope::Custom(filters) => Ok(filters),
-        }
-    }
-
     /// Keeps the entries matching the scope; a scope without filters matches all.
     async fn retain_matching(
         &self,
         due: &mut Vec<DueElement>,
-        scope: StudyScope,
+        scope: ElementScope,
     ) -> Result<(), RepositoryError> {
-        let filters = self.scope_filters(scope).await?;
-        if filters.is_empty() {
-            return Ok(());
+        if let Some(matching) = self.search_service.scope_matching_ids(scope).await? {
+            due.retain(|entry| matching.contains(&entry.element_id));
         }
-
-        let matching = self.search_repository.matching_ids(&filters).await?;
-        due.retain(|entry| matching.contains(&entry.element_id));
         Ok(())
     }
 
@@ -226,7 +203,7 @@ impl DefaultDueElementsService {
 impl DueElementsService for DefaultDueElementsService {
     async fn get_due_elements(
         &self,
-        scope: Option<StudyScope>,
+        scope: Option<ElementScope>,
     ) -> Result<Vec<DueElement>, ProfileResolutionError> {
         let mut due = self.all_due().await?;
 
@@ -443,6 +420,9 @@ mod tests {
             saved_search::SavedSearch,
             saved_search_filter::{SavedSearchFilter, StringFilterOperator},
         },
+        saved_searches::repositories::saved_search_repository::SavedSearchRepository,
+        search::repositories::search_repository::SearchRepository,
+        search::services::implementations::default_search_service::DefaultSearchService,
         study::entities::card_review::CardReview,
         study::entities::card_review_log::CardReviewLog,
         study::entities::learning_asset_review::LearningAssetReview,
@@ -454,6 +434,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::saved_searches::entities::saved_search_filter::ElementFilter;
 
     async fn initialize_test_injector() -> Injector {
         let mut injector = create_test_injector().await;
@@ -492,6 +473,7 @@ mod tests {
         );
         register_scope!(injector, dyn PriorityService, DefaultPriorityService);
         register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
+        register_scope!(injector, dyn SearchService, DefaultSearchService);
         register_scope!(
             injector,
             dyn CardReviewLogRepository,
@@ -866,7 +848,7 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(StudyScope::SavedSearch(saved_search_id)))
+            .get_due_elements(Some(ElementScope::SavedSearch(saved_search_id)))
             .await
             .unwrap());
 
@@ -912,7 +894,7 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(StudyScope::SavedSearch(Uuid::new_v4())))
+            .get_due_elements(Some(ElementScope::SavedSearch(Uuid::new_v4())))
             .await
             .unwrap());
 
@@ -936,7 +918,7 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(StudyScope::Custom(vec![name_contains("Rust")])))
+            .get_due_elements(Some(ElementScope::Custom(vec![name_contains("Rust")])))
             .await
             .unwrap());
 

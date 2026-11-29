@@ -2,8 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import {
 	isSameQuery,
 	useRecentCustomQueries,
-} from "../../../../features/Study/hooks/useRecentCustomQueries";
-import { ElementFilter } from "../../../../api/savedSearches/dto/elementFilter";
+} from "../../../components/QueryPicker/useRecentCustomQueries";
+import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
 
 function nameQuery(value: string): ElementFilter[] {
 	return [

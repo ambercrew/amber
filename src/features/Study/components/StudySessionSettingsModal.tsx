@@ -16,8 +16,7 @@ import useAppSelector from "../../../hooks/useAppSelector";
 import { closeStudySessionSettingsModal } from "../../../stores/app/appReducer";
 import { selectIsStudySessionSettingsModalOpened } from "../../../stores/app/appSelectors";
 import { STUDY_SESSION_SETTINGS_CHANGED } from "../../../types/events/studySessionSettingsChangedEvent";
-import { listSavedSearches } from "../../../api/savedSearches/api/savedSearchesApi";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
+import { useSavedSearchList } from "../../../hooks/useSavedSearchList";
 import { StudyScopeDto } from "../../../api/study/dto/studyScopeDto";
 import { changeStudyScopeAction } from "../../../stores/study/studyScopeActions";
 import {
@@ -25,7 +24,7 @@ import {
 	selectStudyStatus,
 } from "../../../stores/study/studySelectors";
 import StudyScopeSettings from "./StudyScopeSettings";
-import { useRecentCustomQueries } from "../hooks/useRecentCustomQueries";
+import { useRecentCustomQueries } from "../../../components/QueryPicker/useRecentCustomQueries";
 
 function StudySessionSettingsModal() {
 	const opened = useAppSelector(selectIsStudySessionSettingsModalOpened);
@@ -49,21 +48,14 @@ function StudySessionSettingsModal() {
 	const [fuzzFactor, setLocalFuzzFactor] = useState<number | null>(null);
 	// Edited here and only committed on Apply, like the fuzz factor.
 	const [scopeDraft, setScopeDraft] = useState<StudyScopeDto | null>(null);
-	const [savedSearches, setSavedSearches] = useState<
-		SavedSearchResponseDto[]
-	>([]);
+	const { savedSearches } = useSavedSearchList();
 
 	useEffect(() => {
 		if (!opened) return;
 		clearLoadError();
 		clearApplyError();
 		void callLoadApi(async () => {
-			const [loadedFuzzFactor, loadedSavedSearches] = await Promise.all([
-				getFuzzFactor(),
-				listSavedSearches(),
-			]);
-			setLocalFuzzFactor(loadedFuzzFactor);
-			setSavedSearches(loadedSavedSearches);
+			setLocalFuzzFactor(await getFuzzFactor());
 			setScopeDraft(studyScope);
 		});
 		// The draft starts from the scope at the moment the modal opens.
@@ -127,12 +119,6 @@ function StudySessionSettingsModal() {
 						value={scopeDraft}
 						onChange={setScopeDraft}
 						savedSearches={savedSearches}
-						onSavedSearchCreated={savedSearch =>
-							setSavedSearches(current => [
-								...current,
-								savedSearch,
-							])
-						}
 						disabled={isStudying}
 					/>
 					{applyError && (

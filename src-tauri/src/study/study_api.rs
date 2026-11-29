@@ -11,13 +11,13 @@ use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
 use crate::infrastructure::extensions::write_scope::WriteScopeExt;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
+use crate::saved_searches::dto::element_scope_request_dto::ElementScopeRequestDto;
 use crate::study::dto::card_review_request_dto::CardReviewRequestDto;
 use crate::study::dto::card_review_response_dto::CardReviewResponseDto;
 use crate::study::dto::card_scheduling_dto::CardSchedulingDto;
 use crate::study::dto::due_element_dto::DueElementDto;
 use crate::study::dto::learning_asset_review_dto::LearningAssetReviewResponseDto;
 use crate::study::dto::registered_card_review_response_dto::RegisteredCardReviewResponseDto;
-use crate::study::dto::study_scope_request_dto::StudyScopeRequestDto;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
 use crate::study::repositories::learning_asset_deferral_repository::LearningAssetDeferralRepository;
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
@@ -65,7 +65,7 @@ pub async fn get_learning_asset_review(
 #[tauri::command]
 pub async fn get_due_elements(
     injector: State<'_, Arc<Injector>>,
-    study_scope: Option<StudyScopeRequestDto>,
+    study_scope: Option<ElementScopeRequestDto>,
 ) -> Result<Vec<DueElementDto>, ApiError> {
     // A plain scope: the scan is long and only rarely writes, so it doesn't hold the write lock.
     let scope = injector.start_scope();

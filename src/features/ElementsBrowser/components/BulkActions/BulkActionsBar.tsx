@@ -38,6 +38,7 @@ import AddTagModal from "./modals/AddTagModal";
 import RemoveTagModal from "./modals/RemoveTagModal";
 import SetSourceModal from "./modals/SetSourceModal";
 import DeleteElementsConfirmModal from "./modals/DeleteElementsConfirmModal";
+import { resultCountLabel } from "../../../../utils/resultCountLabel";
 
 type OpenModal =
 	| "reset"
@@ -67,7 +68,7 @@ function statusMessage(
 
 function selectionLabel(selectedCount: number, resultCount: number): string {
 	if (selectedCount === 0) {
-		return resultCount === 1 ? "1 result" : `${resultCount} results`;
+		return resultCountLabel(resultCount);
 	}
 	if (selectedCount === resultCount && resultCount > 1) {
 		return `All ${resultCount} selected`;

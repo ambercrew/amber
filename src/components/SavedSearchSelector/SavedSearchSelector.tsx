@@ -6,8 +6,8 @@ import {
 	PlusIcon,
 	XIcon,
 } from "@phosphor-icons/react";
-import { ElementFilter } from "../../../../api/savedSearches/dto/elementFilter";
-import { SavedSearchResponseDto } from "../../../../api/savedSearches/dto/savedSearchResponseDto";
+import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
 import {
 	createSavedSearch,
 	deleteSavedSearch,
@@ -16,23 +16,20 @@ import {
 	listSavedSearches,
 	renameSavedSearch,
 	updateSavedSearchFilters,
-} from "../../../../api/savedSearches/api/savedSearchesApi";
-import { SearchSortDto } from "../../../../api/search/dto/searchSortDto";
-import { isSavedSearchEdited } from "../../utils/isSavedSearchEdited";
-import {
-	isSameSearchSort,
-	savedSearchSort,
-} from "../../../../utils/searchSort";
+} from "../../api/savedSearches/api/savedSearchesApi";
+import { SearchSortDto } from "../../api/search/dto/searchSortDto";
+import { isLoadedSearchEdited } from "../../utils/isSavedSearchEdited";
+import { savedSearchSort } from "../../utils/searchSort";
 import {
 	fromSavedSearchFilterDtos,
 	toSavedSearchFilterDtos,
-} from "../../../../utils/savedSearchFilterDto";
+} from "../../utils/savedSearchFilterDto";
 import SavedSearchMenuRow from "./SavedSearchMenuRow";
-import { SAVED_SEARCHES_CHANGED } from "../../../../types/events/savedSearchesChangedEvent";
+import { SAVED_SEARCHES_CHANGED } from "../../types/events/savedSearchesChangedEvent";
 import SaveSavedSearchModal from "./SaveSavedSearchModal";
 import RenameSavedSearchModal from "./RenameSavedSearchModal";
 import DeleteSavedSearchModal from "./DeleteSavedSearchModal";
-import AppTooltip from "../../../../components/AppTooltip/AppTooltip";
+import AppTooltip from "../AppTooltip/AppTooltip";
 
 interface SavedSearchSelectorProps {
 	filters: ElementFilter[];
@@ -41,6 +38,9 @@ interface SavedSearchSelectorProps {
 	onSortChange: (sort: SearchSortDto) => void;
 	loadedSavedSearchId: string | null;
 	onLoadedSavedSearchIdChange: (id: string | null) => void;
+	/** The loaded saved search's stored filters, which "Edited" and Revert compare against. */
+	loadedFilters: ElementFilter[] | null;
+	onLoadedFiltersChange: (filters: ElementFilter[] | null) => void;
 	savedSearches: SavedSearchResponseDto[];
 	onSavedSearchesChange: (savedSearches: SavedSearchResponseDto[]) => void;
 }
@@ -52,6 +52,8 @@ export default function SavedSearchSelector({
 	onSortChange,
 	loadedSavedSearchId,
 	onLoadedSavedSearchIdChange,
+	loadedFilters,
+	onLoadedFiltersChange: setLoadedFilters,
 	savedSearches,
 	onSavedSearchesChange,
 }: SavedSearchSelectorProps) {
@@ -61,24 +63,19 @@ export default function SavedSearchSelector({
 		useState<SavedSearchResponseDto | null>(null);
 	const [deletingSearch, setDeletingSearch] =
 		useState<SavedSearchResponseDto | null>(null);
-	const [loadedFilters, setLoadedFilters] = useState<ElementFilter[] | null>(
-		null,
-	);
 
 	const loadedSavedSearch =
 		savedSearches.find(s => s.id === loadedSavedSearchId) ?? null;
-	const edited = loadedSavedSearchId
-		? isSavedSearchEdited(filters, loadedFilters) ||
-			(loadedSavedSearch !== null &&
-				!isSameSearchSort(sort, savedSearchSort(loadedSavedSearch)))
-		: false;
+	const edited =
+		loadedSavedSearchId !== null &&
+		isLoadedSearchEdited(filters, sort, loadedFilters, loadedSavedSearch);
 
 	useEffect(() => {
 		if (!loadedSavedSearchId) return;
 		void getSavedSearchFilters(loadedSavedSearchId).then(filterDtos => {
 			setLoadedFilters(fromSavedSearchFilterDtos(filterDtos));
 		});
-	}, [loadedSavedSearchId]);
+	}, [loadedSavedSearchId, setLoadedFilters]);
 
 	async function refresh(): Promise<void> {
 		const list = await listSavedSearches();
@@ -101,6 +98,7 @@ export default function SavedSearchSelector({
 			filters: toSavedSearchFilterDtos(filters),
 			sort,
 		});
+		window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
 		await refresh();
 		onLoadedSavedSearchIdChange(created.id);
 		setLoadedFilters(filters);
@@ -139,6 +137,7 @@ export default function SavedSearchSelector({
 
 	async function handleDuplicate(savedSearch: SavedSearchResponseDto) {
 		const duplicated = await duplicateSavedSearch(savedSearch.id);
+		window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
 		const filterDtos = await getSavedSearchFilters(duplicated.id);
 		const loaded = fromSavedSearchFilterDtos(filterDtos);
 		await refresh();
@@ -155,6 +154,7 @@ export default function SavedSearchSelector({
 		await refresh();
 		if (loadedSavedSearchId === savedSearch.id) {
 			onLoadedSavedSearchIdChange(null);
+			setLoadedFilters(null);
 		}
 	}
 

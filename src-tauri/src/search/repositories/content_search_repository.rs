@@ -6,7 +6,8 @@ use crate::search::value_objects::content_part::ContentPartRef;
 
 #[async_trait]
 pub trait ContentSearchRepository: Send + Sync {
-    /// Live elements' content parts that may contain `query`, by priority then part order.
+    /// Live elements' content parts that may contain `query`, most recently modified element first,
+    /// then in part order.
     /// May include parts that don't (callers match exactly), never leaves one out.
     async fn find_candidate_parts(
         &self,

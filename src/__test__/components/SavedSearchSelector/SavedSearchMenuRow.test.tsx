@@ -1,9 +1,9 @@
 import { Menu } from "@mantine/core";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import SavedSearchMenuRow from "../../../../../features/ElementsBrowser/components/SavedSearch/SavedSearchMenuRow";
-import { SavedSearchResponseDto } from "../../../../../api/savedSearches/dto/savedSearchResponseDto";
-import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
+import SavedSearchMenuRow from "../../../components/SavedSearchSelector/SavedSearchMenuRow";
+import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
+import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
 const SAVED_SEARCH: SavedSearchResponseDto = {
 	id: "search-1",

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 
 use crate::common::repository_error::RepositoryError;
@@ -7,12 +9,13 @@ use crate::search::utils::text_matches::SnippetWindow;
 
 #[async_trait]
 pub trait ContentSearchService: Send + Sync {
-    /// Every match of `query` in live elements' content, as a substring anywhere in a word.
-    /// `None` when `is_superseded` turned true first, as it's checked between batches of texts.
+    /// Every match of `query` in live elements' content (only `within`'s, if given), as a substring
+    /// anywhere in a word. `None` when `is_superseded` turned true first, checked between batches.
     async fn search_content(
         &self,
         query: &str,
         case_sensitive: bool,
+        within: Option<&HashSet<ElementId>>,
         is_superseded: &(dyn Fn() -> bool + Send + Sync),
     ) -> Result<Option<ContentSearchResults>, RepositoryError>;
 

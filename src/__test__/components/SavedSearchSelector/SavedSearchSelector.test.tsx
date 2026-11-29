@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import SavedSearchSelector from "../../../../../features/ElementsBrowser/components/SavedSearch/SavedSearchSelector";
+import { useState } from "react";
+import SavedSearchSelector from "../../../components/SavedSearchSelector/SavedSearchSelector";
 import {
 	ElementFilter,
 	TagsFilter,
-} from "../../../../../api/savedSearches/dto/elementFilter";
-import { SavedSearchResponseDto } from "../../../../../api/savedSearches/dto/savedSearchResponseDto";
-import { SavedSearchFilterDto } from "../../../../../api/savedSearches/dto/savedSearchFilterDto";
+} from "../../../api/savedSearches/dto/elementFilter";
+import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
+import { SavedSearchFilterDto } from "../../../api/savedSearches/dto/savedSearchFilterDto";
 import {
 	createSavedSearch,
 	deleteSavedSearch,
@@ -15,12 +16,12 @@ import {
 	listSavedSearches,
 	renameSavedSearch,
 	updateSavedSearchFilters,
-} from "../../../../../api/savedSearches/api/savedSearchesApi";
-import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
-import { SearchSortDto } from "../../../../../api/search/dto/searchSortDto";
-import { DEFAULT_SEARCH_SORT } from "../../../../../utils/searchSort";
+} from "../../../api/savedSearches/api/savedSearchesApi";
+import { renderWithProviders } from "../../test-utils/renderWithProviders";
+import { SearchSortDto } from "../../../api/search/dto/searchSortDto";
+import { DEFAULT_SEARCH_SORT } from "../../../utils/searchSort";
 
-vi.mock(import("../../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../api/savedSearches/api/savedSearchesApi"));
 
 const TAGS_FILTER: TagsFilter = {
 	id: "1",
@@ -50,36 +51,61 @@ interface RenderProps {
 	savedSearches?: SavedSearchResponseDto[];
 }
 
+interface Callbacks {
+	onFiltersChange: () => void;
+	onSortChange: () => void;
+	onLoadedSavedSearchIdChange: () => void;
+	onSavedSearchesChange: () => void;
+}
+
+/** Holds the loaded filters as the Browser does; the other props stay fixed. */
+function Harness({
+	filters,
+	sort,
+	loadedSavedSearchId,
+	savedSearches,
+	callbacks,
+}: Required<RenderProps> & { callbacks: Callbacks }) {
+	const [loadedFilters, setLoadedFilters] = useState<ElementFilter[] | null>(
+		null,
+	);
+	return (
+		<SavedSearchSelector
+			filters={filters}
+			sort={sort}
+			loadedSavedSearchId={loadedSavedSearchId}
+			loadedFilters={loadedFilters}
+			onLoadedFiltersChange={setLoadedFilters}
+			savedSearches={savedSearches}
+			{...callbacks}
+		/>
+	);
+}
+
 function render({
 	filters = [],
 	sort = DEFAULT_SEARCH_SORT,
 	loadedSavedSearchId = null,
 	savedSearches = [],
 }: RenderProps = {}) {
-	const onFiltersChange = vi.fn();
-	const onSortChange = vi.fn();
-	const onLoadedSavedSearchIdChange = vi.fn();
-	const onSavedSearchesChange = vi.fn();
+	const callbacks = {
+		onFiltersChange: vi.fn(),
+		onSortChange: vi.fn(),
+		onLoadedSavedSearchIdChange: vi.fn(),
+		onSavedSearchesChange: vi.fn(),
+	};
 
 	renderWithProviders(
-		<SavedSearchSelector
+		<Harness
 			filters={filters}
-			onFiltersChange={onFiltersChange}
 			sort={sort}
-			onSortChange={onSortChange}
 			loadedSavedSearchId={loadedSavedSearchId}
-			onLoadedSavedSearchIdChange={onLoadedSavedSearchIdChange}
 			savedSearches={savedSearches}
-			onSavedSearchesChange={onSavedSearchesChange}
+			callbacks={callbacks}
 		/>,
 	);
 
-	return {
-		onFiltersChange,
-		onSortChange,
-		onLoadedSavedSearchIdChange,
-		onSavedSearchesChange,
-	};
+	return callbacks;
 }
 
 async function openRowActions(user: ReturnType<typeof userEvent.setup>) {

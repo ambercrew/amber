@@ -1,5 +1,5 @@
-import { isSavedSearchEdited } from "../../../../features/ElementsBrowser/utils/isSavedSearchEdited";
-import { TagsFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { isSavedSearchEdited } from "../../utils/isSavedSearchEdited";
+import { TagsFilter } from "../../api/savedSearches/dto/elementFilter";
 
 const tagsFilter: TagsFilter = {
 	id: "1",
