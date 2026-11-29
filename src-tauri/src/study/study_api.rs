@@ -8,18 +8,19 @@ use chrono::{DateTime, Utc};
 use crate::common::api_error::ApiError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
+use crate::infrastructure::extensions::write_scope::WriteScopeExt;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
+use crate::saved_searches::dto::element_scope_request_dto::ElementScopeRequestDto;
 use crate::study::dto::card_review_request_dto::CardReviewRequestDto;
 use crate::study::dto::card_review_response_dto::CardReviewResponseDto;
 use crate::study::dto::card_scheduling_dto::CardSchedulingDto;
 use crate::study::dto::due_element_dto::DueElementDto;
 use crate::study::dto::learning_asset_review_dto::LearningAssetReviewResponseDto;
 use crate::study::dto::registered_card_review_response_dto::RegisteredCardReviewResponseDto;
-use crate::study::dto::study_scope_request_dto::StudyScopeRequestDto;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
+use crate::study::repositories::learning_asset_deferral_repository::LearningAssetDeferralRepository;
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
-use crate::study::repositories::learning_asset_skip_repository::LearningAssetSkipRepository;
 use crate::study::services::card_grading_service::CardGradingService;
 use crate::study::services::due_elements_service::DueElementsService;
 use crate::study::services::element_status_service::ElementStatusService;
@@ -64,8 +65,9 @@ pub async fn get_learning_asset_review(
 #[tauri::command]
 pub async fn get_due_elements(
     injector: State<'_, Arc<Injector>>,
-    study_scope: Option<StudyScopeRequestDto>,
+    study_scope: Option<ElementScopeRequestDto>,
 ) -> Result<Vec<DueElementDto>, ApiError> {
+    // A plain scope: the scan is long and only rarely writes, so it doesn't hold the write lock.
     let scope = injector.start_scope();
     let due_elements = scope
         .resolve::<dyn DueElementsService>()
@@ -77,17 +79,17 @@ pub async fn get_due_elements(
     Ok(due_elements.into_iter().map(Into::into).collect())
 }
 
-/// Records the skip on every device, so today's queue puts the element last after a restart.
+/// Records the deferral on every device, so today's queue puts the element last after a restart.
 #[tauri::command]
-pub async fn skip_learning_asset(
+pub async fn defer_learning_asset(
     injector: State<'_, Arc<Injector>>,
     element_id: ElementId,
 ) -> Result<(), ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     scope
-        .resolve::<dyn LearningAssetSkipRepository>()
+        .resolve::<dyn LearningAssetDeferralRepository>()
         .await
-        .record_skip(element_id.id(), Utc::now())
+        .record_deferral(element_id.id(), Utc::now())
         .await?;
     scope.save_changes().await?;
     Ok(())
@@ -102,7 +104,7 @@ pub async fn register_card_review(
     rating: Rating,
     duration_ms: Option<u32>,
 ) -> Result<RegisteredCardReviewResponseDto, ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     let result = scope
         .resolve::<dyn CardGradingService>()
         .await
@@ -134,7 +136,7 @@ pub async fn next_learning_asset(
     element_id: ElementId,
     duration_ms: Option<u32>,
 ) -> Result<LearningAssetReviewResponseDto, ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     let result = scope
         .resolve::<dyn LearningAssetSchedulingService>()
         .await
@@ -164,7 +166,7 @@ pub async fn finish_learning_asset(
     element_id: ElementId,
     duration_ms: Option<u32>,
 ) -> Result<LearningAssetReviewResponseDto, ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     let result = scope
         .resolve::<dyn LearningAssetSchedulingService>()
         .await
@@ -191,7 +193,7 @@ pub async fn set_fuzz_factor(
     injector: State<'_, Arc<Injector>>,
     fuzz_factor: u8,
 ) -> Result<(), ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     scope
         .resolve::<dyn SyncedConfigurationRepository>()
         .await
@@ -209,7 +211,7 @@ pub async fn unfinish_learning_asset(
     injector: State<'_, Arc<Injector>>,
     element_id: ElementId,
 ) -> Result<LearningAssetReviewResponseDto, ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     let result = scope
         .resolve::<dyn LearningAssetSchedulingService>()
         .await
@@ -225,7 +227,7 @@ pub async fn set_elements_status(
     element_ids: Vec<ElementId>,
     status: ElementStatus,
 ) -> Result<usize, ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     let applied = scope
         .resolve::<dyn ElementStatusService>()
         .await
@@ -241,7 +243,7 @@ pub async fn set_element_due(
     element_id: ElementId,
     due: DateTime<Utc>,
 ) -> Result<(), ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     match element_id {
         ElementId::Card(card_id) => {
             scope
@@ -270,7 +272,7 @@ pub async fn set_element_due_bulk(
     element_ids: Vec<ElementId>,
     due: DateTime<Utc>,
 ) -> Result<(), ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
     let card_service = scope.resolve::<dyn CardGradingService>().await;
     let learning_asset_service = scope.resolve::<dyn LearningAssetSchedulingService>().await;
 
@@ -295,7 +297,7 @@ pub async fn reset_repetitions_bulk(
     injector: State<'_, Arc<Injector>>,
     element_ids: Vec<ElementId>,
 ) -> Result<(), ApiError> {
-    let scope = injector.start_scope();
+    let scope = injector.start_write_scope().await?;
 
     let card_ids = element_ids
         .into_iter()

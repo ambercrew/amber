@@ -15,9 +15,15 @@ use crate::sync::hlc::Hlc;
 use crate::sync::post_sync_tasks::PostSyncTasks;
 use crate::sync::store::SyncStore;
 use crate::sync::sync_lock::SyncLock;
+use crate::sync::value_objects::sync_outcome::SyncOutcome;
 
 /// Caps a single push request's wire size; the backend rejects larger payloads.
 const MAX_PUSH_BATCH_BYTES: usize = 30 * 1024 * 1024;
+
+/// Staged cells applied per transaction: small enough that an app write waits a fraction of a second.
+const APPLY_BATCH_CELLS: usize = 2_000;
+
+const LARGE_CURSOR_JUMP: i64 = 100_000;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultSyncEngine {
@@ -31,7 +37,7 @@ pub struct DefaultSyncEngine {
 
 #[async_trait]
 impl SyncEngine for DefaultSyncEngine {
-    async fn sync(&self) -> Result<(), SyncError> {
+    async fn sync(&self) -> Result<SyncOutcome, SyncError> {
         // Serializes overlapping cycles: a child pushed before its parent would trip FK repair into
         // deleting the "orphaned" child everywhere.
         let _guard = self.sync_lock.0.lock().await;
@@ -55,72 +61,144 @@ impl SyncEngine for DefaultSyncEngine {
 }
 
 impl DefaultSyncEngine {
-    async fn sync_inner(&self) -> Result<(), SyncError> {
-        // Cells can arrive out of FK order (child before parent), so
-        // constraint checks are deferred until the whole cycle commits.
+    /// Its transactions are short, commit before any network call and write before they read, so the
+    /// app's own writes go on during a sync and neither side fails on a stale snapshot.
+    async fn sync_inner(&self) -> Result<SyncOutcome, SyncError> {
+        // Pull first, so a push's cells come right after the cursor and `push` can skip them. What a
+        // failed pull staged is applied too, as each page was refused or staged whole.
+        let pulled = self.pull().await;
+        let mut outcome = SyncOutcome::new();
+        let applied = self.apply_staged(&mut outcome).await;
+        if let Err(err) = pulled {
+            // The pull's error tells the user what to do (update the app, go online), so it wins.
+            if let Err(apply_err) = async {
+                applied?;
+                self.commit().await
+            }
+            .await
+            {
+                log::error!(
+                    "Failed to apply what was pulled before the pull failed: {apply_err:?}"
+                );
+            }
+            return Err(err);
+        }
+        applied?;
+
+        // Still under the last applied batch's lock, which these need to read and write safely.
+        self.run_post_sync_tasks().await?;
+        let batch = self.store.changes_since_last_push().await?;
+        self.commit().await?;
+
+        let batches = Self::chunk_by_size(batch.cells, MAX_PUSH_BATCH_BYTES);
+        if !batches.is_empty() {
+            let bytes: usize = batches
+                .iter()
+                .flat_map(|b| &b.cells)
+                .map(|c| c.encoded_len())
+                .sum();
+            log::info!(
+                "Pushing {bytes} bytes ({:.1} MB) of local changes in {} request(s)",
+                bytes as f64 / 1_000_000.0,
+                batches.len()
+            );
+        }
+        for batch in &batches {
+            let Some(last) = batch.cells.last() else {
+                continue;
+            };
+            let up_to_hlc = Hlc::parse(&last.hlc)?;
+            self.push(batch).await?;
+            // Later local writes stamp higher HLCs, so moving the cursor here never skips one.
+            self.store.mark_pushed(&up_to_hlc).await?;
+            self.commit().await?;
+        }
+
+        Ok(outcome)
+    }
+
+    /// Pushes `batch`, then moves the pull cursor past the cells it wrote when nothing else came between.
+    /// The caller commits, with `mark_pushed`.
+    async fn push(&self, batch: &ChangeBatch) -> Result<(), SyncError> {
+        let pushed = self.backend_client.push_changes(batch).await?;
+        if let Some(pushed) = pushed
+            && pushed.last_server_seq > pushed.previous_server_seq
+        {
+            self.store
+                .skip_pushed_server_seqs(pushed.previous_server_seq, pushed.last_server_seq)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Stages every page, committing each with the cursor, so a restart resumes where the pull stopped.
+    async fn pull(&self) -> Result<(), SyncError> {
+        let mut since_server_seq = self.store.get_last_pulled_server_seq().await?;
+        log::info!("Resuming sync pull from server seq {since_server_seq:?}");
+        self.commit().await?;
+
+        loop {
+            let page = self.backend_client.pull_changes(since_server_seq).await?;
+            if !page.cells.is_empty() {
+                self.store
+                    .stage_remote(ChangeBatch { cells: page.cells })
+                    .await?;
+            }
+            // Nothing re-pulls history the backend compacted past this cursor, so make a big jump visible.
+            if let Some(previous) = since_server_seq
+                && page.next_server_seq - previous > LARGE_CURSOR_JUMP
+            {
+                log::warn!(
+                    "Sync cursor is jumping from server seq {previous} to {}",
+                    page.next_server_seq
+                );
+            }
+            self.store
+                .set_last_pulled_server_seq(page.next_server_seq)
+                .await?;
+            self.commit().await?;
+            since_server_seq = Some(page.next_server_seq);
+
+            if !page.has_more {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Applies the staged cells in batches, committing each but the last, so the app's writes get in
+    /// between. Runs even with nothing staged, as the last batch repairs foreign keys.
+    async fn apply_staged(&self, outcome: &mut SyncOutcome) -> Result<(), SyncError> {
+        loop {
+            let batch = self.store.take_staged(APPLY_BATCH_CELLS).await?;
+            let is_last_batch = !self.store.has_staged().await?;
+            let row_ids: Vec<String> = batch.cells.iter().map(|c| c.row_id.clone()).collect();
+            self.store.apply_remote(batch, is_last_batch).await?;
+            outcome.record(row_ids);
+
+            if is_last_batch {
+                return Ok(());
+            }
+            self.commit().await?;
+        }
+    }
+
+    /// Commits and reopens the transaction, deferring FK checks again. Enforcing them first lets a row
+    /// still waiting for its parent commit, as turning deferral off forgets its violation.
+    async fn commit(&self) -> Result<(), SyncError> {
+        self.connection_manager
+            .enable_foreign_key_constraint_for_current_transaction()
+            .await?;
+        self.transaction_manager.save_changes().await?;
         self.connection_manager
             .disable_foreign_key_constraint_for_current_transaction()
             .await?;
-
-        // Pull first so the server doesn't echo back what we're about to push.
-        let mut since_server_seq = self.store.get_last_pulled_server_seq().await?;
-        log::info!("Resuming sync pull from server seq {since_server_seq:?}");
-
-        loop {
-            let pull_response = self.backend_client.pull_changes(since_server_seq).await?;
-            let has_more = pull_response.has_more;
-            let next_server_seq = pull_response.next_server_seq;
-            let is_last_page = !has_more;
-            let remote_batch = ChangeBatch {
-                cells: pull_response.cells,
-            };
-            // Call even on an empty last page: FK repair and buffered-column
-            // flushing only run inside `apply_remote` when `is_last_page`.
-            if !remote_batch.cells.is_empty() || is_last_page {
-                self.store.apply_remote(remote_batch, is_last_page).await?;
-            }
-            since_server_seq = Some(next_server_seq);
-
-            // Persist the cursor only once nothing is half-materialized: a crash would strand columns past it,
-            // and a child pulled ahead of its parent would trip the deferred FK check.
-            if !self.store.has_pending_changes().await?
-                && !self.store.has_unresolved_foreign_keys().await?
-            {
-                self.store
-                    .set_last_pulled_server_seq(next_server_seq)
-                    .await?;
-                self.transaction_manager.save_changes().await?;
-
-                self.connection_manager
-                    .disable_foreign_key_constraint_for_current_transaction()
-                    .await?;
-            }
-
-            if !has_more {
-                break;
-            }
-        }
-
-        self.run_post_sync_tasks().await?;
-
-        let batch = self.store.changes_since_last_push().await?;
-        for chunk in Self::chunk_by_size(batch.cells, MAX_PUSH_BATCH_BYTES) {
-            let up_to_hlc = chunk.last().map(|cell| Hlc::parse(&cell.hlc)).transpose()?;
-            let Some(up_to_hlc) = up_to_hlc else {
-                continue;
-            };
-            self.backend_client
-                .push_changes(ChangeBatch { cells: chunk })
-                .await?;
-            self.store.mark_pushed(&up_to_hlc).await?;
-        }
 
         Ok(())
     }
 
     /// Groups cells into batches under `max_bytes`, in order; a single cell over the cap ships alone
     /// rather than being dropped or split.
-    fn chunk_by_size(cells: Vec<CellChange>, max_bytes: usize) -> Vec<Vec<CellChange>> {
+    fn chunk_by_size(cells: Vec<CellChange>, max_bytes: usize) -> Vec<ChangeBatch> {
         let mut chunks = Vec::new();
         let mut current = Vec::new();
         let mut current_bytes = 0usize;
@@ -128,7 +206,9 @@ impl DefaultSyncEngine {
         for cell in cells {
             let cell_bytes = cell.encoded_len();
             if !current.is_empty() && current_bytes + cell_bytes > max_bytes {
-                chunks.push(std::mem::take(&mut current));
+                chunks.push(ChangeBatch {
+                    cells: std::mem::take(&mut current),
+                });
                 current_bytes = 0;
             }
             current_bytes += cell_bytes;
@@ -136,7 +216,7 @@ impl DefaultSyncEngine {
         }
 
         if !current.is_empty() {
-            chunks.push(current);
+            chunks.push(ChangeBatch { cells: current });
         }
 
         chunks
@@ -161,8 +241,10 @@ mod tests {
 
     use std::sync::Mutex;
 
-    use crate::backend::clients::amber_backend_client::MockAmberBackendClient;
-    use crate::generated_code::{CellChange, PullResponse};
+    use crate::backend::clients::amber_backend_client::{
+        AmberBackendClientError, MockAmberBackendClient,
+    };
+    use crate::generated_code::{CellChange, PullResponse, PushResponse};
     use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
     use crate::infrastructure::value_objects::db_transaction::DbTransaction;
     use crate::sync::hlc::DeviceId;
@@ -242,6 +324,86 @@ mod tests {
         injector
     }
 
+    /// Syncs a local note twice against a server whose pushes report `pushed`, returning each pull's cursor.
+    async fn pull_cursors_after_push(pushed: PushResponse) -> Vec<Option<i64>> {
+        let pulled_since = Arc::new(Mutex::new(Vec::new()));
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning({
+            let pulled_since = pulled_since.clone();
+            move |since| {
+                pulled_since.lock().unwrap().push(since);
+                Ok(PullResponse {
+                    cells: vec![],
+                    next_server_seq: since.unwrap_or(5).max(5),
+                    has_more: false,
+                })
+            }
+        });
+        backend_client
+            .expect_push_changes()
+            .returning(move |_| Ok(Some(pushed)));
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        scope
+            .resolve::<dyn SyncStore>()
+            .await
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        insert_note(&tx, "1", "Title", "Body").await;
+        scope.save_changes().await.unwrap();
+
+        for _ in 0..2 {
+            let scope = injector.start_scope();
+            scope
+                .resolve::<DefaultSyncEngine>()
+                .await
+                .sync()
+                .await
+                .unwrap();
+            scope.save_changes().await.unwrap();
+        }
+        pulled_since.lock().unwrap().clone()
+    }
+
+    #[tokio::test]
+    async fn sync_push_right_after_pull_cursor_skips_pulling_own_cells() {
+        // Arrange
+
+        let pushed = PushResponse {
+            previous_server_seq: 5,
+            last_server_seq: 8,
+        };
+
+        // Act
+
+        let actual = pull_cursors_after_push(pushed).await;
+
+        // Assert
+
+        assert_eq!(vec![None, Some(8)], actual);
+    }
+
+    #[tokio::test]
+    async fn sync_push_after_another_devices_cells_pulls_from_cursor() {
+        // Arrange
+
+        let pushed = PushResponse {
+            previous_server_seq: 6,
+            last_server_seq: 8,
+        };
+
+        // Act
+
+        let actual = pull_cursors_after_push(pushed).await;
+
+        // Assert
+
+        assert_eq!(vec![None, Some(5)], actual);
+    }
+
     #[tokio::test]
     async fn sync_no_local_changes_does_not_push() {
         // Arrange
@@ -286,7 +448,7 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(()));
+            .returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let scope = injector.start_scope();
@@ -329,7 +491,7 @@ mod tests {
                 })
             }
         });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
 
@@ -393,6 +555,45 @@ mod tests {
         assert_eq!(Some("Remote".to_string()), get_note_title(&tx, "1").await);
     }
 
+    #[tokio::test]
+    async fn sync_pulled_remote_changes_returns_their_row_ids() {
+        // Arrange
+
+        let payload = serde_json::json!({"id": "1", "title": "Remote", "body": "RBody"});
+        let value = Some(serde_json::to_vec(&payload).unwrap());
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(move |_| {
+            let cell = remote_cell("1", merge::ROW_COL, value.clone(), far_future_ms(), 0);
+            Ok(PullResponse {
+                cells: vec![cell],
+                next_server_seq: 1,
+                has_more: false,
+            })
+        });
+        backend_client.expect_push_changes().never();
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        let store = scope.resolve::<dyn SyncStore>().await;
+        store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        // Act
+
+        let actual = engine.sync().await.unwrap();
+
+        // Assert
+
+        assert_eq!(
+            Some(std::collections::HashSet::from([single_row_id("1")])),
+            actual.changed_row_ids
+        );
+    }
+
     async fn create_parents_table(tx: &DbTransaction) {
         let mut guard = tx.lock().await;
         let conn = guard.as_mut();
@@ -452,7 +653,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sync_child_page_before_parent_page_commits_only_after_parent_arrives() {
+    async fn sync_child_page_before_parent_page_keeps_child_once_parent_arrives() {
         // Arrange
 
         let mut sequence = Sequence::new();
@@ -531,6 +732,380 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn sync_cells_staged_before_a_restart_applies_them_without_pulling_them_again() {
+        // Arrange
+
+        let payload = serde_json::json!({"id": "1", "title": "Remote", "body": "Body"});
+        let staged = remote_cell(
+            "1",
+            merge::ROW_COL,
+            Some(serde_json::to_vec(&payload).unwrap()),
+            far_future_ms(),
+            0,
+        );
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client
+            .expect_pull_changes()
+            .withf(|since| *since == Some(5))
+            .times(1)
+            .returning(|_| {
+                Ok(PullResponse {
+                    cells: vec![],
+                    next_server_seq: 5,
+                    has_more: false,
+                })
+            });
+        backend_client.expect_push_changes().returning(|_| Ok(None));
+
+        let injector = initialize_test_injector(backend_client).await;
+        let setup_scope = injector.start_scope();
+        let setup_tx = setup_scope.resolve::<DbTransaction>().await;
+        create_notes_table(&setup_tx).await;
+        let setup_store = setup_scope.resolve::<dyn SyncStore>().await;
+        setup_store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        setup_store
+            .stage_remote(ChangeBatch {
+                cells: vec![staged],
+            })
+            .await
+            .unwrap();
+        setup_store.set_last_pulled_server_seq(5).await.unwrap();
+        setup_scope.save_changes().await.unwrap();
+
+        // Act
+
+        let scope = injector.start_scope();
+        scope
+            .resolve::<DefaultSyncEngine>()
+            .await
+            .sync()
+            .await
+            .unwrap();
+        scope.save_changes().await.unwrap();
+
+        // Assert
+
+        let tx = scope.resolve::<DbTransaction>().await;
+        assert_eq!(Some("Remote".to_string()), get_note_title(&tx, "1").await);
+        let store = scope.resolve::<dyn SyncStore>().await;
+        assert!(!store.has_staged().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn sync_row_split_across_apply_batches_materializes_every_column() {
+        // Arrange
+
+        let ms = far_future_ms();
+        let mut cells: Vec<CellChange> = (0..APPLY_BATCH_CELLS - 1)
+            .map(|i| {
+                let payload = serde_json::json!({"id": format!("f{i}"), "title": "F", "body": "F"});
+                remote_cell(
+                    &format!("f{i}"),
+                    merge::ROW_COL,
+                    Some(serde_json::to_vec(&payload).unwrap()),
+                    ms,
+                    0,
+                )
+            })
+            .collect();
+        for (counter, (col, value)) in [("title", "Title"), ("body", "Body")]
+            .into_iter()
+            .enumerate()
+        {
+            let mut cell = remote_cell(
+                "strict",
+                col,
+                Some(value.as_bytes().to_vec()),
+                ms,
+                u32::try_from(counter).unwrap() + 1,
+            );
+            cell.tbl = "strict_notes".to_string();
+            cells.push(cell);
+        }
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client
+            .expect_pull_changes()
+            .times(1)
+            .returning(move |_| {
+                Ok(PullResponse {
+                    cells: cells.clone(),
+                    next_server_seq: 1,
+                    has_more: false,
+                })
+            });
+
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        {
+            let mut guard = tx.lock().await;
+            sqlx::query(
+                "CREATE TABLE strict_notes (id TEXT PRIMARY KEY, title TEXT NOT NULL, \
+                 body TEXT NOT NULL)",
+            )
+            .execute(guard.as_mut())
+            .await
+            .unwrap();
+        }
+        let store = scope.resolve::<dyn SyncStore>().await;
+        store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        store
+            .register_table("strict_notes", Granularity::Column, &[])
+            .await
+            .unwrap();
+        scope.save_changes().await.unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        // Act
+
+        engine.sync().await.unwrap();
+        scope.save_changes().await.unwrap();
+
+        // Assert
+
+        let mut guard = tx.lock().await;
+        let strict: Option<(String, String)> =
+            sqlx::query_as("SELECT title, body FROM strict_notes WHERE id = 'strict'")
+                .fetch_optional(guard.as_mut())
+                .await
+                .unwrap();
+        let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notes")
+            .fetch_one(guard.as_mut())
+            .await
+            .unwrap();
+        assert_eq!(Some(("Title".to_string(), "Body".to_string())), strict);
+        assert_eq!(i64::try_from(APPLY_BATCH_CELLS - 1).unwrap(), notes);
+    }
+
+    #[tokio::test]
+    async fn sync_apply_failing_in_a_later_batch_keeps_earlier_batches_and_the_rest_staged() {
+        // Arrange
+
+        let ms = far_future_ms();
+        let mut cells: Vec<CellChange> = (0..APPLY_BATCH_CELLS)
+            .map(|i| {
+                let payload = serde_json::json!({"id": format!("f{i}"), "title": "F", "body": "F"});
+                remote_cell(
+                    &format!("f{i}"),
+                    merge::ROW_COL,
+                    Some(serde_json::to_vec(&payload).unwrap()),
+                    ms,
+                    0,
+                )
+            })
+            .collect();
+        let mut unregistered = remote_cell("u", merge::ROW_COL, None, ms, 1);
+        unregistered.tbl = "unregistered".to_string();
+        cells.push(unregistered);
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client
+            .expect_pull_changes()
+            .times(1)
+            .returning(move |_| {
+                Ok(PullResponse {
+                    cells: cells.clone(),
+                    next_server_seq: 1,
+                    has_more: false,
+                })
+            });
+        backend_client.expect_push_changes().never();
+
+        let injector = initialize_test_injector(backend_client).await;
+        let setup_scope = injector.start_scope();
+        let setup_tx = setup_scope.resolve::<DbTransaction>().await;
+        create_notes_table(&setup_tx).await;
+        setup_scope
+            .resolve::<dyn SyncStore>()
+            .await
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        setup_scope.save_changes().await.unwrap();
+
+        // Act
+
+        let result = {
+            let scope = injector.start_scope();
+            scope.resolve::<DefaultSyncEngine>().await.sync().await
+        };
+
+        // Assert
+
+        assert!(matches!(result, Err(SyncError::UnregisteredTable(_))));
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        assert_eq!(Some("F".to_string()), get_note_title(&tx, "f0").await);
+        let staged = scope
+            .resolve::<dyn SyncStore>()
+            .await
+            .take_staged(10)
+            .await
+            .unwrap();
+        assert_eq!(
+            vec!["unregistered"],
+            staged
+                .cells
+                .iter()
+                .map(|c| c.tbl.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[tokio::test]
+    async fn sync_restart_between_batches_of_one_row_still_materializes_it() {
+        // Arrange
+
+        let ms = far_future_ms();
+        let strict_cell = |col: &str, value: &str, counter: u32| {
+            let mut cell = remote_cell("strict", col, Some(value.as_bytes().to_vec()), ms, counter);
+            cell.tbl = "strict_notes".to_string();
+            cell
+        };
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(|_| {
+            Ok(PullResponse {
+                cells: vec![],
+                next_server_seq: 1,
+                has_more: false,
+            })
+        });
+
+        let injector = initialize_test_injector(backend_client).await;
+        let setup_scope = injector.start_scope();
+        let setup_tx = setup_scope.resolve::<DbTransaction>().await;
+        {
+            let mut guard = setup_tx.lock().await;
+            sqlx::query(
+                "CREATE TABLE strict_notes (id TEXT PRIMARY KEY, title TEXT NOT NULL, \
+                 body TEXT NOT NULL)",
+            )
+            .execute(guard.as_mut())
+            .await
+            .unwrap();
+        }
+        let setup_store = setup_scope.resolve::<dyn SyncStore>().await;
+        setup_store
+            .register_table("strict_notes", Granularity::Column, &[])
+            .await
+            .unwrap();
+        setup_store
+            .stage_remote(ChangeBatch {
+                cells: vec![strict_cell("title", "Title", 0)],
+            })
+            .await
+            .unwrap();
+        setup_scope.save_changes().await.unwrap();
+        // The first batch commits, then the app quits with the row's title only buffered in memory.
+        {
+            let scope = injector.start_scope();
+            let store = scope.resolve::<dyn SyncStore>().await;
+            let batch = store.take_staged(APPLY_BATCH_CELLS).await.unwrap();
+            store.apply_remote(batch, false).await.unwrap();
+            store
+                .stage_remote(ChangeBatch {
+                    cells: vec![strict_cell("body", "Body", 1)],
+                })
+                .await
+                .unwrap();
+            scope.save_changes().await.unwrap();
+        }
+
+        // Act
+
+        let scope = injector.start_scope();
+        scope
+            .resolve::<DefaultSyncEngine>()
+            .await
+            .sync()
+            .await
+            .unwrap();
+        scope.save_changes().await.unwrap();
+
+        // Assert
+
+        let tx = scope.resolve::<DbTransaction>().await;
+        let mut guard = tx.lock().await;
+        let strict: Option<(String, String)> =
+            sqlx::query_as("SELECT title, body FROM strict_notes WHERE id = 'strict'")
+                .fetch_optional(guard.as_mut())
+                .await
+                .unwrap();
+        assert_eq!(Some(("Title".to_string(), "Body".to_string())), strict);
+    }
+
+    #[tokio::test]
+    async fn sync_local_edit_after_a_cell_was_staged_wins_over_it() {
+        // Arrange
+
+        let payload = serde_json::json!({"id": "1", "title": "Remote", "body": "Body"});
+        let staged = remote_cell(
+            "1",
+            merge::ROW_COL,
+            Some(serde_json::to_vec(&payload).unwrap()),
+            far_future_ms(),
+            0,
+        );
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(|_| {
+            Ok(PullResponse {
+                cells: vec![],
+                next_server_seq: 1,
+                has_more: false,
+            })
+        });
+        backend_client.expect_push_changes().returning(|_| Ok(None));
+
+        let injector = initialize_test_injector(backend_client).await;
+        let setup_scope = injector.start_scope();
+        let setup_tx = setup_scope.resolve::<DbTransaction>().await;
+        create_notes_table(&setup_tx).await;
+        let setup_store = setup_scope.resolve::<dyn SyncStore>().await;
+        setup_store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        insert_note(&setup_tx, "1", "Before", "Body").await;
+        setup_store
+            .stage_remote(ChangeBatch {
+                cells: vec![staged],
+            })
+            .await
+            .unwrap();
+        setup_scope.save_changes().await.unwrap();
+        {
+            let mut guard = setup_tx.lock().await;
+            sqlx::query("UPDATE notes SET title = 'Local' WHERE id = '1'")
+                .execute(guard.as_mut())
+                .await
+                .unwrap();
+        }
+        setup_scope.save_changes().await.unwrap();
+
+        // Act
+
+        let scope = injector.start_scope();
+        scope
+            .resolve::<DefaultSyncEngine>()
+            .await
+            .sync()
+            .await
+            .unwrap();
+        scope.save_changes().await.unwrap();
+
+        // Assert
+
+        let tx = scope.resolve::<DbTransaction>().await;
+        assert_eq!(Some("Local".to_string()), get_note_title(&tx, "1").await);
+    }
+
+    #[tokio::test]
     async fn sync_pulled_child_of_locally_deleted_parent_repairs_and_pushes_repair() {
         // Arrange
 
@@ -554,8 +1129,8 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .returning(move |batch| {
-                *pushed_batch_clone.lock().unwrap() = Some(batch);
-                Ok(())
+                *pushed_batch_clone.lock().unwrap() = Some(batch.clone());
+                Ok(None)
             });
 
         let injector = initialize_test_injector(backend_client).await;
@@ -566,8 +1141,8 @@ mod tests {
         {
             let mut guard = tx.lock().await;
             sqlx::query(
-                "INSERT INTO sync_cells(tbl, row_id, col, value, hlc, device_id)
-                 VALUES ('parents', json_array('missing-parent'), ?1, NULL, hlc_now(), device_id())",
+                "INSERT INTO sync_cells(tbl, row_id, col, hlc, is_remote)
+                 VALUES ('parents', json_array('missing-parent'), ?1, hlc_now(), 0)",
             )
             .bind(merge::DELETED_COL)
             .execute(guard.as_mut())
@@ -646,8 +1221,8 @@ mod tests {
         backend_client
             .expect_push_changes()
             .returning(move |batch| {
-                pushed_clone.lock().unwrap().extend(batch.cells);
-                Ok(())
+                pushed_clone.lock().unwrap().extend(batch.cells.clone());
+                Ok(None)
             });
 
         let injector = initialize_test_injector(backend_client).await;
@@ -726,7 +1301,7 @@ mod tests {
                 })
             }
         });
-        backend_client.expect_push_changes().returning(|_| Ok(()));
+        backend_client.expect_push_changes().returning(|_| Ok(None));
 
         let injector = initialize_test_injector(backend_client).await;
         let setup_scope = injector.start_scope();
@@ -785,7 +1360,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn sync_declared_fk_child_of_absent_parent_waits_without_pushing_delete() {
+    async fn sync_declared_fk_child_of_absent_parent_waits_without_holding_cursor_or_pushing_delete()
+     {
         // Arrange
 
         let pull_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -867,7 +1443,7 @@ mod tests {
 
         // Assert
 
-        assert_eq!(vec![None, None, Some(1)], cursors);
+        assert_eq!(vec![Some(1); 3], cursors);
         let scope = injector.start_scope();
         let tx = scope.resolve::<DbTransaction>().await;
         let mut guard = tx.lock().await;
@@ -941,7 +1517,7 @@ mod tests {
             .expect_push_changes()
             .times(1)
             .in_sequence(&mut sequence)
-            .returning(|_| Ok(()));
+            .returning(|_| Ok(None));
 
         let mut injector = initialize_test_injector(backend_client).await;
         let task: Arc<dyn crate::sync::post_sync_task::PostSyncTask> = Arc::new(task);
@@ -964,6 +1540,315 @@ mod tests {
         // Act & Assert
 
         engine.sync().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sync_local_write_during_push_succeeds_and_stays_pending() {
+        // Arrange
+
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(|_| {
+            Ok(PullResponse {
+                cells: vec![],
+                next_server_seq: 0,
+                has_more: false,
+            })
+        });
+        backend_client.expect_push_changes().returning(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            Ok(None)
+        });
+
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        let store = scope.resolve::<dyn SyncStore>().await;
+        store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        insert_note(&tx, "1", "Before", "Body").await;
+        scope.save_changes().await.unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        let concurrent_write = async {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            let other_scope = injector.start_scope();
+            let other_tx = other_scope.resolve::<DbTransaction>().await;
+            insert_note(&other_tx, "2", "During", "Body").await;
+            other_scope.save_changes().await
+        };
+
+        // Act
+
+        let (sync_result, write_result) = tokio::join!(engine.sync(), concurrent_write);
+
+        // Assert
+
+        sync_result.unwrap();
+        write_result.unwrap();
+        scope.save_changes().await.unwrap();
+        let next_scope = injector.start_scope();
+        let pending = next_scope
+            .resolve::<dyn SyncStore>()
+            .await
+            .changes_since_last_push()
+            .await
+            .unwrap();
+        let pending_rows: Vec<&str> = pending.cells.iter().map(|c| c.row_id.as_str()).collect();
+        assert_eq!(vec![single_row_id("2").as_str()], pending_rows);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sync_local_write_during_push_with_rows_waiting_for_parent_is_not_blocked() {
+        // Arrange
+
+        let push_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(|_| {
+            Ok(PullResponse {
+                cells: vec![row_cell(
+                    "reviews",
+                    "r1",
+                    serde_json::json!({"id": "r1", "parent_id": "absent"}),
+                    1_000_000,
+                    0,
+                )],
+                next_server_seq: 1,
+                has_more: false,
+            })
+        });
+        backend_client.expect_push_changes().returning({
+            let push_done = push_done.clone();
+            move |_| {
+                std::thread::sleep(std::time::Duration::from_millis(1_000));
+                push_done.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(None)
+            }
+        });
+
+        let injector = Arc::new(initialize_test_injector(backend_client).await);
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        create_parents_table(&tx).await;
+        {
+            let mut guard = tx.lock().await;
+            sqlx::query(
+                "CREATE TABLE reviews (id TEXT PRIMARY KEY, parent_id TEXT, \
+                 FOREIGN KEY (parent_id) REFERENCES parents(id) ON DELETE CASCADE)",
+            )
+            .execute(guard.as_mut())
+            .await
+            .unwrap();
+        }
+        let store = scope.resolve::<dyn SyncStore>().await;
+        for table in ["notes", "parents", "reviews"] {
+            store
+                .register_table(table, Granularity::Row, &[])
+                .await
+                .unwrap();
+        }
+        insert_note(&tx, "1", "Before", "Body").await;
+        scope.save_changes().await.unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        // Spawned, as the mock's blocking sleep would also stall a future joined on the same task.
+        let concurrent_write = tokio::spawn({
+            let injector = injector.clone();
+            let push_done = push_done.clone();
+            async move {
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                let other_scope = injector.start_scope();
+                let other_tx = other_scope.resolve::<DbTransaction>().await;
+                insert_note(&other_tx, "2", "During", "Body").await;
+                other_scope.save_changes().await.unwrap();
+                push_done.load(std::sync::atomic::Ordering::SeqCst)
+            }
+        });
+
+        // Act
+
+        let sync_result = engine.sync().await;
+        let finished_after_push = concurrent_write.await.unwrap();
+
+        // Assert
+
+        sync_result.unwrap();
+        assert!(!finished_after_push);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sync_local_write_during_first_pull_fetch_succeeds() {
+        // Arrange
+
+        let payload = serde_json::json!({"id": "remote", "title": "Remote", "body": "RBody"});
+        let value = Some(serde_json::to_vec(&payload).unwrap());
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(move |_| {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let cell = remote_cell("remote", merge::ROW_COL, value.clone(), far_future_ms(), 0);
+            Ok(PullResponse {
+                cells: vec![cell],
+                next_server_seq: 1,
+                has_more: false,
+            })
+        });
+        backend_client.expect_push_changes().returning(|_| Ok(None));
+
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        let store = scope.resolve::<dyn SyncStore>().await;
+        store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        scope.save_changes().await.unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        let concurrent_write = async {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            let other_scope = injector.start_scope();
+            let other_tx = other_scope.resolve::<DbTransaction>().await;
+            insert_note(&other_tx, "local", "During", "Body").await;
+            other_scope.save_changes().await
+        };
+
+        // Act
+
+        let (sync_result, write_result) = tokio::join!(engine.sync(), concurrent_write);
+
+        // Assert
+
+        sync_result.unwrap();
+        write_result.unwrap();
+        assert_eq!(
+            Some("Remote".to_string()),
+            get_note_title(&tx, "remote").await
+        );
+        assert_eq!(
+            Some("During".to_string()),
+            get_note_title(&tx, "local").await
+        );
+    }
+
+    #[tokio::test]
+    async fn sync_pull_fails_on_second_page_keeps_first_page_and_its_cursor() {
+        // Arrange
+
+        let payload = serde_json::json!({"id": "1", "title": "Page one", "body": "Body"});
+        let value = Some(serde_json::to_vec(&payload).unwrap());
+        let mut sequence = Sequence::new();
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client
+            .expect_pull_changes()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(move |_| {
+                let cell = remote_cell("1", merge::ROW_COL, value.clone(), far_future_ms(), 0);
+                Ok(PullResponse {
+                    cells: vec![cell],
+                    next_server_seq: 7,
+                    has_more: true,
+                })
+            });
+        backend_client
+            .expect_pull_changes()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Err(AmberBackendClientError::Unauthorized));
+
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        let store = scope.resolve::<dyn SyncStore>().await;
+        store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        scope.save_changes().await.unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        // Act
+
+        let result = engine.sync().await;
+
+        // Assert
+
+        assert!(result.is_err());
+        let next_scope = injector.start_scope();
+        let next_store = next_scope.resolve::<dyn SyncStore>().await;
+        assert_eq!(
+            Some(7),
+            next_store.get_last_pulled_server_seq().await.unwrap()
+        );
+        let next_tx = next_scope.resolve::<DbTransaction>().await;
+        assert_eq!(
+            Some("Page one".to_string()),
+            get_note_title(&next_tx, "1").await
+        );
+    }
+
+    #[tokio::test]
+    async fn sync_push_fails_on_second_chunk_keeps_first_chunk_marked_pushed() {
+        // Arrange
+
+        let mut sequence = Sequence::new();
+        let mut backend_client = MockAmberBackendClient::new();
+        backend_client.expect_pull_changes().returning(|_| {
+            Ok(PullResponse {
+                cells: vec![],
+                next_server_seq: 0,
+                has_more: false,
+            })
+        });
+        backend_client
+            .expect_push_changes()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Ok(None));
+        backend_client
+            .expect_push_changes()
+            .times(1)
+            .in_sequence(&mut sequence)
+            .returning(|_| Err(AmberBackendClientError::Unauthorized));
+
+        let injector = initialize_test_injector(backend_client).await;
+        let scope = injector.start_scope();
+        let tx = scope.resolve::<DbTransaction>().await;
+        create_notes_table(&tx).await;
+        let store = scope.resolve::<dyn SyncStore>().await;
+        store
+            .register_table("notes", Granularity::Row, &[])
+            .await
+            .unwrap();
+        // Each body over half the push cap, so the two rows go in separate chunks.
+        let body = "x".repeat(MAX_PUSH_BATCH_BYTES / 2 + 1);
+        insert_note(&tx, "1", "First", &body).await;
+        insert_note(&tx, "2", "Second", &body).await;
+        scope.save_changes().await.unwrap();
+        let engine = scope.resolve::<DefaultSyncEngine>().await;
+
+        // Act
+
+        let result = engine.sync().await;
+
+        // Assert
+
+        assert!(result.is_err());
+        let next_scope = injector.start_scope();
+        let pending = next_scope
+            .resolve::<dyn SyncStore>()
+            .await
+            .changes_since_last_push()
+            .await
+            .unwrap();
+        let pending_rows: Vec<&str> = pending.cells.iter().map(|c| c.row_id.as_str()).collect();
+        assert_eq!(vec![single_row_id("2").as_str()], pending_rows);
     }
 
     fn cell_with_value_len(len: usize) -> CellChange {
@@ -990,7 +1875,7 @@ mod tests {
         // Assert
 
         assert_eq!(1, actual.len());
-        assert_eq!(1, actual[0].len());
+        assert_eq!(1, actual[0].cells.len());
     }
 
     #[test]
@@ -1011,7 +1896,7 @@ mod tests {
 
         assert_eq!(3, actual.len());
         for chunk in &actual {
-            assert_eq!(1, chunk.len());
+            assert_eq!(1, chunk.cells.len());
         }
     }
 
@@ -1028,7 +1913,7 @@ mod tests {
         // Assert
 
         assert_eq!(1, actual.len());
-        assert_eq!(1, actual[0].len());
+        assert_eq!(1, actual[0].cells.len());
     }
 
     #[test]
@@ -1048,6 +1933,6 @@ mod tests {
         // Assert
 
         assert_eq!(1, actual.len());
-        assert_eq!(3, actual[0].len());
+        assert_eq!(3, actual[0].cells.len());
     }
 }

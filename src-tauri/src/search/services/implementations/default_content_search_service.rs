@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -31,12 +32,19 @@ impl ContentSearchService for DefaultContentSearchService {
         &self,
         query: &str,
         case_sensitive: bool,
+        within: Option<&HashSet<ElementId>>,
         is_superseded: &(dyn Fn() -> bool + Send + Sync),
     ) -> Result<Option<ContentSearchResults>, RepositoryError> {
-        let parts = self
+        if query.is_empty() {
+            return Ok(Some(ContentSearchResults::default()));
+        }
+        let mut parts = self
             .content_search_repository
             .find_candidate_parts(query, case_sensitive)
             .await?;
+        if let Some(within) = within {
+            parts.retain(|part| within.contains(&part.element_id));
+        }
         let Some(mut results) = self
             .collect_matches(
                 &parts,
@@ -199,6 +207,30 @@ mod tests {
         injector
     }
 
+    async fn create_extract(
+        extract_repository: &Arc<dyn ExtractRepository>,
+        name: &str,
+        text: &str,
+        modified_at: chrono::DateTime<Utc>,
+    ) -> ElementId {
+        let mut meta = make_meta(ElementId::Extract(Uuid::new_v4()), name);
+        meta.modified_at = modified_at;
+        let element_id = meta.element_id;
+        extract_repository
+            .create(Extract {
+                meta,
+                content: content_json(text),
+                interval_multiplier: 1.2,
+            })
+            .await
+            .unwrap();
+        element_id
+    }
+
+    fn element_ids(results: &ContentSearchResults) -> Vec<ElementId> {
+        results.elements.iter().map(|e| e.element_id).collect()
+    }
+
     fn make_meta(element_id: ElementId, name: &str) -> Meta {
         Meta {
             element_id,
@@ -242,7 +274,7 @@ mod tests {
         // Act
 
         let actual = service
-            .search_content("WALL", false, &|| false)
+            .search_content("WALL", false, None, &|| false)
             .await
             .unwrap()
             .unwrap();
@@ -300,7 +332,7 @@ mod tests {
         // Act
 
         let actual = service
-            .search_content("x", false, &|| false)
+            .search_content("x", false, None, &|| false)
             .await
             .unwrap()
             .unwrap();
@@ -338,7 +370,7 @@ mod tests {
         // Act
 
         let actual = service
-            .search_content("x", false, &|| false)
+            .search_content("x", false, None, &|| false)
             .await
             .unwrap()
             .unwrap();
@@ -360,7 +392,7 @@ mod tests {
         // Act
 
         let actual = service
-            .search_content("", false, &|| false)
+            .search_content("", false, None, &|| false)
             .await
             .unwrap()
             .unwrap();
@@ -369,6 +401,7 @@ mod tests {
 
         assert_eq!(ContentSearchResults::default(), actual);
     }
+
     #[tokio::test]
     async fn search_content_superseded_returns_none() {
         // Arrange
@@ -390,12 +423,70 @@ mod tests {
         // Act
 
         let actual = service
-            .search_content("wall", false, &|| true)
+            .search_content("wall", false, None, &|| true)
             .await
             .unwrap();
 
         // Assert
 
         assert_eq!(None, actual);
+    }
+
+    #[tokio::test]
+    async fn search_content_several_elements_orders_most_recently_modified_first() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let extract_repository = scope.resolve::<dyn ExtractRepository>().await;
+        let service = scope.resolve::<dyn ContentSearchService>().await;
+
+        let now = Utc::now();
+        let older = create_extract(
+            &extract_repository,
+            "Old",
+            "wall",
+            now - chrono::Days::new(2),
+        )
+        .await;
+        let newer = create_extract(&extract_repository, "New", "wall", now).await;
+
+        // Act
+
+        let actual = service
+            .search_content("wall", false, None, &|| false)
+            .await
+            .unwrap()
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec![newer, older], element_ids(&actual));
+    }
+
+    #[tokio::test]
+    async fn search_content_within_ids_returns_only_those_elements() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let extract_repository = scope.resolve::<dyn ExtractRepository>().await;
+        let service = scope.resolve::<dyn ContentSearchService>().await;
+
+        let inside = create_extract(&extract_repository, "Rust", "wall", Utc::now()).await;
+        create_extract(&extract_repository, "French", "wall", Utc::now()).await;
+        let within = HashSet::from([inside]);
+
+        // Act
+
+        let actual = service
+            .search_content("wall", false, Some(&within), &|| false)
+            .await
+            .unwrap()
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec![inside], element_ids(&actual));
     }
 }

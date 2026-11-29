@@ -11,6 +11,14 @@ import {
 	setElementDue,
 	setElementsStatus,
 } from "../../../../api/study/api/studyApi";
+import {
+	searchTags,
+	updateElementTags,
+} from "../../../../api/elements/api/elementsApi";
+import {
+	defaultGlobalSyncEventManager,
+	ListenerType,
+} from "../../../../managers/syncEventManager";
 import { listBibliographicalSources } from "../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import {
 	fromDateInputValue,
@@ -140,6 +148,7 @@ function renderPanel(currentElement: AnyElementDto, details = makeDetails()) {
 
 describe("ElementInfoPanel", () => {
 	beforeEach(() => {
+		vi.mocked(searchTags).mockResolvedValue([]);
 		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 		localStorage.setItem("element-info-panel.details.opened", "true");
 		localStorage.setItem("element-info-panel.study.opened", "true");
@@ -208,6 +217,34 @@ describe("ElementInfoPanel", () => {
 				fromDateInputValue(next),
 			);
 		});
+	});
+
+	it("Should save a pending tag edit before a sync's refresh when a sync completes", async () => {
+		// Arrange
+
+		vi.mocked(updateElementTags).mockResolvedValue(undefined);
+		const user = userEvent.setup();
+		const element = learningAsset();
+		renderPanel(element);
+		await act(async () => {});
+		await user.type(screen.getByPlaceholderText("Enter tag"), "new{Enter}");
+		const savedBeforeSync = vi.mocked(updateElementTags).mock.calls.length;
+
+		// Act
+
+		await act(() =>
+			defaultGlobalSyncEventManager.notifyListeners(
+				ListenerType.PreSyncComplete,
+			),
+		);
+
+		// Assert
+
+		expect(savedBeforeSync).toBe(0);
+		expect(updateElementTags).toHaveBeenCalledWith(
+			element.data.meta.elementId,
+			["new"],
+		);
 	});
 
 	it("Should set the learning asset's status when a status is picked", async () => {

@@ -205,8 +205,8 @@ const CONTEXT_SECTIONS: ContextSection[] = [
 				join: "range",
 			},
 			{
-				shortcuts: [keys.SKIP_LEARNING_ASSET_SHORTCUT],
-				description: "Skip: move to the end of the queue",
+				shortcuts: [keys.DEFER_LEARNING_ASSET_SHORTCUT],
+				description: "Later: move to the end of the queue",
 				outsideTextFields: true,
 			},
 			{

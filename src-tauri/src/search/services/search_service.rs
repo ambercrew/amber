@@ -1,7 +1,11 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 
 use crate::common::repository_error::RepositoryError;
+use crate::elements::value_objects::element_id::ElementId;
 use crate::saved_searches::entities::saved_search_filter::ElementFilter;
+use crate::saved_searches::value_objects::element_scope::ElementScope;
 use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::value_objects::search_sort::SearchSort;
 
@@ -13,4 +17,11 @@ pub trait SearchService: Send + Sync {
         sort: SearchSort,
         limit: Option<u32>,
     ) -> Result<Vec<ElementSearchResult>, RepositoryError>;
+
+    /// Ids of the live elements in `scope`, or `None` when it matches everything (no filters,
+    /// or a deleted saved search).
+    async fn scope_matching_ids(
+        &self,
+        scope: ElementScope,
+    ) -> Result<Option<HashSet<ElementId>>, RepositoryError>;
 }

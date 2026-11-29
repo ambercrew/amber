@@ -5,9 +5,7 @@ import {
 	NumberInput,
 	Stack,
 	Text,
-	TagsInput,
 } from "@mantine/core";
-import { useDebouncedCallback } from "@mantine/hooks";
 import useAppSelector from "../../../hooks/useAppSelector";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import { selectCurrentElement } from "../../../stores/elements/elementsSelectors";
@@ -32,6 +30,8 @@ import InfoGroup from "./InfoGroup";
 import ReviewDetails from "./ReviewDetails";
 import OriginSection from "./OriginSection";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
+import { useSyncFlushedDebouncedCallback } from "../hooks/useSyncFlushedDebouncedCallback";
+import TagInput from "../../../components/TagInput/TagInput";
 
 function ElementInfoPanel() {
 	const currentElement = useAppSelector(selectCurrentElement);
@@ -40,12 +40,13 @@ function ElementInfoPanel() {
 	const details = useAppSelector(selectCurrentElementDetails);
 	const refreshCount = useAppSelector(selectElementRefreshCount);
 
-	const debouncedUpdateTags = useDebouncedCallback(
+	// Both fields remount when a sync changed the element, so their pending writes land first.
+	const debouncedUpdateTags = useSyncFlushedDebouncedCallback(
 		(id: ElementId, tags: string[]) => updateElementTags(id, tags),
 		500,
 	);
 
-	const debouncedUpdateIntervalMultiplier = useDebouncedCallback(
+	const debouncedUpdateIntervalMultiplier = useSyncFlushedDebouncedCallback(
 		(id: ElementId, value: number) => updateIntervalMultiplier(id, value),
 		500,
 	);
@@ -71,7 +72,7 @@ function ElementInfoPanel() {
 					nameSource={storedMeta.nameSource}
 				/>
 				<InfoField label="Tags">
-					<TagsInput
+					<TagInput
 						key={`tags-${storedMeta.elementId.id}-${refreshCount}`}
 						placeholder="Enter tag"
 						size="sm"

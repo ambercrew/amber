@@ -21,3 +21,8 @@ message PullResponse {
   bool has_more = 3;
 }
 
+// The server seqs a push wrote: every one after previous_server_seq up to last_server_seq.
+message PushResponse {
+  int64 previous_server_seq = 1;
+  int64 last_server_seq = 2;
+}

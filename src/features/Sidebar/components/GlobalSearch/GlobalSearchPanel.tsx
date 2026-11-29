@@ -19,6 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { ElementScopeDto } from "../../../../api/savedSearches/dto/elementScopeDto";
 import {
 	ContentMatchDto,
 	ElementContentMatchesDto,
@@ -29,7 +30,9 @@ import { useFocusOnRequest } from "../../../../hooks/useFocusRequest";
 import { paths } from "../../../../paths";
 import { spotNavigationState } from "../../../../types/elements/spotNavigationState";
 import { openSearchAtMatch } from "../../../../stores/search/searchReducer";
+import QueryPicker from "../../../../components/QueryPicker/QueryPicker";
 import { useGlobalSearch } from "../../hooks/useGlobalSearch";
+import { useSavedSearchList } from "../../../../hooks/useSavedSearchList";
 import {
 	flattenSearchResults,
 	searchMatchKey,
@@ -59,6 +62,9 @@ function GlobalSearchPanel() {
 	const inputRef = useRef<HTMLInputElement>(null);
 	const [query, setQuery] = useState("");
 	const [caseSensitive, setCaseSensitive] = useState(false);
+	const [scope, setScope] = useState<ElementScopeDto | null>(null);
+	const { savedSearches, errorMessage: savedSearchesError } =
+		useSavedSearchList();
 	const [debouncedQuery] = useDebouncedValue(
 		query,
 		QUERY_DEBOUNCE_IN_MILLISECONDS,
@@ -66,6 +72,7 @@ function GlobalSearchPanel() {
 	const { results, searching, errorMessage } = useGlobalSearch(
 		debouncedQuery,
 		caseSensitive,
+		scope,
 	);
 	const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
 		new Set(),
@@ -117,7 +124,9 @@ function GlobalSearchPanel() {
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
 		// Results can still answer an earlier query while typing.
 		const resultsAreCurrent =
-			results?.query === query && results.caseSensitive === caseSensitive;
+			results?.query === query &&
+			results.caseSensitive === caseSensitive &&
+			results.scope === scope;
 		if (
 			event.key === "Enter" &&
 			resultsAreCurrent &&
@@ -133,7 +142,9 @@ function GlobalSearchPanel() {
 
 	let summary: ReactNode;
 	if (!query)
-		summary = "Search the text of every learning asset, extract and card.";
+		summary = scope
+			? "Search the text of the learning assets, extracts and cards in the scope."
+			: "Search the text of every learning asset, extract and card.";
 	else if (!results) summary = "Searching…";
 	else if (matchCount === 0) summary = "No results.";
 	else
@@ -210,6 +221,13 @@ function GlobalSearchPanel() {
 							</AppTooltip>
 						</Group>
 					}
+				/>
+				<QueryPicker
+					label="Search scope"
+					value={scope}
+					onChange={setScope}
+					savedSearches={savedSearches}
+					error={savedSearchesError}
 				/>
 				<Stack gap={2}>
 					<Group gap="xs" wrap="nowrap" mih={20}>

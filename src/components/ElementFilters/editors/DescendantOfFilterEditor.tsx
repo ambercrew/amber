@@ -1,6 +1,6 @@
 import { Stack } from "@mantine/core";
 import { DescendantOfFilter } from "../../../api/savedSearches/dto/elementFilter";
-import ElementSelect from "../../../components/ElementSelect/ElementSelect";
+import ElementSelect from "../../ElementSelect/ElementSelect";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import { descendantOperatorLabels } from "../utils/filterDisplay";
 import FilterOperatorSelect from "./FilterOperatorSelect";

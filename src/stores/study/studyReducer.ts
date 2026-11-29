@@ -194,7 +194,7 @@ const studySlice = createSlice({
 		},
 		// Moves a learning asset/extract to the end of the queue when the user
 		// isn't ready to review it yet, without marking it done.
-		learningAssetSkipped: (
+		learningAssetDeferred: (
 			state,
 			action: PayloadAction<{ elementId: ElementId }>,
 		) => {
@@ -373,7 +373,7 @@ export const {
 	elementsDropped,
 	learningAssetAdvanced,
 	learningAssetFinished,
-	learningAssetSkipped,
+	learningAssetDeferred,
 	sessionAdvanced,
 	sessionStopped,
 	summaryDismissed,

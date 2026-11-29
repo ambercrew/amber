@@ -1,5 +1,3 @@
-import { ElementFilter } from "../../savedSearches/dto/elementFilter";
+import { ElementScopeDto } from "../../savedSearches/dto/elementScopeDto";
 
-export type StudyScopeDto =
-	| { type: "savedSearch"; savedSearchId: string }
-	| { type: "custom"; filters: ElementFilter[] };
+export type StudyScopeDto = ElementScopeDto;

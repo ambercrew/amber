@@ -1,31 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { useDebouncedValue } from "@mantine/hooks";
 import { Alert, Container, Paper, Stack } from "@mantine/core";
 import PageTitle from "../../../components/PageTitle/PageTitle";
 import { BrowserIcon } from "../../../config/icons";
 import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
 import { ElementsBrowserLocationState } from "../../../types/elements/elementsBrowserLocationState";
-import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
-import { listBibliographicalSources } from "../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
-import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
-import { listStudyProfiles } from "../../../api/study/api/studyProfileApi";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
-import { listSavedSearches } from "../../../api/savedSearches/api/savedSearchesApi";
-import { searchElements } from "../../../api/search/api/searchApi";
-import { SearchElementResultDto } from "../../../api/search/dto/searchElementResultDto";
+import { useSavedSearchList } from "../../../hooks/useSavedSearchList";
+import { useFilterOptions } from "../../../hooks/useFilterOptions";
+import { useElementSearch } from "../../../hooks/useElementSearch";
 import { ElementId } from "../../../types/elements/elementId";
-import useApi from "../../../hooks/useApi";
-import {
-	defaultGlobalSyncEventManager,
-	ListenerType,
-} from "../../../managers/syncEventManager";
-import { SEARCH_DEBOUNCE_MS } from "../../../components/ElementFilters/constants";
 import { elementKey } from "../../../utils/elementKey";
 import { DEFAULT_SEARCH_SORT } from "../../../utils/searchSort";
 import { SearchSortDto } from "../../../api/search/dto/searchSortDto";
 import ElementFilters from "../../../components/ElementFilters/ElementFilters";
-import SavedSearchSelector from "./SavedSearch/SavedSearchSelector";
+import SavedSearchSelector from "../../../components/SavedSearchSelector/SavedSearchSelector";
 import SearchResultsTable from "../../../components/SearchResultsTable/SearchResultsTable";
 import { useLineWidthContainerProps } from "../../../hooks/useLineWidthContainerProps";
 import BulkActionsBar from "./BulkActions/BulkActionsBar";
@@ -44,73 +32,27 @@ export default function ElementsBrowser() {
 	const [loadedSavedSearchId, setLoadedSavedSearchId] = useState<
 		string | null
 	>(locationState?.elementsBrowser?.loadedSavedSearchId ?? null);
-
-	const [sources, setSources] = useState<BibliographicalSourceResponseDto[]>(
-		[],
+	const [loadedFilters, setLoadedFilters] = useState<ElementFilter[] | null>(
+		null,
 	);
-	const [profiles, setProfiles] = useState<StudyProfileDto[]>([]);
-	const [savedSearches, setSavedSearches] = useState<
-		SavedSearchResponseDto[]
-	>([]);
-	const [results, setResults] = useState<SearchElementResultDto[]>([]);
+
+	const {
+		sources,
+		profiles,
+		errorMessage: optionsError,
+	} = useFilterOptions();
+	const { savedSearches, setSavedSearches } = useSavedSearchList();
 	const [sort, setSort] = useState<SearchSortDto>(
 		locationState?.elementsBrowser?.sort ?? DEFAULT_SEARCH_SORT,
 	);
 	const [selectedIds, setSelectedIds] = useState<ElementId[]>(
 		locationState?.elementsBrowser?.selectedIds ?? [],
 	);
-	const { callApi, errorMessage } = useApi();
-	const [debouncedFilters] = useDebouncedValue(filters, SEARCH_DEBOUNCE_MS);
-	// Searches are fired on every filter edit and can resolve out of order, so
-	// only the most recently started one is allowed to publish its results.
-	const latestSearchId = useRef(0);
-
-	function loadSupportingLists() {
-		void listBibliographicalSources().then(setSources);
-		void listStudyProfiles().then(setProfiles);
-		void listSavedSearches().then(setSavedSearches);
-	}
-
-	useEffect(() => {
-		loadSupportingLists();
-	}, []);
-
-	function runSearch() {
-		const searchId = ++latestSearchId.current;
-		void callApi(() =>
-			searchElements({ filters: debouncedFilters, sort }),
-		).then(searchResults => {
-			if (searchResults && searchId === latestSearchId.current) {
-				setResults(searchResults);
-			}
-		});
-	}
-
-	useEffect(() => {
-		runSearch();
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [debouncedFilters, sort]);
-
-	// Results, and the sources/profiles/saved searches feeding the filter UI,
-	// can go stale after a sync pulls in changes from another device.
-	useEffect(() => {
-		function refreshOnSync() {
-			loadSupportingLists();
-			runSearch();
-			return Promise.resolve();
-		}
-
-		defaultGlobalSyncEventManager.addListener(
-			ListenerType.PostSyncComplete,
-			refreshOnSync,
-		);
-		return () =>
-			defaultGlobalSyncEventManager.removeListener(
-				ListenerType.PostSyncComplete,
-				refreshOnSync,
-			);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [debouncedFilters, sort]);
+	const {
+		results,
+		errorMessage,
+		rerun: runSearch,
+	} = useElementSearch(filters, sort);
 
 	function updateFilters(next: ElementFilter[]) {
 		setFilters(next);
@@ -153,6 +95,8 @@ export default function ElementsBrowser() {
 						onSortChange={setSort}
 						loadedSavedSearchId={loadedSavedSearchId}
 						onLoadedSavedSearchIdChange={setLoadedSavedSearchId}
+						loadedFilters={loadedFilters}
+						onLoadedFiltersChange={setLoadedFilters}
 						savedSearches={savedSearches}
 						onSavedSearchesChange={setSavedSearches}
 					/>
@@ -162,6 +106,13 @@ export default function ElementsBrowser() {
 						sources={sources}
 						profiles={profiles}
 					/>
+					{optionsError && (
+						<Alert
+							color="red"
+							title="Couldn't load the filter options">
+							{optionsError}
+						</Alert>
+					)}
 					{errorMessage && (
 						<Alert color="red" title="Search failed">
 							{errorMessage}
@@ -174,7 +125,7 @@ export default function ElementsBrowser() {
 						profiles={profiles}
 						sources={sources}
 						onClearSelection={() => setSelectedIds([])}
-						onActionComplete={runSearch}
+						onActionComplete={() => void runSearch()}
 					/>
 					<SearchResultsTable
 						results={results}

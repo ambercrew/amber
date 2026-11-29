@@ -66,7 +66,7 @@ impl SqliteContentSearchRepository {
         query_builder.push(
             ") p JOIN meta m ON m.element_id = p.id \
              WHERE m.trashed_at IS NULL \
-             ORDER BY m.priority, m.element_id, p.part",
+             ORDER BY m.modified_at DESC, m.element_id, p.part",
         );
 
         let rows: Vec<(Hyphenated, String, i64)> = {
@@ -352,7 +352,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn find_candidate_parts_substring_returns_matching_parts_by_priority() {
+    async fn find_candidate_parts_substring_returns_matching_parts_most_recently_modified_first() {
         // Arrange
 
         let injector = initialize_test_injector().await;
@@ -366,10 +366,12 @@ mod tests {
         let learning_asset_id = create_learning_asset(
             learning_asset_repository.as_ref(),
             &["no match", "Photosynthesis"],
-            second,
+            first,
         )
         .await;
-        let card = make_card("plants use SYNTHESIS", "unrelated", first);
+        // The lower priority is kept on the newer card, so only modification decides the order.
+        let mut card = make_card("plants use SYNTHESIS", "unrelated", second);
+        card.meta.modified_at = Utc::now() + chrono::Days::new(1);
         let card_id = card.meta.element_id;
         card_repository.create(card).await.unwrap();
 

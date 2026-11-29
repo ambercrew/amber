@@ -1,5 +1,5 @@
 import studyReducer, {
-	learningAssetSkipped,
+	learningAssetDeferred,
 	elementsDropped,
 	answerShown,
 	cardGraded,
@@ -675,7 +675,7 @@ describe("studyReducer", () => {
 			expect(actual.timeSpent).toEqual({ "card:2": 10_000 });
 		});
 
-		it("Should bank a skipped element's time when sessionAdvanced moves on without completing it", () => {
+		it("Should bank a deferred element's time when sessionAdvanced moves on without completing it", () => {
 			// Arrange
 
 			const state = STUDYING;
@@ -1011,12 +1011,12 @@ describe("studyReducer", () => {
 			expect(actual.totalCount).toBe(3);
 		});
 
-		it("Should move a skipped element to the end when it is skipped", () => {
+		it("Should move a deferred element to the end when it is deferred", () => {
 			// Act
 
 			const actual = studyReducer(
 				STUDYING,
-				learningAssetSkipped({ elementId: QUEUE[1].elementId }),
+				learningAssetDeferred({ elementId: QUEUE[1].elementId }),
 			);
 
 			// Assert

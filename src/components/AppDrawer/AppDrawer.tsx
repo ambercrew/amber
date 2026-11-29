@@ -1,5 +1,6 @@
 import { Drawer, DrawerProps } from "@mantine/core";
 import useBackButtonPress from "../../hooks/useBackButtonPress";
+import { useEscapeToClose } from "../../hooks/useEscapeToClose";
 import { BackButtonPriority } from "../../managers/backButtonManager";
 import {
 	safeAreaBottomStyle,
@@ -22,11 +23,12 @@ function AppDrawer({
 	onClose,
 	...others
 }: AppDrawerProps) {
-	useBackButtonPress(
+	const isTopmost = useBackButtonPress(
 		onClose,
 		opened && closeOnEscape,
 		BackButtonPriority.High,
 	);
+	useEscapeToClose(onClose, opened && closeOnEscape, isTopmost);
 
 	// Only pad the edges that touch the screen's top and bottom.
 	const safeArea =
@@ -41,7 +43,8 @@ function AppDrawer({
 			opened={opened}
 			onClose={onClose}
 			position={position}
-			closeOnEscape={closeOnEscape}
+			// Handled by `useEscapeToClose`, which only closes the topmost overlay.
+			closeOnEscape={false}
 			closeButtonProps={{ "aria-label": "Close", ...closeButtonProps }}
 			styles={{ content: safeArea }}
 			{...others}

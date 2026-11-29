@@ -10,6 +10,7 @@ import {
 import {
 	getCardScheduling,
 	previewNextLearningAsset,
+	deferLearningAsset,
 } from "../../../../api/study/api/studyApi";
 import { AnyElementDto } from "../../../../api/elements/dto/anyElementDto";
 import { formatRelativeDueDate } from "../../../../utils/formatRelativeDueDate";
@@ -469,5 +470,114 @@ describe("StudySessionBar", () => {
 		expect(
 			screen.queryByRole("button", { name: "Review" }),
 		).not.toBeInTheDocument();
+	});
+
+	it("Should not defer and explain why when the element under review is the only one queued", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(previewNextLearningAsset).mockResolvedValue(inMs(0));
+		renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [learningAssetQueueItem],
+						timedElementId: learningAssetElementId,
+						cardPhase: "question",
+					},
+					elements: elementsStateFor(learningAssetCurrentElement),
+				},
+			},
+		);
+		const laterButton = screen.getByRole("button", { name: "Later" });
+
+		// Act
+
+		await user.click(laterButton);
+		await user.keyboard("l");
+
+		// Assert
+
+		expect(laterButton).toHaveAttribute("aria-disabled", "true");
+		expect(await screen.findByRole("tooltip")).toHaveTextContent(
+			"Nothing else is due to move it behind",
+		);
+		expect(deferLearningAsset).not.toHaveBeenCalled();
+	});
+
+	it("Should defer when another element is queued", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(previewNextLearningAsset).mockResolvedValue(inMs(0));
+		vi.mocked(deferLearningAsset).mockReturnValue(
+			new Promise(() => {
+				// Never resolves, so the session doesn't advance.
+			}),
+		);
+		renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [learningAssetQueueItem, cardQueueItem],
+						timedElementId: learningAssetElementId,
+						cardPhase: "question",
+					},
+					elements: elementsStateFor(learningAssetCurrentElement),
+				},
+			},
+		);
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Later" }));
+
+		// Assert
+
+		expect(deferLearningAsset).toHaveBeenCalledWith(learningAssetElementId);
+	});
+
+	it("Should defer when L is pressed and another element is queued", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(previewNextLearningAsset).mockResolvedValue(inMs(0));
+		vi.mocked(deferLearningAsset).mockReturnValue(
+			new Promise(() => {
+				// Never resolves, so the session doesn't advance.
+			}),
+		);
+		renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [learningAssetQueueItem, cardQueueItem],
+						timedElementId: learningAssetElementId,
+						cardPhase: "question",
+					},
+					elements: elementsStateFor(learningAssetCurrentElement),
+				},
+			},
+		);
+
+		// Act
+
+		await user.keyboard("l");
+
+		// Assert
+
+		expect(deferLearningAsset).toHaveBeenCalledWith(learningAssetElementId);
 	});
 });

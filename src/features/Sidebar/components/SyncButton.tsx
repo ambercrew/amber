@@ -29,8 +29,9 @@ function SyncButton() {
 				color="gray"
 				c="bright"
 				loading={isSyncing}
+				// Mantine tints the button behind its loader; the spinner alone shows the sync.
+				styles={{ loader: { backgroundColor: "transparent" } }}
 				size="lg"
-				disabled={isSyncing}
 				onClick={() => run("sync")}
 				aria-label="Sync">
 				{commandIcon("sync")}

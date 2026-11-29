@@ -1,5 +1,11 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import {
+	createSavedSearch,
+	getSavedSearchFilters,
+	listSavedSearches,
+} from "../../../../../api/savedSearches/api/savedSearchesApi";
+import { SavedSearchResponseDto } from "../../../../../api/savedSearches/dto/savedSearchResponseDto";
 import { searchContent } from "../../../../../api/search/api/searchApi";
 import { SearchContentResponseDto } from "../../../../../api/search/dto/searchContentResponseDto";
 import GlobalSearchPanel from "../../../../../features/Sidebar/components/GlobalSearch/GlobalSearchPanel";
@@ -10,6 +16,19 @@ import {
 } from "../../../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../../../api/search/api/searchApi"));
+vi.mock(import("../../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../../../api/study/api/studyProfileApi"));
+vi.mock(
+	import("../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
+);
+
+const RUST: SavedSearchResponseDto = {
+	id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
+	createdAt: "2026-01-01T00:00:00Z",
+	modifiedAt: "2026-01-01T00:00:00Z",
+	name: "Rust cards",
+	sort: null,
+};
 
 const RESPONSE: SearchContentResponseDto = {
 	elements: [
@@ -33,6 +52,7 @@ const RESPONSE: SearchContentResponseDto = {
 describe("GlobalSearchPanel", () => {
 	beforeEach(() => {
 		vi.mocked(searchContent).mockResolvedValue(RESPONSE);
+		vi.mocked(listSavedSearches).mockResolvedValue([RUST]);
 	});
 
 	it("Should show the result count and each element's matches when a query is typed", async () => {
@@ -58,6 +78,7 @@ describe("GlobalSearchPanel", () => {
 		expect(searchContent).toHaveBeenLastCalledWith({
 			query: "synth",
 			caseSensitive: false,
+			scope: null,
 		});
 		expect(screen.getByText("Biology")).toBeInTheDocument();
 		expect(screen.getByText("Plants")).toBeInTheDocument();
@@ -172,5 +193,98 @@ describe("GlobalSearchPanel", () => {
 		await waitFor(() => expect(searchContent).toHaveBeenCalled());
 		expect(screen.getByRole("status")).toHaveTextContent("Searching…");
 		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+	});
+
+	it("Should search only the saved search's elements when it is chosen as the scope", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+		await user.type(
+			screen.getByRole("textbox", { name: "Search in all elements" }),
+			"synth",
+		);
+		await waitFor(() => expect(searchContent).toHaveBeenCalled());
+
+		// Act
+
+		await user.click(
+			screen.getByLabelText("Search scope", { selector: "input" }),
+		);
+		await user.click(
+			await screen.findByRole("option", { name: "Rust cards" }),
+		);
+
+		// Assert
+
+		await waitFor(() =>
+			expect(searchContent).toHaveBeenLastCalledWith({
+				query: "synth",
+				caseSensitive: false,
+				scope: { type: "savedSearch", savedSearchId: RUST.id },
+			}),
+		);
+	});
+
+	it("Should open the query builder when new query is clicked", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "New query" }));
+
+		// Assert
+
+		expect(
+			await screen.findByRole("dialog", { name: "Query" }),
+		).toBeInTheDocument();
+	});
+
+	it("Should search the new saved search when one is saved and used in the query builder", async () => {
+		// Arrange
+
+		const created = {
+			...RUST,
+			id: "b6e2a1d5-7b9f-4d2f-8e66-1c8d2a6b3f21",
+			name: "Plants",
+		};
+		const stored: SavedSearchResponseDto[] = [];
+		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
+		vi.mocked(listSavedSearches).mockImplementation(async () => [
+			...stored,
+		]);
+		vi.mocked(createSavedSearch).mockImplementation(async () => {
+			stored.push(created);
+			return created;
+		});
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+		await user.click(screen.getByRole("button", { name: "New query" }));
+		const dialog = await screen.findByRole("dialog", { name: "Query" });
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await user.type(
+			await screen.findByPlaceholderText("Search name"),
+			"Plants{Enter}",
+		);
+		await within(dialog).findByRole("button", { name: /Plants/ });
+
+		// Act
+
+		await user.click(
+			within(dialog).getByRole("button", { name: "Use query" }),
+		);
+
+		// Assert
+
+		await waitFor(() =>
+			expect(
+				screen.getByLabelText("Search scope", {
+					selector: "input",
+				}),
+			).toHaveValue("Plants"),
+		);
 	});
 });

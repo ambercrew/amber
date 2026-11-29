@@ -348,7 +348,7 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             operator,
             profile_ids,
             ..
-        } => push_select_clause(query_builder, "m.study_profile_id", operator, profile_ids),
+        } => push_study_profile_clause(query_builder, operator, profile_ids),
         ElementFilter::DescendantOf {
             operator, ancestor, ..
         } => {
@@ -387,6 +387,31 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             push_select_clause_str(query_builder, STATUS_EXPR, operator, &status_strings);
         }
     }
+}
+
+/// Each element's effective profile, as `ProfileResolutionService` resolves it: its own, else its
+/// nearest ancestor's, else the default (else oldest). One walk down the tree, not one per row.
+const EFFECTIVE_PROFILES: &str = "WITH RECURSIVE effective(element_id, profile_id) AS (\
+     SELECT element_id, study_profile_id FROM meta \
+     WHERE parent_id IS NULL OR parent_id NOT IN (SELECT element_id FROM meta) \
+     UNION ALL \
+     SELECT c.element_id, COALESCE(c.study_profile_id, e.profile_id) \
+     FROM meta c JOIN effective e ON c.parent_id = e.element_id) \
+     SELECT element_id, COALESCE(profile_id, \
+     (SELECT id FROM study_profiles ORDER BY is_default DESC, created_at ASC LIMIT 1)) AS profile_id \
+     FROM effective";
+
+fn push_study_profile_clause(
+    query_builder: &mut QueryBuilder<Sqlite>,
+    operator: &SelectFilterOperator,
+    profile_ids: &[Uuid],
+) {
+    query_builder.push(format!(
+        "m.element_id IN (SELECT element_id FROM ({EFFECTIVE_PROFILES}) WHERE "
+    ));
+    // `profile_id` is only null without any profile, which is none of the listed ones.
+    push_select_clause(query_builder, "profile_id", operator, profile_ids);
+    query_builder.push(")");
 }
 
 /// Which way a `withinDays` window points: a due date lies ahead of today, a creation date
@@ -656,6 +681,37 @@ mod tests {
                 modified_at: Utc::now(),
             },
         }
+    }
+
+    async fn create_profile(
+        study_profile_repository: &Arc<dyn StudyProfileRepository>,
+        is_default: bool,
+    ) -> Uuid {
+        let profile = StudyProfile {
+            id: Uuid::new_v4(),
+            created_at: Utc::now(),
+            modified_at: Utc::now(),
+            name: "Profile".into(),
+            is_default,
+            desired_retention: 0.9,
+            fsrs_params: None,
+            learning_steps: None,
+            relearning_steps: None,
+            initial_interval_multiplier: 1.0,
+            initial_interval_days: 1.0,
+            min_interval_days: 1.0,
+            maximum_interval_days:
+                crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
+            new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
+            leech_threshold: crate::study::entities::study_profile::DEFAULT_LEECH_THRESHOLD,
+            leech_action: crate::study::value_objects::leech_action::LeechAction::TagOnly,
+            card_initial_interval_days: 1.0,
+            bury_new_siblings: false,
+            bury_review_siblings: false,
+            priority_inheritance_policy: PriorityInheritancePolicy::default(),
+        };
+        study_profile_repository.create(&profile).await.unwrap();
+        profile.id
     }
 
     fn make_card(name: &str, priority: FractionalIndex) -> Card {
@@ -1384,33 +1440,9 @@ mod tests {
         folder_repository.create(assigned).await.unwrap();
         folder_repository.create(unassigned).await.unwrap();
 
-        let profile_id = Uuid::new_v4();
-        study_profile_repository
-            .create(&StudyProfile {
-                id: profile_id,
-                created_at: Utc::now(),
-                modified_at: Utc::now(),
-                name: "Profile".into(),
-                is_default: false,
-                desired_retention: 0.9,
-                fsrs_params: None,
-                learning_steps: None,
-                relearning_steps: None,
-                initial_interval_multiplier: 1.0,
-                initial_interval_days: 1.0,
-                min_interval_days: 1.0,
-                maximum_interval_days:
-                    crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
-                new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
-                leech_threshold: crate::study::entities::study_profile::DEFAULT_LEECH_THRESHOLD,
-                leech_action: crate::study::value_objects::leech_action::LeechAction::TagOnly,
-                card_initial_interval_days: 1.0,
-                bury_new_siblings: false,
-                bury_review_siblings: false,
-                priority_inheritance_policy: PriorityInheritancePolicy::default(),
-            })
-            .await
-            .unwrap();
+        // A separate default, so the unassigned folder doesn't fall back to the filtered profile.
+        create_profile(&study_profile_repository, true).await;
+        let profile_id = create_profile(&study_profile_repository, false).await;
         meta_repository
             .set_study_profile(assigned_id, Some(profile_id))
             .await
@@ -1433,6 +1465,126 @@ mod tests {
 
         assert_eq!(1, results.len());
         assert_eq!(assigned_id, results[0].element_id);
+    }
+
+    fn profile_filter(operator: SelectFilterOperator, profile_id: Uuid) -> Vec<ElementFilter> {
+        vec![ElementFilter::StudyProfile {
+            id: Uuid::new_v4(),
+            operator,
+            profile_ids: vec![profile_id],
+        }]
+    }
+
+    #[tokio::test]
+    async fn search_study_profile_filter_includes_elements_inheriting_it() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repository = scope.resolve::<dyn MetaRepository>().await;
+        let study_profile_repository = scope.resolve::<dyn StudyProfileRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+
+        create_profile(&study_profile_repository, true).await;
+        let profile_id = create_profile(&study_profile_repository, false).await;
+        let parent = make_folder("Parent", FractionalIndex::default());
+        let parent_id = parent.meta.element_id;
+        let mut child = make_folder(
+            "Child",
+            FractionalIndex::new_after(&FractionalIndex::default()),
+        );
+        child.meta.parent = Some(parent_id);
+        let child_id = child.meta.element_id;
+        folder_repository.create(parent).await.unwrap();
+        folder_repository.create(child).await.unwrap();
+        meta_repository
+            .set_study_profile(parent_id, Some(profile_id))
+            .await
+            .unwrap();
+
+        // Act
+
+        let actual = search_repository
+            .matching_ids(&profile_filter(SelectFilterOperator::IsAnyOf, profile_id))
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(HashSet::from([parent_id, child_id]), actual);
+    }
+
+    #[tokio::test]
+    async fn search_default_study_profile_filter_includes_elements_without_a_profile() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let study_profile_repository = scope.resolve::<dyn StudyProfileRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+
+        let default_id = create_profile(&study_profile_repository, true).await;
+        let folder = make_folder("Folder", FractionalIndex::default());
+        let folder_id = folder.meta.element_id;
+        folder_repository.create(folder).await.unwrap();
+
+        // Act
+
+        let actual = search_repository
+            .matching_ids(&profile_filter(SelectFilterOperator::IsAnyOf, default_id))
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(HashSet::from([folder_id]), actual);
+    }
+
+    #[tokio::test]
+    async fn search_study_profile_is_none_of_filter_excludes_elements_inheriting_it() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repository = scope.resolve::<dyn MetaRepository>().await;
+        let study_profile_repository = scope.resolve::<dyn StudyProfileRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+
+        create_profile(&study_profile_repository, true).await;
+        let profile_id = create_profile(&study_profile_repository, false).await;
+        let parent = make_folder("Parent", FractionalIndex::default());
+        let parent_id = parent.meta.element_id;
+        let mut child = make_folder(
+            "Child",
+            FractionalIndex::new_after(&FractionalIndex::default()),
+        );
+        child.meta.parent = Some(parent_id);
+        let other = make_folder(
+            "Other",
+            FractionalIndex::new_after(&FractionalIndex::default()),
+        );
+        let other_id = other.meta.element_id;
+        folder_repository.create(parent).await.unwrap();
+        folder_repository.create(child).await.unwrap();
+        folder_repository.create(other).await.unwrap();
+        meta_repository
+            .set_study_profile(parent_id, Some(profile_id))
+            .await
+            .unwrap();
+
+        // Act
+
+        let actual = search_repository
+            .matching_ids(&profile_filter(SelectFilterOperator::IsNoneOf, profile_id))
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(HashSet::from([other_id]), actual);
     }
 
     #[tokio::test]

@@ -38,10 +38,20 @@ pub async fn search_content(
     let scope = injector.start_scope();
     let latest = scope.resolve::<LatestContentSearch>().await;
     let search = latest.start();
+    let within = match dto.scope {
+        Some(element_scope) => {
+            scope
+                .resolve::<dyn SearchService>()
+                .await
+                .scope_matching_ids(element_scope.into())
+                .await?
+        }
+        None => None,
+    };
     let results = scope
         .resolve::<dyn ContentSearchService>()
         .await
-        .search_content(&dto.query, dto.case_sensitive, &|| {
+        .search_content(&dto.query, dto.case_sensitive, within.as_ref(), &|| {
             latest.is_superseded(search)
         })
         .await?;

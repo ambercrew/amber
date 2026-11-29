@@ -21,7 +21,6 @@ function render(value: StudyScopeDto | null, disabled = false) {
 			value={value}
 			onChange={onChange}
 			savedSearches={[RUST]}
-			onSavedSearchCreated={vi.fn()}
 			disabled={disabled}
 		/>,
 	);
@@ -39,7 +38,11 @@ describe("StudyScopeSettings", () => {
 
 		// Assert
 
-		expect(screen.getByDisplayValue("Everything")).toBeInTheDocument();
+		const input = screen.getByLabelText("Study scope", {
+			selector: "input",
+		});
+		expect(input).toHaveValue("");
+		expect(input).toHaveAttribute("placeholder", "Everything");
 	});
 
 	it("Should select the saved search when it is chosen", async () => {
@@ -65,7 +68,7 @@ describe("StudyScopeSettings", () => {
 		});
 	});
 
-	it("Should clear the scope when everything is chosen", async () => {
+	it("Should clear the scope when the query is cleared", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -76,11 +79,11 @@ describe("StudyScopeSettings", () => {
 
 		// Act
 
+		// Mantine hides its clear button from assistive tech, as it isn't focusable.
 		await user.click(
-			screen.getByLabelText("Study scope", { selector: "input" }),
-		);
-		await user.click(
-			await screen.findByRole("option", { name: "Everything" }),
+			screen
+				.getAllByRole("button", { hidden: true })
+				.find(button => button.closest("[data-position='right']"))!,
 		);
 
 		// Assert
@@ -124,7 +127,7 @@ describe("StudyScopeSettings", () => {
 			screen.getByLabelText("Study scope", { selector: "input" }),
 		).toBeDisabled();
 		expect(
-			screen.getByRole("button", { name: "New query…" }),
+			screen.getByRole("button", { name: "New query" }),
 		).toBeDisabled();
 	});
 
@@ -199,5 +202,39 @@ describe("StudyScopeSettings", () => {
 		expect(
 			within(screen.getByRole("listbox")).getByText("Recent queries"),
 		).toBeInTheDocument();
+	});
+
+	it("Should list saved searches before recent queries when both exist", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		window.localStorage.setItem(
+			"study.recent-custom-queries",
+			JSON.stringify([
+				[
+					{
+						id: "f1",
+						field: "name",
+						operator: "contains",
+						value: "Rust",
+					},
+				],
+			]),
+		);
+		render(null);
+
+		// Act
+
+		await user.click(
+			screen.getByLabelText("Study scope", { selector: "input" }),
+		);
+
+		// Assert
+
+		const options = await screen.findAllByRole("option");
+		expect(options.map(option => option.textContent)).toEqual([
+			"Rust cards",
+			"Custom query: Name contains Rust",
+		]);
 	});
 });
