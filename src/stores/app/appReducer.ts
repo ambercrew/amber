@@ -14,6 +14,12 @@ export interface ImportLinkRequest {
 export type AuthModalTab = "sign-in" | "sign-up";
 
 /** What a focus shortcut can focus. */
+/** A set mark as quick settings shows it: its slot, and how far through the learning asset it sits (`null` if unknown). */
+export interface PublishedMark {
+	slot: MarkSlot;
+	progress: number | null;
+}
+
 export type FocusTarget = "tree" | "aiChat" | "globalSearch";
 
 export interface AppState {
@@ -35,10 +41,10 @@ export interface AppState {
 	/** When true the editor never asks for the on-screen keyboard, so a touch
 	 * user can select text and make extracts without it covering the page. */
 	virtualKeyboardSuppressed: boolean;
-	/** Which marks the open learning asset has set, for quick settings; null with none open. */
-	markSlots: {
+	/** The marks the open learning asset has set, for quick settings; null with none open. */
+	openMarks: {
 		learningAssetId: string;
-		slots: MarkSlot[];
+		marks: PublishedMark[];
 	} | null;
 	/** A focus request waiting for its target to mount. */
 	pendingFocus: FocusTarget | null;
@@ -79,7 +85,7 @@ const initialState: AppState = {
 	virtualKeyboardSuppressed: loadVirtualKeyboardSuppressed(),
 	pendingFocus: null,
 	readPointSource: null,
-	markSlots: null,
+	openMarks: null,
 	mainScrollPinned: true,
 	headroomOverride: null,
 	pendingTreeReveal: null,
@@ -200,19 +206,19 @@ const appSlice = createSlice({
 			if (state.readPointSource?.learningAssetId === action.payload)
 				state.readPointSource = null;
 		},
-		markSlotsChanged: (
+		openMarksChanged: (
 			state,
 			action: PayloadAction<{
 				learningAssetId: string;
-				slots: MarkSlot[];
+				marks: PublishedMark[];
 			}>,
 		) => {
-			state.markSlots = action.payload;
+			state.openMarks = action.payload;
 		},
 		/** Clears only `learningAssetId`'s, so a view unmounting after the next one mounted keeps it. */
-		markSlotsCleared: (state, action: PayloadAction<string>) => {
-			if (state.markSlots?.learningAssetId === action.payload)
-				state.markSlots = null;
+		openMarksCleared: (state, action: PayloadAction<string>) => {
+			if (state.openMarks?.learningAssetId === action.payload)
+				state.openMarks = null;
 		},
 		mainScrollPinnedChanged: (state, action: PayloadAction<boolean>) => {
 			state.mainScrollPinned = action.payload;
@@ -268,8 +274,8 @@ export const {
 	focusTaken,
 	readPointSourceChanged,
 	readPointSourceCleared,
-	markSlotsChanged,
-	markSlotsCleared,
+	openMarksChanged,
+	openMarksCleared,
 	requestTreeReveal,
 	mainScrollPinnedChanged,
 	headroomOverrideSet,

@@ -16,17 +16,17 @@ export default function MarksProvider({ children }: PropsWithChildren) {
 			navigate(anchor.split, landOnBlock(anchor.block)),
 		[navigate],
 	);
-	const marks = useMarks({
-		learningAssetId,
-		resolveSetAnchor: anchors.resolveVisibleAnchor,
-		goTo,
-	});
-
 	const progressOf = useCallback(
 		(anchor: ReadingPosition) =>
 			textAnchorProgress(anchor, splits, getHeight),
 		[splits, getHeight],
 	);
+	const marks = useMarks({
+		learningAssetId,
+		resolveSetAnchor: anchors.resolveVisibleAnchor,
+		goTo,
+		progressOf,
+	});
 	const value = useMemo(() => ({ marks, progressOf }), [marks, progressOf]);
 
 	return <MarksContext value={value}>{children}</MarksContext>;

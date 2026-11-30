@@ -26,12 +26,16 @@ export default function PdfMarksProvider({ children }: PropsWithChildren) {
 		(anchor: ReadingPosition) => goToPage(anchor.split),
 		[goToPage],
 	);
-	const marks = useMarks({ learningAssetId, resolveSetAnchor, goTo });
-
 	const progressOf = useCallback(
 		(anchor: ReadingPosition) => pdfAnchorProgress(anchor, pageCount),
 		[pageCount],
 	);
+	const marks = useMarks({
+		learningAssetId,
+		resolveSetAnchor,
+		goTo,
+		progressOf,
+	});
 	const value = useMemo(() => ({ marks, progressOf }), [marks, progressOf]);
 
 	return <MarksContext value={value}>{children}</MarksContext>;

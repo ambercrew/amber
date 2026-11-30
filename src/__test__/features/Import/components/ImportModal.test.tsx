@@ -114,7 +114,7 @@ async function renderOpenedModal(currentElement: AnyElementDto | null = null) {
 				virtualKeyboardSuppressed: false,
 				pendingFocus: null,
 				readPointSource: null,
-				markSlots: null,
+				openMarks: null,
 				mainScrollPinned: true,
 				headroomOverride: null,
 				pendingTreeReveal: null,

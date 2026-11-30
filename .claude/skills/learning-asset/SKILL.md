@@ -18,7 +18,7 @@ document each) as a virtualized stack: live editors near the viewport, placehold
   (`plugins/types.ts`) listed in `plugins/index.ts`.
 - `../marks/`, `../readPoint/` — shared with the PDF view (mark storage and UI, read point
   precedence and saving); keep them renderer-agnostic. `useReadPointPlacement` publishes the
-  current precedence to `app.readPointSource` and `useMarks` the set slots to `app.markSlots`
+  current precedence to `app.readPointSource` and `useMarks` the set marks and their progress to `app.openMarks`
   (both cleared on unmount) for the header's `QuickSettings`, so a change never needs a
   separate dispatch to show there.
 

@@ -129,9 +129,14 @@ export function formatProgress(progress: number): string {
 }
 
 /** Label for placing a mark, e.g. "Set mark 2 here" or "Move mark 2 here (now 43% through)". */
-export function setMarkLabel(slot: MarkSlot, progress: number | null): string {
+export function setMarkLabel(
+	slot: MarkSlot,
+	isSet: boolean,
+	progress: number | null,
+): string {
+	if (!isSet) return `Set mark ${slot} here`;
 	return progress === null
-		? `Set mark ${slot} here`
+		? `Move mark ${slot} here`
 		: `Move mark ${slot} here (now ${formatProgress(progress)})`;
 }
 

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createReadingCommandStore } from "../../../test-utils/readingCommandStore";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMarks } from "../../../../features/ElementViewer/marks/useMarks";
-import { selectMarkSlots } from "../../../../stores/app/appSelectors";
+import { selectOpenMarks } from "../../../../stores/app/appSelectors";
 import {
 	LearningAssetMark,
 	MarkSlot,
@@ -66,6 +66,8 @@ async function renderMarks(
 				learningAssetId: LEARNING_ASSET_ID,
 				resolveSetAnchor: () => anchor,
 				goTo,
+				// Each anchor's split as a tenth of the way through, so tests can tell marks apart.
+				progressOf: ({ split }) => split / 10,
 			}),
 		{ wrapper: readingCommands.wrapper },
 	);
@@ -263,7 +265,7 @@ describe("useMarks", () => {
 		});
 	});
 
-	it("Should publish the set marks' slots when they load", async () => {
+	it("Should publish the set marks' slots and progress when they load", async () => {
 		// Arrange & Act
 
 		await renderMarks([
@@ -273,12 +275,13 @@ describe("useMarks", () => {
 
 		// Assert
 
-		expect(selectMarkSlots(readingCommands.store.getState())).toEqual([
-			1, 3,
+		expect(selectOpenMarks(readingCommands.store.getState())).toEqual([
+			{ slot: 1, progress: 0.1 },
+			{ slot: 3, progress: 0.2 },
 		]);
 	});
 
-	it("Should clear the published slots when unmounted", async () => {
+	it("Should clear the published marks when unmounted", async () => {
 		// Arrange
 
 		const { unmount } = await renderMarks([
@@ -291,6 +294,6 @@ describe("useMarks", () => {
 
 		// Assert
 
-		expect(selectMarkSlots(readingCommands.store.getState())).toBeNull();
+		expect(selectOpenMarks(readingCommands.store.getState())).toBeNull();
 	});
 });

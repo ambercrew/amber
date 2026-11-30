@@ -73,5 +73,5 @@ export const selectChromeInsets = createSelector(
 export const selectReadPointSource = (state: RootState) =>
 	state.app.readPointSource?.source ?? null;
 
-export const selectMarkSlots = (state: RootState) =>
-	state.app.markSlots?.slots ?? null;
+export const selectOpenMarks = (state: RootState) =>
+	state.app.openMarks?.marks ?? null;

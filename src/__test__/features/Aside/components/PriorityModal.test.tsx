@@ -115,7 +115,7 @@ function appStateFor(priorityModalOpened: boolean): AppState {
 		virtualKeyboardSuppressed: false,
 		pendingFocus: null,
 		readPointSource: null,
-		markSlots: null,
+		openMarks: null,
 		mainScrollPinned: true,
 		headroomOverride: null,
 		pendingTreeReveal: null,
