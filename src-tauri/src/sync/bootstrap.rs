@@ -356,10 +356,11 @@ pub async fn register_sync_tables(injector: &Arc<Injector>) -> Result<(), SyncEr
     Ok(())
 }
 
-/// [`register_sync_tables`] run directly on `pool`, for right after the active database is swapped,
-/// while an in-flight scope still holds a transaction on the old one.
+/// [`register_sync_tables`] run directly on `pool`, for a database about to become the active one,
+/// before any scope can reach it.
 pub async fn register_sync_tables_on_pool(pool: &SqlitePool) -> Result<(), SyncError> {
-    let mut tx = pool.begin().await?;
+    // It reads before writing, so a deferred transaction would fail at once if another connection writes.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
     for config in table_configs() {
         register_table(
