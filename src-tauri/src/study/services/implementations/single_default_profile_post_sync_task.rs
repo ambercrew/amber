@@ -3,15 +3,20 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
 
+use crate::common::event_manager::EventManager;
 use crate::study::entities::study_profile::StudyProfile;
-use crate::study::services::study_profile_service::StudyProfileService;
+use crate::study::events::element_due_changed_event::emit_element_due_changed;
+use crate::study::events::study_profiles_changed_event::STUDY_PROFILES_CHANGED_EVENT;
+use crate::study::repositories::study_profile_repository::StudyProfileRepository;
 use crate::sync::post_sync_task::{PostSyncTask, PostSyncTaskError};
 
 /// Restores "exactly one default study profile" after a sync, which row-level LWW can break. Picks by
-/// `created_at` and `id`, as `modified_at` is rewritten locally whenever a row is applied.
+/// `created_at` and `id`, as `modified_at` is rewritten locally whenever a row is applied. Doesn't
+/// rebuild memory states: a conflict between two devices' defaults is too rare to be worth it.
 #[derive(ScopeInjectable)]
 pub struct SingleDefaultProfilePostSyncTask {
-    study_profile_service: Arc<dyn StudyProfileService>,
+    study_profile_repository: Arc<dyn StudyProfileRepository>,
+    event_manager: Arc<dyn EventManager>,
 }
 
 #[async_trait]
@@ -21,7 +26,7 @@ impl PostSyncTask for SingleDefaultProfilePostSyncTask {
     }
 
     async fn run(&self) -> Result<(), PostSyncTaskError> {
-        let profiles = self.study_profile_service.list_profiles().await?;
+        let profiles = self.study_profile_repository.get_all().await?;
         let defaults: Vec<&StudyProfile> = profiles
             .iter()
             .filter(|profile| profile.is_default)
@@ -51,9 +56,17 @@ impl PostSyncTask for SingleDefaultProfilePostSyncTask {
             "Post-sync repair: making study profile {} the single default",
             winner.id
         );
-        self.study_profile_service
-            .set_default_profile(winner.id)
+        self.study_profile_repository.clear_default().await?;
+        self.study_profile_repository
+            .update(&StudyProfile {
+                is_default: true,
+                ..winner.clone()
+            })
             .await?;
+        self.event_manager
+            .push(STUDY_PROFILES_CHANGED_EVENT, serde_json::Value::Null)
+            .await;
+        emit_element_due_changed(&self.event_manager).await;
 
         Ok(())
     }
@@ -77,8 +90,6 @@ mod tests {
     use crate::elements::repositories::meta_repository::MetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_study_profile_repository::SqliteStudyProfileRepository;
-    use crate::study::repositories::study_profile_repository::StudyProfileRepository;
-    use crate::study::services::implementations::default_study_profile_service::DefaultStudyProfileService;
     use crate::test_utils::create_test_injector;
 
     use super::*;
@@ -90,11 +101,6 @@ mod tests {
             injector,
             dyn StudyProfileRepository,
             SqliteStudyProfileRepository
-        );
-        register_scope!(
-            injector,
-            dyn StudyProfileService,
-            DefaultStudyProfileService
         );
         register_scope!(injector, SingleDefaultProfilePostSyncTask);
         injector

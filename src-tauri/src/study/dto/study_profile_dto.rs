@@ -7,6 +7,7 @@ use crate::study::entities::study_profile::StudyProfile;
 use crate::study::services::fsrs_optimization_service::FsrsOptimization;
 use crate::study::services::profile_resolution_service::{EffectiveProfile, ProfileSource};
 use crate::study::services::study_profile_service::StudyProfileFields;
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
 use crate::study::value_objects::step_unit::StepUnit;
@@ -61,9 +62,10 @@ impl From<StudyProfile> for StudyProfileResponseDto {
             name: profile.name,
             is_default: profile.is_default,
             desired_retention: profile.desired_retention,
+            // A profile saved without weights predates FSRS-7, so it keeps scheduling with FSRS-6.
             fsrs_params: profile
                 .fsrs_params
-                .unwrap_or_else(|| fsrs::DEFAULT_PARAMETERS.to_vec()),
+                .unwrap_or_else(|| FsrsVersion::Fsrs6.default_params()),
             learning_steps: profile
                 .learning_steps
                 .unwrap_or_else(default_learning_steps),

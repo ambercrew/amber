@@ -100,7 +100,7 @@ calls. Writes to Anki can't be undone, so they come after the Amber writes they 
   Anki's revlog keeps deleted cards' reviews, so `insert_reviews` moves a clashing id to a free millisecond of
   the same second.
 - **Rescheduling.** A card that got reviews is rescheduled by replaying its whole history with ts-fsrs on the
-  frontend (`REPLAY_CARD_REVIEWS_EVENT` over the request bridge). The side that reviewed last decides the due
+  frontend (`REPLAY_CARD_REVIEWS_EVENT` over the request bridge), under its profile's FSRS version (`createScheduler`). The side that reviewed last decides the due
   date, unless a due date moved by hand since the last sync is newer than every review
   (`moved_after_every_review`): that move wins, while the replay still sets the memory state. Amber's move
   time is `card_reviews.due_moved_at` (a trigger, skipped by cloud sync's applies), Anki's its newest manual
@@ -130,7 +130,10 @@ calls. Writes to Anki can't be undone, so they come after the Amber writes they 
 - **Anki's days.** AnkiConnect doesn't report Anki's today, so `anki_today` finds it with a binary search over
   `prop:due`. The rollover hour is assumed to be 4am.
 - **Due from midnight.** A card due a day or more ahead is due from local midnight of its day, in both
-  ts-fsrs's output and the backend, so it keeps its date in Anki (`schedules.rs`).
+  ts-fsrs's output and the backend, so it keeps its date in Anki (`schedules.rs`). A review card FSRS-7
+  schedules under a day ahead is saved with `scheduled_days` 0, so `amber_due_day` goes by state, not days,
+  for review cards, taking that time's Anki day (`anki_due_date`), which `anki_schedule` sends to Anki too; a
+  day-scheduled card keeps its local date. Amber's `set_due` snaps both to the start of the picked day.
 - **(Re)learning cards** have no due day to store, so when either app holds a card by the minute, the sync
   compares Anki's days instead (`anki_due_date`: a due time before 4am counts as the day before). A due date
   moved by hand that is the newest thing either app did to the card wins (`moved_without_a_due_day`), as

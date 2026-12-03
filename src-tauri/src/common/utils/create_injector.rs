@@ -154,6 +154,8 @@ use crate::study::repositories::learning_asset_review_repository::LearningAssetR
 use crate::study::repositories::learning_asset_deferral_repository::LearningAssetDeferralRepository;
 use crate::study::repositories::study_profile_repository::StudyProfileRepository;
 use crate::study::services::card_grading_service::CardGradingService;
+use crate::study::services::card_memory_state_service::CardMemoryStateService;
+use crate::study::services::implementations::default_card_memory_state_service::DefaultCardMemoryStateService;
 use crate::study::services::due_elements_service::DueElementsService;
 use crate::study::services::implementations::default_card_grading_service::DefaultCardGradingService;
 use crate::study::services::implementations::default_due_elements_service::DefaultDueElementsService;
@@ -413,6 +415,11 @@ pub async fn create_injector<R: tauri::Runtime>(
         injector,
         dyn ElementStatusService,
         DefaultElementStatusService
+    );
+    register_scope!(
+        injector,
+        dyn CardMemoryStateService,
+        DefaultCardMemoryStateService
     );
     register_scope!(
         injector,

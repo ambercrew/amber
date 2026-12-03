@@ -1,4 +1,5 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
+import { listen } from "@tauri-apps/api/event";
 import userEvent from "@testing-library/user-event";
 import { ModalsProvider } from "@mantine/modals";
 import { Route, Routes } from "react-router";
@@ -20,6 +21,13 @@ import {
 } from "../../../../features/Study/utils/cardScheduling";
 import { CardSchedulingDto } from "../../../../api/study/dto/cardSchedulingDto";
 import { Rating } from "../../../../types/study/rating";
+import {
+	cardGraded,
+	sessionAdvanced,
+	sessionElementShown,
+	sessionLeft,
+} from "../../../../stores/study/studyReducer";
+import { CARD_MEMORY_STATES_CHANGED_EVENT } from "../../../../api/study/events/cardMemoryStatesChangedEvent";
 
 vi.mock(import("../../../../api/study/api/studyApi.ts"));
 
@@ -103,6 +111,7 @@ const CARD_SCHEDULING: CardSchedulingDto = {
 		cardId: cardElementId.id,
 		due: inMs(0),
 		stability: 0,
+		stabilityFast: 0,
 		difficulty: 0,
 		reps: 0,
 		lapses: 0,
@@ -187,6 +196,162 @@ describe("StudySessionBar", () => {
 			).toBeInTheDocument();
 			await user.unhover(screen.getByRole("button", { name }));
 		}
+	});
+
+	it("Should keep the rating buttons' preview without reloading it when the card is graded", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(getCardScheduling).mockResolvedValue(CARD_SCHEDULING);
+		const { store } = renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [cardQueueItem],
+						timedElementId: cardElementId,
+						cardPhase: "answer",
+					},
+					elements: elementsStateFor(cardCurrentElement),
+				},
+			},
+		);
+		await user.hover(screen.getByRole("button", { name: "Good" }));
+		expect(await screen.findByText(/In /)).toBeInTheDocument();
+
+		// Act
+
+		act(() => {
+			store.dispatch(cardGraded());
+		});
+
+		// Assert
+
+		expect(screen.getByText(/In /)).toBeInTheDocument();
+		expect(getCardScheduling).toHaveBeenCalledTimes(1);
+	});
+
+	it("Should reload the rating buttons' preview when a requeued card is shown again", async () => {
+		// Arrange
+
+		vi.mocked(getCardScheduling).mockResolvedValue(CARD_SCHEDULING);
+		const { store } = renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [cardQueueItem],
+						timedElementId: cardElementId,
+						cardPhase: "answer",
+					},
+					elements: elementsStateFor(cardCurrentElement),
+				},
+			},
+		);
+		await act(async () => {});
+
+		// Act
+
+		act(() => {
+			store.dispatch(
+				sessionAdvanced({
+					completedElementId: null,
+					nextElementId: cardElementId,
+				}),
+			);
+		});
+		await act(async () => {});
+
+		// Assert
+
+		expect(getCardScheduling).toHaveBeenCalledTimes(2);
+	});
+
+	it("Should reload the rating buttons' preview when the user returns to the card", async () => {
+		// Arrange
+
+		vi.mocked(getCardScheduling).mockResolvedValue(CARD_SCHEDULING);
+		const { store } = renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [cardQueueItem],
+						timedElementId: cardElementId,
+						cardPhase: "answer",
+					},
+					elements: elementsStateFor(cardCurrentElement),
+				},
+			},
+		);
+		await act(async () => {});
+		act(() => {
+			store.dispatch(sessionLeft());
+		});
+
+		// Act
+
+		act(() => {
+			store.dispatch(sessionElementShown({ elementId: cardElementId }));
+		});
+		await act(async () => {});
+
+		// Assert
+
+		expect(getCardScheduling).toHaveBeenCalledTimes(2);
+	});
+
+	it("Should reload the rating buttons' preview when cards' memory states are rebuilt", async () => {
+		// Arrange
+
+		vi.mocked(getCardScheduling).mockResolvedValue(CARD_SCHEDULING);
+		renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [cardQueueItem],
+						timedElementId: cardElementId,
+						cardPhase: "answer",
+					},
+					elements: elementsStateFor(cardCurrentElement),
+				},
+			},
+		);
+		await act(async () => {});
+		const calls = vi
+			.mocked(listen)
+			.mock.calls.filter(
+				([name]) => name === CARD_MEMORY_STATES_CHANGED_EVENT,
+			);
+		const handler = calls[calls.length - 1]?.[1];
+
+		// Act
+
+		act(() => {
+			handler?.({
+				event: CARD_MEMORY_STATES_CHANGED_EVENT,
+				id: 0,
+				payload: null,
+			});
+		});
+		await act(async () => {});
+
+		// Assert
+
+		expect(getCardScheduling).toHaveBeenCalledTimes(2);
 	});
 
 	it("Should not show a due date preview in the rating buttons' tooltips before the preview loads", async () => {

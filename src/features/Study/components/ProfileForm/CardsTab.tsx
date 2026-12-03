@@ -13,9 +13,15 @@ import {
 } from "@mantine/core";
 import { UseFormReturnType } from "@mantine/form";
 import { MagicWandIcon } from "@phosphor-icons/react";
+import { FsrsVersion } from "../../../../api/study/dto/fsrsVersion";
 import FieldLabel from "../../../../components/FieldLabel/FieldLabel";
 import {
+	FSRS_DEFAULT_PARAMS,
+	FSRS_VERSION_OPTIONS,
+} from "../../utils/fsrsVersion";
+import {
 	DEFAULT_MAXIMUM_INTERVAL_DAYS,
+	formatFsrsParams,
 	LEECH_ACTION_OPTIONS,
 	MAX_LEECH_THRESHOLD,
 	MAX_MAXIMUM_INTERVAL_DAYS,
@@ -32,6 +38,18 @@ interface CardsTabProps {
 
 /** How cards and clozes are reviewed, using FSRS. */
 function CardsTab({ form, optimization }: CardsTabProps) {
+	// One version's weights mean nothing to the other, so a switch swaps them: back to the saved ones, else the defaults.
+	function changeFsrsVersion(version: FsrsVersion) {
+		const saved = form.getInitialValues();
+		form.setFieldValue("fsrsVersion", version);
+		form.setFieldValue(
+			"fsrsParams",
+			saved.fsrsVersion === version
+				? saved.fsrsParams
+				: formatFsrsParams(FSRS_DEFAULT_PARAMS[version]),
+		);
+	}
+
 	return (
 		<Stack gap="md">
 			<Stack gap="sm">
@@ -179,6 +197,21 @@ function CardsTab({ form, optimization }: CardsTabProps) {
 			</Stack>
 			<Stack gap="sm">
 				<Divider label="Advanced" labelPosition="left" />
+				<Select
+					label={
+						<FieldLabel
+							label="FSRS version"
+							tooltip="The FSRS model that schedules cards. FSRS-7 also models short-term memory, so it can schedule same-day reviews and may skip learning steps it finds too short. Switching replaces the weights below with the new version's, as weights only fit the version they were trained for."
+						/>
+					}
+					data={FSRS_VERSION_OPTIONS}
+					allowDeselect={false}
+					disabled={optimization?.isOptimizing}
+					value={form.values.fsrsVersion}
+					onChange={value => {
+						if (value) changeFsrsVersion(value as FsrsVersion);
+					}}
+				/>
 				<Stack gap={4}>
 					<Textarea
 						label={

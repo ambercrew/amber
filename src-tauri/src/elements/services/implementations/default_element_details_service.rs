@@ -146,6 +146,7 @@ mod tests {
         infrastructure::repositories::sqlite::{
             sqlite_bibliographical_source_repository::SqliteBibliographicalSourceRepository,
             sqlite_card_repository::SqliteCardRepository,
+            sqlite_card_review_log_repository::SqliteCardReviewLogRepository,
             sqlite_card_review_repository::SqliteCardReviewRepository,
             sqlite_learning_asset_review_repository::SqliteLearningAssetReviewRepository,
             sqlite_meta_repository::SqliteMetaRepository,
@@ -156,7 +157,10 @@ mod tests {
                 card_review::CardReview, learning_asset_review::LearningAssetReview,
                 study_profile::StudyProfile,
             },
+            repositories::card_review_log_repository::CardReviewLogRepository,
             repositories::study_profile_repository::StudyProfileRepository,
+            services::card_memory_state_service::CardMemoryStateService,
+            services::implementations::default_card_memory_state_service::DefaultCardMemoryStateService,
             services::implementations::default_profile_resolution_service::DefaultProfileResolutionService,
             services::implementations::default_study_profile_service::DefaultStudyProfileService,
             value_objects::card_state::CardState,
@@ -199,6 +203,16 @@ mod tests {
             injector,
             dyn ProfileResolutionService,
             DefaultProfileResolutionService
+        );
+        register_scope!(
+            injector,
+            dyn CardReviewLogRepository,
+            SqliteCardReviewLogRepository
+        );
+        register_scope!(
+            injector,
+            dyn CardMemoryStateService,
+            DefaultCardMemoryStateService
         );
         register_scope!(
             injector,
@@ -411,6 +425,7 @@ mod tests {
                 card_id: card_id.id(),
                 due: Utc::now() + Duration::days(1),
                 stability: 2.0,
+                stability_fast: 2.0,
                 difficulty: 3.0,
                 reps: 1,
                 lapses: 0,

@@ -12,6 +12,12 @@ pub trait CardReviewLogRepository: Send + Sync {
     /// Reviews of every card that still exists, ordered by card then time.
     async fn get_card_histories(&self) -> Result<Vec<CardReviewLog>, RepositoryError>;
 
+    /// Reviews of `card_ids`, ordered by card then time.
+    async fn get_card_histories_of(
+        &self,
+        card_ids: &[Uuid],
+    ) -> Result<Vec<CardReviewLog>, RepositoryError>;
+
     /// Cards whose first review since they were last reset (or ever) is at or after `since`.
     async fn get_cards_first_reviewed_since(
         &self,

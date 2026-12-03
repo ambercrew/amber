@@ -72,6 +72,7 @@ const CARD_REVIEW: CardReviewDto = {
 	cardId: CARD_ELEMENT_ID.id,
 	due: "2024-02-01T00:00:00Z",
 	stability: 2.31,
+	stabilityFast: 2.31,
 	difficulty: 5.12,
 	reps: 3,
 	lapses: 1,

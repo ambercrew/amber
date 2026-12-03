@@ -18,7 +18,6 @@ import {
 	selectStudyCardPhase,
 	selectStudyAway,
 	selectStudySessionElement,
-	selectStudyShownAt,
 } from "../../../stores/study/studySelectors";
 import { ElementId } from "../../../types/elements/elementId";
 import { Rating } from "../../../types/study/rating";
@@ -54,7 +53,6 @@ function StudySessionBar() {
 	const away = useAppSelector(selectStudyAway);
 	const canDefer = useAppSelector(selectStudyCanDefer);
 	const cardPhase = useAppSelector(selectStudyCardPhase);
-	const shownAt = useAppSelector(selectStudyShownAt);
 	const currentKey = current ? `${current.type}:${current.id}` : null;
 	const [trackedKey, setTrackedKey] = useState(currentKey);
 	const [nextLearningAssetDue, setNextLearningAssetDue] = useState<
@@ -62,7 +60,7 @@ function StudySessionBar() {
 	>(null);
 	const { preview: cardDuePreview, schedule } = useCardScheduling(
 		current?.type === "card" ? current.id : null,
-		shownAt,
+		cardPhase,
 	);
 
 	if (currentKey !== trackedKey) {

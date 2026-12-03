@@ -23,7 +23,7 @@ import {
 } from "../../../../config/motion";
 import { useViewReveal } from "../../../../hooks/useViewReveal";
 import {
-	FSRS_PARAM_COUNT,
+	fsrsParamCount,
 	initialValues,
 	isValidFsrsParams,
 	isValidCount,
@@ -99,10 +99,10 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 	const form = useForm<ProfileFormValues>({
 		initialValues: initialValues(profile),
 		validate: {
-			fsrsParams: value =>
-				isValidFsrsParams(value)
+			fsrsParams: (value, values) =>
+				isValidFsrsParams(value, values.fsrsVersion)
 					? null
-					: `Enter exactly ${FSRS_PARAM_COUNT} comma-separated numbers`,
+					: `Enter exactly ${fsrsParamCount(values.fsrsVersion)} comma-separated numbers`,
 			learningSteps: value =>
 				isValidSteps(value)
 					? null

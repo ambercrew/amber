@@ -54,7 +54,7 @@ tokio = { version = "1.54.1", features = ["full"] }
 tokio-stream = "0.1.19"
 uuid = { version = "1.29.0", features = [ "v4", "v5", "serde" ] }
 fractional_index = "2.0.2"
-fsrs = "6.6.2"
+fsrs = "7.0.0"
 rig = { version = "=0.45.0", default-features = false, features = ["pdf", "derive", "native-tls", "reqwest", "agent"] }
 schemars = "1.2.3"
 tokio-rusqlite = "0.6.0"

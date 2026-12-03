@@ -15,14 +15,18 @@ use crate::study::entities::study_profile::{
 use crate::study::events::element_due_changed_event::emit_element_due_changed;
 use crate::study::events::study_profiles_changed_event::STUDY_PROFILES_CHANGED_EVENT;
 use crate::study::repositories::study_profile_repository::StudyProfileRepository;
+use crate::study::services::card_memory_state_service::CardMemoryStateService;
 use crate::study::services::study_profile_service::{
-    FSRS_PARAM_COUNT, StudyProfileFields, StudyProfileService, StudyProfileServiceError,
+    StudyProfileFields, StudyProfileService, StudyProfileServiceError,
 };
+use crate::study::value_objects::card_weights::CardScope;
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultStudyProfileService {
     study_profile_repository: Arc<dyn StudyProfileRepository>,
     meta_repository: Arc<dyn MetaRepository>,
+    card_memory_state_service: Arc<dyn CardMemoryStateService>,
     event_manager: Arc<dyn EventManager>,
 }
 
@@ -38,7 +42,7 @@ impl StudyProfileService for DefaultStudyProfileService {
     ) -> Result<StudyProfile, StudyProfileServiceError> {
         validate_limits(&fields)?;
         let fsrs_params = validate_fsrs_params(fields.fsrs_params)?
-            .unwrap_or_else(|| fsrs::DEFAULT_PARAMETERS.to_vec());
+            .unwrap_or_else(|| FsrsVersion::Fsrs7.default_params());
         let now = Utc::now();
         let profile = StudyProfile {
             id: Uuid::new_v4(),
@@ -82,6 +86,16 @@ impl StudyProfileService for DefaultStudyProfileService {
         );
         let fsrs_params =
             validate_fsrs_params(fields.fsrs_params)?.or_else(|| existing.fsrs_params.clone());
+        // Only new weights can change memory states, so only they need the cards' weights read first.
+        let weights_before = if fsrs_params != existing.fsrs_params {
+            Some(
+                self.card_memory_state_service
+                    .card_weights(CardScope::All)
+                    .await?,
+            )
+        } else {
+            None
+        };
         let profile = StudyProfile {
             desired_retention: fields.desired_retention,
             fsrs_params,
@@ -101,6 +115,11 @@ impl StudyProfileService for DefaultStudyProfileService {
             ..existing
         };
         self.study_profile_repository.update(&profile).await?;
+        if let Some(weights_before) = weights_before {
+            self.card_memory_state_service
+                .rebuild_changed(weights_before)
+                .await?;
+        }
         self.emit_profiles_changed().await;
         let queue_settings = (
             profile.new_cards_per_day,
@@ -125,8 +144,16 @@ impl StudyProfileService for DefaultStudyProfileService {
         Ok(profile)
     }
 
-    async fn delete_profile(&self, id: Uuid) -> Result<(), RepositoryError> {
+    async fn delete_profile(&self, id: Uuid) -> Result<(), StudyProfileServiceError> {
+        let weights_before = self
+            .card_memory_state_service
+            .card_weights(CardScope::All)
+            .await?;
         self.study_profile_repository.delete(id).await?;
+        // Its cards now use the default profile's weights.
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
+            .await?;
         self.emit_profiles_changed().await;
         // Its cards now use the default profile's new card allowance.
         emit_element_due_changed(&self.event_manager).await;
@@ -149,13 +176,23 @@ impl StudyProfileService for DefaultStudyProfileService {
         Ok(clone)
     }
 
-    async fn set_default_profile(&self, id: Uuid) -> Result<StudyProfile, RepositoryError> {
+    async fn set_default_profile(
+        &self,
+        id: Uuid,
+    ) -> Result<StudyProfile, StudyProfileServiceError> {
+        let weights_before = self
+            .card_memory_state_service
+            .card_weights(CardScope::All)
+            .await?;
         self.study_profile_repository.clear_default().await?;
         let profile = StudyProfile {
             is_default: true,
             ..self.study_profile_repository.get_by_id(id).await?
         };
         self.study_profile_repository.update(&profile).await?;
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
+            .await?;
         self.emit_profiles_changed().await;
         emit_element_due_changed(&self.event_manager).await;
         Ok(profile)
@@ -165,9 +202,16 @@ impl StudyProfileService for DefaultStudyProfileService {
         &self,
         element_id: ElementId,
         profile_id: Option<Uuid>,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<(), StudyProfileServiceError> {
+        let weights_before = self
+            .card_memory_state_service
+            .card_weights(CardScope::Under(vec![element_id.id()]))
+            .await?;
         self.meta_repository
             .set_study_profile(element_id, profile_id)
+            .await?;
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
             .await?;
         emit_element_due_changed(&self.event_manager).await;
         Ok(())
@@ -177,12 +221,17 @@ impl StudyProfileService for DefaultStudyProfileService {
         &self,
         element_ids: Vec<ElementId>,
         profile_id: Option<Uuid>,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<(), StudyProfileServiceError> {
+        let scope = CardScope::Under(element_ids.iter().map(ElementId::id).collect());
+        let weights_before = self.card_memory_state_service.card_weights(scope).await?;
         for element_id in element_ids {
             self.meta_repository
                 .set_study_profile(element_id, profile_id)
                 .await?;
         }
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
+            .await?;
         emit_element_due_changed(&self.event_manager).await;
         Ok(())
     }
@@ -200,7 +249,7 @@ fn validate_fsrs_params(
     params: Option<Vec<f32>>,
 ) -> Result<Option<Vec<f32>>, StudyProfileServiceError> {
     match params {
-        Some(params) if params.len() != FSRS_PARAM_COUNT => {
+        Some(params) if FsrsVersion::from_param_count(params.len()).is_none() => {
             Err(StudyProfileServiceError::InvalidFsrsParamCount {
                 actual: params.len(),
             })
@@ -249,8 +298,23 @@ mod tests {
         common::event_manager::{EventManager, MockEventManager},
         elements::value_objects::meta::Meta,
         infrastructure::repositories::sqlite::{
+            sqlite_card_review_log_repository::SqliteCardReviewLogRepository,
+            sqlite_card_review_repository::SqliteCardReviewRepository,
             sqlite_meta_repository::SqliteMetaRepository,
             sqlite_study_profile_repository::SqliteStudyProfileRepository,
+        },
+        study::{
+            repositories::{
+                card_review_log_repository::CardReviewLogRepository,
+                card_review_repository::CardReviewRepository,
+            },
+            services::{
+                implementations::{
+                    default_card_memory_state_service::DefaultCardMemoryStateService,
+                    default_profile_resolution_service::DefaultProfileResolutionService,
+                },
+                profile_resolution_service::ProfileResolutionService,
+            },
         },
         test_utils::create_test_injector,
     };
@@ -273,6 +337,26 @@ mod tests {
             injector,
             dyn StudyProfileRepository,
             SqliteStudyProfileRepository
+        );
+        register_scope!(
+            injector,
+            dyn CardReviewRepository,
+            SqliteCardReviewRepository
+        );
+        register_scope!(
+            injector,
+            dyn CardReviewLogRepository,
+            SqliteCardReviewLogRepository
+        );
+        register_scope!(
+            injector,
+            dyn ProfileResolutionService,
+            DefaultProfileResolutionService
+        );
+        register_scope!(
+            injector,
+            dyn CardMemoryStateService,
+            DefaultCardMemoryStateService
         );
         register_scope!(
             injector,
@@ -361,6 +445,7 @@ mod tests {
         let service = DefaultStudyProfileService {
             study_profile_repository: scope.resolve::<dyn StudyProfileRepository>().await,
             meta_repository: scope.resolve::<dyn MetaRepository>().await,
+            card_memory_state_service: scope.resolve::<dyn CardMemoryStateService>().await,
             event_manager: Arc::new(event_manager),
         };
         (service, events)
@@ -467,7 +552,9 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn StudyProfileService>().await;
         let profile = service.create_profile(make_fields("Custom")).await.unwrap();
-        let weights: Vec<f32> = (0..FSRS_PARAM_COUNT).map(|i| i as f32 * 0.1).collect();
+        let weights: Vec<f32> = (0..FsrsVersion::Fsrs6.param_count())
+            .map(|i| i as f32 * 0.1)
+            .collect();
         let mut fields = make_fields("Custom");
         fields.fsrs_params = Some(weights.clone());
 
@@ -478,6 +565,31 @@ mod tests {
         // Assert
 
         assert_eq!(Some(weights), updated.fsrs_params);
+    }
+
+    #[tokio::test]
+    async fn update_profile_with_fsrs7_params_switches_to_fsrs7() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.fsrs_params = Some(FsrsVersion::Fsrs6.default_params());
+        let profile = service.create_profile(fields).await.unwrap();
+        let mut fields = make_fields("Custom");
+        fields.fsrs_params = Some(FsrsVersion::Fsrs7.default_params());
+
+        // Act
+
+        let updated = service.update_profile(profile.id, fields).await.unwrap();
+
+        // Assert
+
+        assert_eq!(
+            Some(FsrsVersion::Fsrs7.default_params()),
+            updated.fsrs_params
+        );
     }
 
     #[tokio::test]

@@ -1,3 +1,4 @@
+import { FsrsVersion } from "../../../../api/study/dto/fsrsVersion";
 import {
 	LeechAction,
 	Placement,
@@ -5,14 +6,10 @@ import {
 	StudyProfileDto,
 	StudyProfileRequestDto,
 } from "../../../../api/study/dto/studyProfileDto";
+import { FSRS_DEFAULT_PARAMS, fsrsVersionOf } from "../../utils/fsrsVersion";
 
-// Mirrors fsrs::DEFAULT_PARAMETERS (src-tauri) so a new profile starts with
-// the same weights the backend would otherwise fall back to.
-const DEFAULT_FSRS_PARAMS = [
-	0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722,
-	0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425,
-	0.0912, 0.0658, 0.1542,
-];
+// A new profile starts on FSRS-7, as the backend's own default profile does.
+const DEFAULT_FSRS_VERSION: FsrsVersion = "fsrs7";
 
 // Mirrors ts-fsrs's default steps, so a new profile starts with them.
 const DEFAULT_LEARNING_STEPS = ["1m", "10m"];
@@ -34,8 +31,6 @@ export const MAX_LEECH_THRESHOLD = 99;
 // Mirrors DEFAULT_BURY_NEW_SIBLINGS in study_profile.rs (src-tauri).
 const DEFAULT_BURY_NEW_SIBLINGS = true;
 
-export const FSRS_PARAM_COUNT = 21;
-
 export interface ProfileFormValues extends Omit<
 	StudyProfileRequestDto,
 	| "name"
@@ -45,6 +40,8 @@ export interface ProfileFormValues extends Omit<
 	| "priorityInheritancePolicy"
 > {
 	fsrsParams: string;
+	// Form-only: the profile stores none, its weight count decides.
+	fsrsVersion: FsrsVersion;
 	learningSteps: string;
 	relearningSteps: string;
 	placementType: PlacementType;
@@ -110,10 +107,18 @@ export function parseFsrsParams(raw: string): number[] {
 		.map(Number);
 }
 
-export function isValidFsrsParams(raw: string): boolean {
+export function fsrsParamCount(version: FsrsVersion): number {
+	return FSRS_DEFAULT_PARAMS[version].length;
+}
+
+export function formatFsrsParams(params: readonly number[]): string {
+	return params.join(", ");
+}
+
+export function isValidFsrsParams(raw: string, version: FsrsVersion): boolean {
 	const parts = parseFsrsParams(raw);
 	return (
-		parts.length === FSRS_PARAM_COUNT &&
+		parts.length === fsrsParamCount(version) &&
 		parts.every(value => !Number.isNaN(value))
 	);
 }
@@ -161,9 +166,15 @@ export const LEECH_ACTION_OPTIONS: { value: LeechAction; label: string }[] = [
 export function initialValues(
 	profile: StudyProfileDto | null,
 ): ProfileFormValues {
+	const fsrsVersion = profile
+		? fsrsVersionOf(profile.fsrsParams)
+		: DEFAULT_FSRS_VERSION;
 	return {
 		desiredRetention: profile?.desiredRetention ?? 0.9,
-		fsrsParams: (profile?.fsrsParams ?? DEFAULT_FSRS_PARAMS).join(", "),
+		fsrsParams: formatFsrsParams(
+			profile?.fsrsParams ?? FSRS_DEFAULT_PARAMS[fsrsVersion],
+		),
+		fsrsVersion,
 		learningSteps: (profile?.learningSteps ?? DEFAULT_LEARNING_STEPS).join(
 			" ",
 		),
@@ -201,6 +212,7 @@ export function toRequestDto(
 	name: string,
 ): StudyProfileRequestDto {
 	const {
+		fsrsVersion: _fsrsVersion,
 		placementType,
 		placementPercentile,
 		capPriority,

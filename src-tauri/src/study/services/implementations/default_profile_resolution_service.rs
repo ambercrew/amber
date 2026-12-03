@@ -13,6 +13,7 @@ use crate::study::repositories::study_profile_repository::StudyProfileRepository
 use crate::study::services::profile_resolution_service::{
     EffectiveProfile, ProfileResolutionError, ProfileResolutionService, ProfileSource,
 };
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
 use crate::study::value_objects::step_unit::StepUnit;
 
@@ -181,7 +182,7 @@ impl DefaultProfileResolutionService {
             name: "Default".to_string(),
             is_default: true,
             desired_retention: DEFAULT_DESIRED_RETENTION,
-            fsrs_params: Some(fsrs::DEFAULT_PARAMETERS.to_vec()),
+            fsrs_params: Some(FsrsVersion::Fsrs7.default_params()),
             learning_steps: Some(default_learning_steps()),
             relearning_steps: Some(default_relearning_steps()),
             initial_interval_multiplier: DEFAULT_INTERVAL_MULTIPLIER,

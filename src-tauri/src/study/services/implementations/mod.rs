@@ -1,4 +1,5 @@
 pub mod default_card_grading_service;
+pub mod default_card_memory_state_service;
 pub mod default_due_elements_service;
 pub mod default_element_status_service;
 pub mod default_fsrs_optimization_service;

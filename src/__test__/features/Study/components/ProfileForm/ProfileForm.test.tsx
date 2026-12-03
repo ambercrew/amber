@@ -11,6 +11,7 @@ import {
 	updateStudyProfile,
 } from "../../../../../api/study/api/studyProfileApi";
 import { StudyProfileDto } from "../../../../../api/study/dto/studyProfileDto";
+import { FSRS_DEFAULT_PARAMS } from "../../../../../features/Study/utils/fsrsVersion";
 
 vi.mock(import("../../../../../api/study/api/studyProfileApi.ts"));
 
@@ -49,6 +50,16 @@ function makeProfile(
 		},
 		...overrides,
 	};
+}
+
+async function selectFsrsVersion(
+	user: ReturnType<typeof userEvent.setup>,
+	label: string,
+) {
+	await user.click(
+		screen.getByLabelText("FSRS version", { selector: "input" }),
+	);
+	await user.click(await screen.findByRole("option", { name: label }));
 }
 
 /** Each group of fields lives behind its own tab, so reveal it before querying. */
@@ -311,6 +322,112 @@ describe("ProfileForm", () => {
 			await screen.findByText("Enter exactly 21 comma-separated numbers"),
 		).toBeVisible();
 		expect(updateStudyProfile).not.toHaveBeenCalled();
+	});
+
+	it("Should replace the weights with FSRS-7's defaults when FSRS-7 is chosen", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={makeProfile()}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+
+		// Act
+
+		await selectFsrsVersion(user, "FSRS-7");
+
+		// Assert
+
+		expect(
+			screen.getByRole("textbox", { name: "FSRS weights" }),
+		).toHaveValue(FSRS_DEFAULT_PARAMS.fsrs7.join(", "));
+	});
+
+	it("Should restore the saved weights when switching back to the saved FSRS version", async () => {
+		// Arrange
+
+		const profile = makeProfile();
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={profile}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+		await selectFsrsVersion(user, "FSRS-7");
+
+		// Act
+
+		await selectFsrsVersion(user, "FSRS-6");
+
+		// Assert
+
+		expect(
+			screen.getByRole("textbox", { name: "FSRS weights" }),
+		).toHaveValue(profile.fsrsParams.join(", "));
+	});
+
+	it("Should save FSRS-7 weights when FSRS-7 is chosen", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(updateStudyProfile).mockResolvedValue(makeProfile());
+		renderWithProviders(
+			<ProfileForm
+				profile={makeProfile()}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+		await selectFsrsVersion(user, "FSRS-7");
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		await waitFor(() => {
+			expect(updateStudyProfile).toHaveBeenCalledWith(
+				"profile-1",
+				expect.objectContaining({
+					fsrsParams: [...FSRS_DEFAULT_PARAMS.fsrs7],
+				}),
+			);
+		});
+		expect(
+			vi.mocked(updateStudyProfile).mock.calls[0][1],
+		).not.toHaveProperty("fsrsVersion");
+	});
+
+	it("Should start a new profile on FSRS-7 when creating one", async () => {
+		// Arrange & Act
+
+		renderWithProviders(
+			<ProfileForm
+				profile={null}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+
+		// Assert
+
+		expect(
+			screen.getByLabelText("FSRS version", { selector: "input" }),
+		).toHaveValue("FSRS-7");
+		expect(
+			screen.getByRole("textbox", { name: "FSRS weights" }),
+		).toHaveValue(FSRS_DEFAULT_PARAMS.fsrs7.join(", "));
 	});
 
 	it("Should render an empty learning steps input when the profile has no steps", async () => {
@@ -914,6 +1031,7 @@ describe("ProfileForm", () => {
 		).toHaveValue(Array.from({ length: 21 }, () => "0.1235").join(", "));
 		expect(optimizeStudyProfileFsrsParams).toHaveBeenCalledWith(
 			profile.id,
+			"fsrs6",
 			2,
 		);
 	});

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCardScheduling } from "../../../api/study/api/studyApi";
 import { CardSchedulingDto } from "../../../api/study/dto/cardSchedulingDto";
 import { CardReviewDto } from "../../../api/study/dto/cardReviewDto";
+import { CARD_MEMORY_STATES_CHANGED_EVENT } from "../../../api/study/events/cardMemoryStatesChangedEvent";
+import { useTauriEvent } from "../../../hooks/useTauriEvent";
+import { CardPhase } from "../../../stores/study/studyReducer";
 import { Rating } from "../../../types/study/rating";
 import {
 	CardScheduler,
@@ -20,23 +23,38 @@ export interface CardScheduling {
 }
 
 /**
- * Loads a card's review state and profile and schedules it with ts-fsrs, again whenever it's shown,
- * as a card requeued in the session keeps its id but not its review state.
+ * Loads a card's review state and profile and schedules it with ts-fsrs, again on each showing of it
+ * (a new card, or back to its question), as a card requeued in the session keeps its id but not its
+ * review state, and when new weights rebuilt memory states. Grading doesn't reload it, so the
+ * buttons' durations hold until the next card. Returning from away is a new showing too, as the
+ * session element is `null` meanwhile.
  */
 export function useCardScheduling(
 	cardId: string | null,
-	shownAt: number | null,
+	cardPhase: CardPhase,
 ): CardScheduling {
 	const [loaded, setLoaded] = useState<LoadedScheduling | null>(null);
-	const loadKey = cardId ? `${cardId}:${String(shownAt)}` : null;
-	const [trackedKey, setTrackedKey] = useState(loadKey);
+	const [tracked, setTracked] = useState({ cardId, cardPhase, showing: 0 });
+	const newShowing =
+		cardId !== tracked.cardId ||
+		(cardPhase === "question" && tracked.cardPhase !== "question");
 
-	// Drop the previous card's inputs during the render that switches cards,
-	// so no preview is ever shown for the wrong card while the next load runs.
-	if (loadKey !== trackedKey) {
-		setTrackedKey(loadKey);
-		setLoaded(null);
+	// Drop the previous showing's inputs during the render that switches,
+	// so no preview is ever shown for the wrong card or state while the next load runs.
+	if (newShowing || cardPhase !== tracked.cardPhase) {
+		setTracked({
+			cardId,
+			cardPhase,
+			showing: tracked.showing + (newShowing ? 1 : 0),
+		});
+		if (newShowing) setLoaded(null);
 	}
+	const { showing } = tracked;
+
+	useTauriEvent(CARD_MEMORY_STATES_CHANGED_EVENT, () => {
+		setTracked(current => ({ ...current, showing: current.showing + 1 }));
+		setLoaded(null);
+	});
 
 	useEffect(() => {
 		if (!cardId) return;
@@ -54,7 +72,7 @@ export function useCardScheduling(
 		return () => {
 			cancelled = true;
 		};
-	}, [cardId, shownAt]);
+	}, [cardId, showing]);
 
 	const preview = useMemo(
 		() =>

@@ -4,6 +4,7 @@ export interface CardReviewDto {
 	cardId: string;
 	due: string;
 	stability: number;
+	stabilityFast: number;
 	difficulty: number;
 	reps: number;
 	lapses: number;

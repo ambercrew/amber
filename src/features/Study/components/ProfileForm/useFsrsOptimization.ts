@@ -2,12 +2,16 @@ import { useState } from "react";
 import { UseFormReturnType } from "@mantine/form";
 import { optimizeStudyProfileFsrsParams } from "../../../../api/study/api/studyProfileApi";
 import useApi from "../../../../hooks/useApi";
-import { parseSteps, ProfileFormValues } from "./profileFormValues";
+import {
+	formatFsrsParams,
+	parseSteps,
+	ProfileFormValues,
+} from "./profileFormValues";
 
 export type FsrsOptimization = ReturnType<typeof useFsrsOptimization>;
 
 /**
- * Trains FSRS weights on the profile's history and fills them into the form, which owns it rather than
+ * Trains weights for the form's FSRS version on the profile's history and fills them into the form, which owns it rather than
  * its Cards tab, so a result landing after a tab switch is still applied.
  */
 export function useFsrsOptimization(
@@ -25,16 +29,19 @@ export function useFsrsOptimization(
 		if (!profileId) return;
 		clearErrorMessage();
 		setResult(null);
-		const relearningStepCount = parseSteps(
-			form.getValues().relearningSteps,
-		).length;
+		const { relearningSteps, fsrsVersion } = form.getValues();
+		const relearningStepCount = parseSteps(relearningSteps).length;
 		const response = await callApi(() =>
-			optimizeStudyProfileFsrsParams(profileId, relearningStepCount),
+			optimizeStudyProfileFsrsParams(
+				profileId,
+				fsrsVersion,
+				relearningStepCount,
+			),
 		);
 		if (!response) return;
-		const fsrsParams = response.fsrsParams
-			.map(value => Number(value.toFixed(4)))
-			.join(", ");
+		const fsrsParams = formatFsrsParams(
+			response.fsrsParams.map(value => Number(value.toFixed(4))),
+		);
 		form.setFieldValue("fsrsParams", fsrsParams);
 		setResult({ fsrsParams, reviewCount: response.reviewCount });
 	}

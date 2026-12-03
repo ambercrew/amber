@@ -399,6 +399,7 @@ mod tests {
             card_id: Uuid::new_v4(),
             due,
             stability: 5.0,
+            stability_fast: 5.0,
             difficulty: 5.0,
             reps: 2,
             lapses: 0,
