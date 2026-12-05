@@ -16,7 +16,7 @@ export type FsrsOptimization = ReturnType<typeof useFsrsOptimization>;
  */
 export function useFsrsOptimization(
 	form: UseFormReturnType<ProfileFormValues>,
-	profileId: string | null,
+	profileId: string,
 ) {
 	const { isSendingRequest, errorMessage, callApi, clearErrorMessage } =
 		useApi();
@@ -26,7 +26,6 @@ export function useFsrsOptimization(
 	} | null>(null);
 
 	async function optimize() {
-		if (!profileId) return;
 		clearErrorMessage();
 		setResult(null);
 		const { relearningSteps, fsrsVersion } = form.getValues();

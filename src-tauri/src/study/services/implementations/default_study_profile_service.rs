@@ -10,7 +10,7 @@ use crate::common::repository_error::RepositoryError;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::entities::study_profile::{
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
+    MAX_INTERVAL_MULTIPLIER, MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
     MAX_RECALL_HEADING_LEVEL, MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::events::element_due_changed_event::emit_element_due_changed;
@@ -55,9 +55,8 @@ impl StudyProfileService for DefaultStudyProfileService {
             fsrs_params: Some(fsrs_params),
             learning_steps: fields.learning_steps,
             relearning_steps: fields.relearning_steps,
-            initial_interval_multiplier: fields.initial_interval_multiplier,
-            initial_interval_days: fields.initial_interval_days,
-            min_interval_days: fields.min_interval_days,
+            learning_asset_schedule: fields.learning_asset_schedule,
+            extract_schedule: fields.extract_schedule,
             maximum_interval_days: fields.maximum_interval_days,
             new_cards_per_day: fields.new_cards_per_day,
             leech_threshold: fields.leech_threshold,
@@ -105,9 +104,8 @@ impl StudyProfileService for DefaultStudyProfileService {
             fsrs_params,
             learning_steps: fields.learning_steps,
             relearning_steps: fields.relearning_steps,
-            initial_interval_multiplier: fields.initial_interval_multiplier,
-            initial_interval_days: fields.initial_interval_days,
-            min_interval_days: fields.min_interval_days,
+            learning_asset_schedule: fields.learning_asset_schedule,
+            extract_schedule: fields.extract_schedule,
             maximum_interval_days: fields.maximum_interval_days,
             new_cards_per_day: fields.new_cards_per_day,
             leech_threshold: fields.leech_threshold,
@@ -274,11 +272,24 @@ fn validate_limits(fields: &StudyProfileFields) -> Result<(), StudyProfileServic
     // Bounded so adding it to today can't overflow chrono's date range.
     let interval_range = 0.0..=MAX_MAXIMUM_INTERVAL_DAYS as f32;
     for days in [
-        fields.initial_interval_days,
+        fields.learning_asset_schedule.initial_interval_days,
+        fields.extract_schedule.initial_interval_days,
         fields.card_initial_interval_days,
     ] {
         if !interval_range.contains(&days) {
             return Err(StudyProfileServiceError::InvalidInitialInterval { actual: days });
+        }
+    }
+    for schedule in [fields.learning_asset_schedule, fields.extract_schedule] {
+        if !interval_range.contains(&schedule.min_interval_days) {
+            return Err(StudyProfileServiceError::InvalidMinInterval {
+                actual: schedule.min_interval_days,
+            });
+        }
+        if !(0.0..=MAX_INTERVAL_MULTIPLIER).contains(&schedule.initial_interval_multiplier) {
+            return Err(StudyProfileServiceError::InvalidIntervalMultiplier {
+                actual: schedule.initial_interval_multiplier,
+            });
         }
     }
     if fields.new_cards_per_day > MAX_NEW_CARDS_PER_DAY {
@@ -308,6 +319,7 @@ fn validate_limits(fields: &StudyProfileFields) -> Result<(), StudyProfileServic
 mod tests {
     use crate::elements::value_objects::name_source::NameSource;
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
 
@@ -390,9 +402,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.2,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days: DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
             leech_threshold: crate::study::entities::study_profile::DEFAULT_LEECH_THRESHOLD,
@@ -711,7 +722,7 @@ mod tests {
         let service = scope.resolve::<dyn StudyProfileService>().await;
         let profile = service.create_profile(make_fields("Custom")).await.unwrap();
         let mut fields = make_fields("Custom");
-        fields.initial_interval_days = -1.0;
+        fields.learning_asset_schedule.initial_interval_days = -1.0;
 
         // Act
 
@@ -722,6 +733,95 @@ mod tests {
         assert!(matches!(
             result,
             Err(StudyProfileServiceError::InvalidInitialInterval { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn update_profile_negative_extract_initial_interval_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let profile = service.create_profile(make_fields("Custom")).await.unwrap();
+        let mut fields = make_fields("Custom");
+        fields.extract_schedule.initial_interval_days = -1.0;
+
+        // Act
+
+        let result = service.update_profile(profile.id, fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidInitialInterval { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_profile_extract_min_interval_too_large_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.extract_schedule.min_interval_days = 1e9;
+
+        // Act
+
+        let result = service.create_profile(fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidMinInterval { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_profile_interval_multiplier_too_large_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.learning_asset_schedule.initial_interval_multiplier = MAX_INTERVAL_MULTIPLIER + 1.0;
+
+        // Act
+
+        let result = service.create_profile(fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidIntervalMultiplier { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_profile_nan_interval_multiplier_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.extract_schedule.initial_interval_multiplier = f32::NAN;
+
+        // Act
+
+        let result = service.create_profile(fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidIntervalMultiplier { .. })
         ));
     }
 

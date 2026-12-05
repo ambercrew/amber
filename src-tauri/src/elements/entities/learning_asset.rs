@@ -10,7 +10,7 @@ pub struct LearningAsset {
     pub r#type: LearningAssetType,
     /// Where the user last read up to. Device-independent.
     pub read_point: ReadingPosition,
-    /// Multiplier applied on each revisit, seeded from the effective profile's `initial_interval_multiplier`
+    /// Multiplier applied on each revisit, seeded from the effective profile's `learning_asset_schedule`
     /// at creation and fixed afterwards, whatever the profile later says.
     pub interval_multiplier: f32,
 }

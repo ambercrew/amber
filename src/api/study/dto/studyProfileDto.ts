@@ -16,6 +16,13 @@ export interface PriorityInheritancePolicy {
 /** What happens to a card on becoming a leech; it's tagged `leech` either way. */
 export type LeechAction = "tagOnly" | "suspend";
 
+/** When a learning asset or an extract comes back into the queue; a profile keeps one for each. */
+export interface ReadingSchedule {
+	initialIntervalMultiplier: number;
+	initialIntervalDays: number;
+	minIntervalDays: number;
+}
+
 export interface StudyProfileDto {
 	id: string;
 	createdAt: string;
@@ -33,9 +40,8 @@ export interface StudyProfileDto {
 	cardInitialIntervalDays: number;
 	buryNewSiblings: boolean;
 	buryReviewSiblings: boolean;
-	initialIntervalMultiplier: number;
-	initialIntervalDays: number;
-	minIntervalDays: number;
+	learningAssetSchedule: ReadingSchedule;
+	extractSchedule: ReadingSchedule;
 	priorityInheritancePolicy: PriorityInheritancePolicy;
 	/** Whether the reader is asked to recall each section of a learning asset after reading it. */
 	recallEnabled: boolean;
@@ -58,9 +64,8 @@ export interface StudyProfileRequestDto {
 	cardInitialIntervalDays: number;
 	buryNewSiblings: boolean;
 	buryReviewSiblings: boolean;
-	initialIntervalMultiplier: number;
-	initialIntervalDays: number;
-	minIntervalDays: number;
+	learningAssetSchedule: ReadingSchedule;
+	extractSchedule: ReadingSchedule;
 	priorityInheritancePolicy: PriorityInheritancePolicy;
 	/** Whether the reader is asked to recall each section of a learning asset after reading it. */
 	recallEnabled: boolean;

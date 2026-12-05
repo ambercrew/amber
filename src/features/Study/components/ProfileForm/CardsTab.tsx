@@ -33,7 +33,7 @@ import { FsrsOptimization } from "./useFsrsOptimization";
 interface CardsTabProps {
 	form: UseFormReturnType<ProfileFormValues>;
 	/** `null` while creating a profile, which has no review history to optimize on. */
-	optimization: FsrsOptimization | null;
+	optimization: FsrsOptimization;
 }
 
 /** How cards and clozes are reviewed, using FSRS. */
@@ -206,7 +206,7 @@ function CardsTab({ form, optimization }: CardsTabProps) {
 					}
 					data={FSRS_VERSION_OPTIONS}
 					allowDeselect={false}
-					disabled={optimization?.isOptimizing}
+					disabled={optimization.isOptimizing}
 					value={form.values.fsrsVersion}
 					onChange={value => {
 						if (value) changeFsrsVersion(value as FsrsVersion);
@@ -223,33 +223,31 @@ function CardsTab({ form, optimization }: CardsTabProps) {
 						autosize
 						minRows={2}
 						// Locked while optimizing so the result can't overwrite an edit.
-						disabled={optimization?.isOptimizing}
+						disabled={optimization.isOptimizing}
 						{...form.getInputProps("fsrsParams")}
 					/>
-					{optimization && (
-						<Group gap="xs" wrap="nowrap">
-							<Button
-								type="button"
-								variant="default"
-								size="xs"
-								leftSection={<MagicWandIcon />}
-								loading={optimization.isOptimizing}
-								onClick={() => void optimization.optimize()}>
-								Optimize
-							</Button>
-							{optimization.errorMessage && (
-								<Text size="xs" c="red">
-									{optimization.errorMessage}
-								</Text>
-							)}
-							{optimization.reviewCount !== null && (
-								<Text size="xs" c="dimmed">
-									Trained on {optimization.reviewCount}{" "}
-									reviews. Save to apply.
-								</Text>
-							)}
-						</Group>
-					)}
+					<Group gap="xs" wrap="nowrap">
+						<Button
+							type="button"
+							variant="default"
+							size="xs"
+							leftSection={<MagicWandIcon />}
+							loading={optimization.isOptimizing}
+							onClick={() => void optimization.optimize()}>
+							Optimize
+						</Button>
+						{optimization.errorMessage && (
+							<Text size="xs" c="red">
+								{optimization.errorMessage}
+							</Text>
+						)}
+						{optimization.reviewCount !== null && (
+							<Text size="xs" c="dimmed">
+								Trained on {optimization.reviewCount} reviews.
+								Save to apply.
+							</Text>
+						)}
+					</Group>
 				</Stack>
 			</Stack>
 		</Stack>

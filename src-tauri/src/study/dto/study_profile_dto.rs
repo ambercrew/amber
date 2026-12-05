@@ -10,6 +10,7 @@ use crate::study::services::study_profile_service::StudyProfileFields;
 use crate::study::value_objects::fsrs_version::FsrsVersion;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 use crate::study::value_objects::step_unit::StepUnit;
 
 #[derive(Serialize, Clone)]
@@ -24,9 +25,8 @@ pub struct StudyProfileResponseDto {
     pub fsrs_params: Vec<f32>,
     pub learning_steps: Vec<StepUnit>,
     pub relearning_steps: Vec<StepUnit>,
-    pub initial_interval_multiplier: f32,
-    pub initial_interval_days: f32,
-    pub min_interval_days: f32,
+    pub learning_asset_schedule: ReadingSchedule,
+    pub extract_schedule: ReadingSchedule,
     pub maximum_interval_days: u32,
     pub new_cards_per_day: u32,
     pub leech_threshold: u32,
@@ -75,9 +75,8 @@ impl From<StudyProfile> for StudyProfileResponseDto {
             relearning_steps: profile
                 .relearning_steps
                 .unwrap_or_else(default_relearning_steps),
-            initial_interval_multiplier: profile.initial_interval_multiplier,
-            initial_interval_days: profile.initial_interval_days,
-            min_interval_days: profile.min_interval_days,
+            learning_asset_schedule: profile.learning_asset_schedule,
+            extract_schedule: profile.extract_schedule,
             maximum_interval_days: profile.maximum_interval_days,
             new_cards_per_day: profile.new_cards_per_day,
             leech_threshold: profile.leech_threshold,
@@ -103,9 +102,8 @@ pub struct StudyProfileRequestDto {
     pub learning_steps: Vec<StepUnit>,
     /// Empty means no steps: lapsed cards go straight back to FSRS's long-term schedule.
     pub relearning_steps: Vec<StepUnit>,
-    pub initial_interval_multiplier: f32,
-    pub initial_interval_days: f32,
-    pub min_interval_days: f32,
+    pub learning_asset_schedule: ReadingSchedule,
+    pub extract_schedule: ReadingSchedule,
     pub maximum_interval_days: u32,
     pub new_cards_per_day: u32,
     pub leech_threshold: u32,
@@ -127,9 +125,8 @@ impl From<StudyProfileRequestDto> for StudyProfileFields {
             fsrs_params: Some(dto.fsrs_params),
             learning_steps: Some(dto.learning_steps),
             relearning_steps: Some(dto.relearning_steps),
-            initial_interval_multiplier: dto.initial_interval_multiplier,
-            initial_interval_days: dto.initial_interval_days,
-            min_interval_days: dto.min_interval_days,
+            learning_asset_schedule: dto.learning_asset_schedule,
+            extract_schedule: dto.extract_schedule,
             maximum_interval_days: dto.maximum_interval_days,
             new_cards_per_day: dto.new_cards_per_day,
             leech_threshold: dto.leech_threshold,

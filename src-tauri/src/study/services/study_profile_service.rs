@@ -5,12 +5,13 @@ use uuid::Uuid;
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::entities::study_profile::{
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
+    MAX_INTERVAL_MULTIPLIER, MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
     MAX_RECALL_HEADING_LEVEL, MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::services::card_memory_state_service::CardMemoryStateError;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 use crate::study::value_objects::step_unit::StepUnit;
 
 /// Fields editable through the Profile modal. `is_default` is intentionally
@@ -24,9 +25,8 @@ pub struct StudyProfileFields {
     pub fsrs_params: Option<Vec<f32>>,
     pub learning_steps: Option<Vec<StepUnit>>,
     pub relearning_steps: Option<Vec<StepUnit>>,
-    pub initial_interval_multiplier: f32,
-    pub initial_interval_days: f32,
-    pub min_interval_days: f32,
+    pub learning_asset_schedule: ReadingSchedule,
+    pub extract_schedule: ReadingSchedule,
     pub maximum_interval_days: u32,
     pub new_cards_per_day: u32,
     pub leech_threshold: u32,
@@ -100,6 +100,12 @@ pub enum StudyProfileServiceError {
         "expected an initial interval from 0 to {MAX_MAXIMUM_INTERVAL_DAYS} days, got {actual}"
     )]
     InvalidInitialInterval { actual: f32 },
+
+    #[error("expected a min interval from 0 to {MAX_MAXIMUM_INTERVAL_DAYS} days, got {actual}")]
+    InvalidMinInterval { actual: f32 },
+
+    #[error("expected an interval multiplier from 0 to {MAX_INTERVAL_MULTIPLIER}, got {actual}")]
+    InvalidIntervalMultiplier { actual: f32 },
 
     #[error("expected at most {MAX_NEW_CARDS_PER_DAY} new cards per day, got {actual}")]
     InvalidNewCardsPerDay { actual: u32 },

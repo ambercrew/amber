@@ -14,7 +14,7 @@ again (earlier tries stay readable from a picker), skip a checkpoint (it collaps
 remove it (it disappears, with an Undo notification).
 
 Recall is on by default and set per study profile (`recallEnabled`, `recallHeadingLevel`,
-`recallMinWords`; edited in `ProfileForm`'s `LearningAssetsAndExtractsTab`, capped by
+`recallMinWords`; edited in `ProfileForm`'s `RecallCheckpointsFields` (Learning assets tab), capped by
 `MAX_RECALL_HEADING_LEVEL` and `MAX_RECALL_MIN_WORDS` in `study_profile.rs`).
 
 Load the `learning-asset` skill too when changing the reader side (mounting, `navigate`, the

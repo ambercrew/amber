@@ -225,6 +225,7 @@ fn differs(review: &CardReview, state: &MemoryState) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::Duration;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, injector_scope::InjectorScope, register_scope};
@@ -299,9 +300,8 @@ mod tests {
             fsrs_params: Some(params),
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.5,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days: DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: DEFAULT_NEW_CARDS_PER_DAY,
             leech_threshold: DEFAULT_LEECH_THRESHOLD,

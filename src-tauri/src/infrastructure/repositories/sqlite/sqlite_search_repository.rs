@@ -578,6 +578,7 @@ fn element_type_string(node_type: &ElementNodeType) -> String {
 mod tests {
     use crate::elements::value_objects::name_source::NameSource;
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
@@ -697,9 +698,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.0,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,

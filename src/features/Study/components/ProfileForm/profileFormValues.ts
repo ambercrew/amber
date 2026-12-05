@@ -3,6 +3,7 @@ import {
 	LeechAction,
 	Placement,
 	PlacementType,
+	ReadingSchedule,
 	StudyProfileDto,
 	StudyProfileRequestDto,
 } from "../../../../api/study/dto/studyProfileDto";
@@ -19,8 +20,23 @@ const DEFAULT_RELEARNING_STEPS = ["10m"];
 export const DEFAULT_MAXIMUM_INTERVAL_DAYS = 36500;
 export const MAX_MAXIMUM_INTERVAL_DAYS = 36500;
 
-// Mirrors DEFAULT_INITIAL_INTERVAL_DAYS (src-tauri), which cards, learning assets and extracts share.
+// Mirrors DEFAULT_INITIAL_INTERVAL_DAYS (src-tauri), the card one.
 const DEFAULT_INITIAL_INTERVAL_DAYS = 1;
+
+// Mirror ReadingSchedule's LEARNING_ASSET_DEFAULT and EXTRACT_DEFAULT in reading_schedule.rs (src-tauri).
+const DEFAULT_LEARNING_ASSET_SCHEDULE: ReadingSchedule = {
+	initialIntervalMultiplier: 1.2,
+	initialIntervalDays: 0,
+	minIntervalDays: 1,
+};
+const DEFAULT_EXTRACT_SCHEDULE: ReadingSchedule = {
+	initialIntervalMultiplier: 1.2,
+	initialIntervalDays: 1,
+	minIntervalDays: 1,
+};
+
+/** The form's two reading schedules, one per tab. */
+export type ReadingScheduleField = "learningAssetSchedule" | "extractSchedule";
 
 // Mirror the DEFAULT_ and MAX_ new-card and leech constants in study_profile.rs (src-tauri).
 export const DEFAULT_NEW_CARDS_PER_DAY = 20;
@@ -165,6 +181,19 @@ export function isValidInitialInterval(value: number | string): boolean {
 	);
 }
 
+// Mirrors MAX_INTERVAL_MULTIPLIER in study_profile.rs (src-tauri).
+export const MAX_INTERVAL_MULTIPLIER = 100;
+
+/** A multiplier from 0 to MAX_INTERVAL_MULTIPLIER; a cleared input gives "". */
+export function isValidIntervalMultiplier(value: number | string): boolean {
+	return (
+		typeof value === "number" &&
+		Number.isFinite(value) &&
+		value >= 0 &&
+		value <= MAX_INTERVAL_MULTIPLIER
+	);
+}
+
 /** A whole number from 0 to `max`. */
 export function isValidCount(value: number, max: number): boolean {
 	return Number.isInteger(value) && value >= 0 && value <= max;
@@ -202,14 +231,13 @@ export function initialValues(
 			profile?.cardInitialIntervalDays ?? DEFAULT_INITIAL_INTERVAL_DAYS,
 		buryNewSiblings: profile?.buryNewSiblings ?? DEFAULT_BURY_NEW_SIBLINGS,
 		buryReviewSiblings: profile?.buryReviewSiblings ?? false,
-		initialIntervalMultiplier: profile?.initialIntervalMultiplier ?? 1.2,
-		initialIntervalDays:
-			profile?.initialIntervalDays ?? DEFAULT_INITIAL_INTERVAL_DAYS,
-		minIntervalDays: profile?.minIntervalDays ?? 1,
 		recallEnabled: profile?.recallEnabled ?? DEFAULT_RECALL_ENABLED,
 		recallHeadingLevel:
 			profile?.recallHeadingLevel ?? DEFAULT_RECALL_HEADING_LEVEL,
 		recallMinWords: profile?.recallMinWords ?? DEFAULT_RECALL_MIN_WORDS,
+		learningAssetSchedule:
+			profile?.learningAssetSchedule ?? DEFAULT_LEARNING_ASSET_SCHEDULE,
+		extractSchedule: profile?.extractSchedule ?? DEFAULT_EXTRACT_SCHEDULE,
 		placementType:
 			profile?.priorityInheritancePolicy.placement.type ?? "aboveParent",
 		placementPercentile: placementPercentileOf(

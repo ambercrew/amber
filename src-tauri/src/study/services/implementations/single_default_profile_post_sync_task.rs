@@ -83,6 +83,7 @@ fn newest<'a>(profiles: impl Iterator<Item = &'a StudyProfile>) -> Option<&'a St
 #[cfg(test)]
 mod tests {
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::{DateTime, TimeZone, Utc};
     use injector::{injector::Injector, register_scope};
     use uuid::Uuid;
@@ -121,9 +122,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.5,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,

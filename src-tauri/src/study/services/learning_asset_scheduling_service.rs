@@ -9,8 +9,8 @@ use crate::study::services::profile_resolution_service::ProfileResolutionError;
 
 #[async_trait]
 pub trait LearningAssetSchedulingService: Send + Sync {
-    /// Advances to the next interval (`interval_days * interval_multiplier`, or `initial_interval_days` at
-    /// first), at least `min_interval_days`; `duration_ms` is logged as study time.
+    /// Advances to the next interval (`interval_days * interval_multiplier`, or the element's `ReadingSchedule`'s
+    /// `initial_interval_days` at first), at least its `min_interval_days`; `duration_ms` is logged as study time.
     async fn next(
         &self,
         element_id: ElementId,

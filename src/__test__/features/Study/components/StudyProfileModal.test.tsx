@@ -4,6 +4,7 @@ import StudyProfileModal from "../../../../features/Study/components/StudyProfil
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import {
 	cloneStudyProfile,
+	createStudyProfile,
 	getEffectiveStudyProfile,
 	listStudyProfiles,
 	renameStudyProfile,
@@ -26,9 +27,16 @@ function makeProfile(overrides: Partial<StudyProfileDto>): StudyProfileDto {
 		fsrsParams: Array.from({ length: 21 }, (_, index) => index * 0.1),
 		learningSteps: [],
 		relearningSteps: [],
-		initialIntervalMultiplier: 1.2,
-		initialIntervalDays: 1,
-		minIntervalDays: 1,
+		learningAssetSchedule: {
+			initialIntervalMultiplier: 1.2,
+			initialIntervalDays: 1,
+			minIntervalDays: 1,
+		},
+		extractSchedule: {
+			initialIntervalMultiplier: 1.2,
+			initialIntervalDays: 1,
+			minIntervalDays: 1,
+		},
 		maximumIntervalDays: 36500,
 		newCardsPerDay: 20,
 		leechThreshold: 8,
@@ -85,6 +93,46 @@ const secondProfile = makeProfile({
 	name: "Custom",
 	isDefault: false,
 });
+
+/** The modal, opened with no element open. */
+function renderOpenModal() {
+	return renderWithProviders(<StudyProfileModal />, {
+		preloadedState: {
+			app: {
+				startedInitialStateLoading: false,
+				importModalOpened: false,
+				studyProfileModalOpened: true,
+				settingsModalOpened: false,
+				priorityModalOpened: false,
+				dueDateModalOpened: false,
+				shortcutsModalOpened: false,
+				aiPromptLibraryModalOpened: false,
+				aiPromptLibraryNewPromptRequest: 0,
+				studySessionSettingsModalOpened: false,
+				authModalOpened: false,
+				authModalInitialTab: "sign-in",
+				verifyEmailModalOpened: false,
+				manageAccountModalOpened: false,
+				virtualKeyboardSuppressed: false,
+				pendingFocus: null,
+				readPointSource: null,
+				openMarks: null,
+				mainScrollPinned: true,
+				headroomOverride: null,
+				pendingTreeReveal: null,
+				lastPriorityPreview: null,
+			},
+		},
+	});
+}
+
+async function chooseCreateNewProfile(
+	user: ReturnType<typeof userEvent.setup>,
+) {
+	await user.click(screen.getByRole("combobox", { name: "Profile" }));
+	await user.click(screen.getByText(/Create new profile/, { selector: "p" }));
+	return screen.findByRole("dialog", { name: "Name the new profile" });
+}
 
 describe("StudyProfileModal", () => {
 	beforeEach(() => {
@@ -282,6 +330,105 @@ describe("StudyProfileModal", () => {
 		});
 	});
 
+	it("Should mark the picker with a Default badge when the default profile is selected", async () => {
+		// Arrange
+
+		// Act
+
+		renderWithProviders(<StudyProfileModal />, {
+			preloadedState: {
+				app: {
+					startedInitialStateLoading: false,
+					importModalOpened: false,
+					studyProfileModalOpened: true,
+					settingsModalOpened: false,
+					priorityModalOpened: false,
+					dueDateModalOpened: false,
+					shortcutsModalOpened: false,
+					aiPromptLibraryModalOpened: false,
+					aiPromptLibraryNewPromptRequest: 0,
+					studySessionSettingsModalOpened: false,
+					authModalOpened: false,
+					authModalInitialTab: "sign-in",
+					verifyEmailModalOpened: false,
+					manageAccountModalOpened: false,
+					virtualKeyboardSuppressed: false,
+					pendingFocus: null,
+					readPointSource: null,
+					openMarks: null,
+					mainScrollPinned: true,
+					headroomOverride: null,
+					pendingTreeReveal: null,
+					lastPriorityPreview: null,
+				},
+			},
+		});
+		await screen.findByRole("button", { name: "Save" });
+
+		// Assert
+
+		const picker = screen.getByRole("combobox", { name: "Profile" });
+		expect(
+			within(picker.parentElement!).getByText("Default", {
+				selector: "span",
+			}),
+		).toBeVisible();
+	});
+
+	it("Should not mark the picker with a Default badge when another profile is selected", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<StudyProfileModal />, {
+			preloadedState: {
+				app: {
+					startedInitialStateLoading: false,
+					importModalOpened: false,
+					studyProfileModalOpened: true,
+					settingsModalOpened: false,
+					priorityModalOpened: false,
+					dueDateModalOpened: false,
+					shortcutsModalOpened: false,
+					aiPromptLibraryModalOpened: false,
+					aiPromptLibraryNewPromptRequest: 0,
+					studySessionSettingsModalOpened: false,
+					authModalOpened: false,
+					authModalInitialTab: "sign-in",
+					verifyEmailModalOpened: false,
+					manageAccountModalOpened: false,
+					virtualKeyboardSuppressed: false,
+					pendingFocus: null,
+					readPointSource: null,
+					openMarks: null,
+					mainScrollPinned: true,
+					headroomOverride: null,
+					pendingTreeReveal: null,
+					lastPriorityPreview: null,
+				},
+			},
+		});
+		await screen.findByRole("button", { name: "Save" });
+
+		// Act
+
+		await user.click(screen.getByRole("combobox", { name: "Profile" }));
+		await user.click(
+			screen.getByText(secondProfile.name, { selector: "p" }),
+		);
+
+		// Assert
+
+		const picker = screen.getByRole("combobox", { name: "Profile" });
+		await waitFor(() => {
+			expect(picker).toHaveValue(secondProfile.name);
+		});
+		expect(
+			within(picker.parentElement!).queryByText("Default", {
+				selector: "span",
+			}),
+		).not.toBeInTheDocument();
+	});
+
 	it("Should switch the form to another profile when it is selected", async () => {
 		// Arrange
 
@@ -332,53 +479,111 @@ describe("StudyProfileModal", () => {
 		});
 	});
 
-	it("Should reset the form to a new profile when 'Create new profile' is selected", async () => {
+	it("Should ask for the new profile's name and keep the current one selected when 'Create new profile' is chosen", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		renderWithProviders(<StudyProfileModal />, {
-			preloadedState: {
-				app: {
-					startedInitialStateLoading: false,
-					importModalOpened: false,
-					studyProfileModalOpened: true,
-					settingsModalOpened: false,
-					priorityModalOpened: false,
-					dueDateModalOpened: false,
-					shortcutsModalOpened: false,
-					aiPromptLibraryModalOpened: false,
-					aiPromptLibraryNewPromptRequest: 0,
-					studySessionSettingsModalOpened: false,
-					authModalOpened: false,
-					authModalInitialTab: "sign-in",
-					verifyEmailModalOpened: false,
-					manageAccountModalOpened: false,
-					virtualKeyboardSuppressed: false,
-					pendingFocus: null,
-					readPointSource: null,
-					openMarks: null,
-					mainScrollPinned: true,
-					headroomOverride: null,
-					pendingTreeReveal: null,
-					lastPriorityPreview: null,
-				},
-			},
-		});
+		renderOpenModal();
 		await screen.findByRole("button", { name: "Save" });
 
 		// Act
 
-		await user.click(screen.getByRole("combobox", { name: "Profile" }));
+		const dialog = await chooseCreateNewProfile(user);
+
+		// Assert
+
+		expect(dialog).toBeVisible();
+		expect(screen.getByRole("combobox", { name: "Profile" })).toHaveValue(
+			firstProfile.name,
+		);
+	});
+
+	it("Should create the named profile with the default settings, select it and stay open when the name is confirmed", async () => {
+		// Arrange
+
+		const created = makeProfile({
+			id: "profile-3",
+			name: "Languages",
+			isDefault: false,
+		});
+		vi.mocked(createStudyProfile).mockResolvedValue(created);
+		const user = userEvent.setup();
+		renderOpenModal();
+		await screen.findByRole("button", { name: "Save" });
+		const dialog = await chooseCreateNewProfile(user);
+		vi.mocked(listStudyProfiles).mockResolvedValue([
+			firstProfile,
+			secondProfile,
+			created,
+		]);
+		const nameInput = within(dialog).getByRole("textbox", {
+			name: "Profile name",
+		});
+		await user.clear(nameInput);
+		await user.type(nameInput, "Languages");
+
+		// Act
+
 		await user.click(
-			screen.getByText(/Create new profile/, { selector: "p" }),
+			within(dialog).getByRole("button", { name: "Create" }),
 		);
 
 		// Assert
 
-		expect(screen.getByRole("combobox", { name: "Profile" })).toHaveValue(
-			"Create new profile…",
+		await waitFor(() => {
+			expect(
+				screen.getByRole("combobox", { name: "Profile" }),
+			).toHaveValue("Languages");
+		});
+		const [dto] = vi.mocked(createStudyProfile).mock.calls[0];
+		expect(dto.name).toBe("Languages");
+		expect(dto.learningAssetSchedule.initialIntervalDays).toBe(0);
+		expect(screen.getByRole("button", { name: "Save" })).toBeVisible();
+	});
+
+	it("Should not create a profile when naming it is cancelled", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderOpenModal();
+		await screen.findByRole("button", { name: "Save" });
+		const dialog = await chooseCreateNewProfile(user);
+
+		// Act
+
+		await user.click(
+			within(dialog).getByRole("button", { name: "Cancel" }),
 		);
-		expect(screen.getByRole("button", { name: "Create" })).toBeVisible();
+
+		// Assert
+
+		await waitFor(() => {
+			expect(dialog).not.toBeInTheDocument();
+		});
+		expect(createStudyProfile).not.toHaveBeenCalled();
+		expect(screen.getByRole("combobox", { name: "Profile" })).toHaveValue(
+			firstProfile.name,
+		);
+	});
+
+	it("Should explain how to create a profile and disable its actions when there are none", async () => {
+		// Arrange
+
+		vi.mocked(listStudyProfiles).mockResolvedValue([]);
+
+		// Act
+
+		renderOpenModal();
+
+		// Assert
+
+		expect(await screen.findByText(/No profiles yet/)).toBeVisible();
+		expect(
+			screen.getByRole("button", { name: "Profile actions" }),
+		).toBeDisabled();
+		expect(
+			screen.queryByRole("button", { name: "Save" }),
+		).not.toBeInTheDocument();
 	});
 
 	it("Should close the modal when saving the form succeeds", async () => {
@@ -468,7 +673,10 @@ describe("StudyProfileModal", () => {
 		// Act
 
 		await user.click(
-			screen.getByRole("button", { name: "Rename profile" }),
+			screen.getByRole("button", { name: "Profile actions" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Rename" }),
 		);
 		const dialog = await screen.findByRole("dialog", {
 			name: "Rename profile",
@@ -534,7 +742,10 @@ describe("StudyProfileModal", () => {
 		// Act
 
 		await user.click(
-			screen.getByRole("button", { name: "Rename profile" }),
+			screen.getByRole("button", { name: "Profile actions" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Rename" }),
 		);
 		const dialog = await screen.findByRole("dialog", {
 			name: "Rename profile",
@@ -598,7 +809,12 @@ describe("StudyProfileModal", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Clone" }));
+		await user.click(
+			screen.getByRole("button", { name: "Profile actions" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Clone" }),
+		);
 
 		// Assert
 

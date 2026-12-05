@@ -2,20 +2,12 @@ import { useState } from "react";
 import { Button, Divider, Stack, Tabs, Text } from "@mantine/core";
 import ModalActions from "../../../../components/AppModal/ModalActions";
 import { useForm } from "@mantine/form";
-import { modals } from "@mantine/modals";
-import {
-	cloneStudyProfile,
-	createStudyProfile,
-	deleteStudyProfile,
-	setDefaultStudyProfile,
-	updateStudyProfile,
-} from "../../../../api/study/api/studyProfileApi";
+import { updateStudyProfile } from "../../../../api/study/api/studyProfileApi";
 import { StudyProfileDto } from "../../../../api/study/dto/studyProfileDto";
-import AppTooltip from "../../../../components/AppTooltip/AppTooltip";
-import ProfileNameModal from "../ProfileNameModal";
 import CardsTab from "./CardsTab";
 import QueueTab from "./QueueTab";
-import LearningAssetsAndExtractsTab from "./LearningAssetsAndExtractsTab";
+import ReadingScheduleTab from "./ReadingScheduleTab";
+import RecallCheckpointsFields from "./RecallCheckpointsFields";
 import { useFsrsOptimization } from "./useFsrsOptimization";
 import {
 	VIEW_SLIDE_OFFSET_PX,
@@ -28,7 +20,9 @@ import {
 	isValidFsrsParams,
 	isValidCount,
 	isValidInitialInterval,
+	isValidIntervalMultiplier,
 	isValidMaximumInterval,
+	MAX_INTERVAL_MULTIPLIER,
 	MAX_LEECH_THRESHOLD,
 	MAX_RECALL_MIN_WORDS,
 	MAX_MAXIMUM_INTERVAL_DAYS,
@@ -39,19 +33,24 @@ import {
 } from "./profileFormValues";
 
 interface ProfileFormProps {
-	profile: StudyProfileDto | null;
-	onSaved: (selectId?: string) => void;
+	profile: StudyProfileDto;
+	onSaved: () => void;
 	onSubmitted: () => void;
 }
 
-type TabValue = "learningAssets" | "cards" | "queue";
+type TabValue = "learningAssets" | "extracts" | "cards" | "queue";
 
 const TABS: { value: TabValue; label: string; description: string }[] = [
 	{
 		value: "learningAssets",
-		label: "Learning assets & extracts",
+		label: "Learning assets",
 		description:
-			"When learning assets and extracts come back into the queue, and the recall checkpoints while reading them.",
+			"When learning assets come back into the queue, and the recall checkpoints while reading them.",
+	},
+	{
+		value: "extracts",
+		label: "Extracts",
+		description: "When extracts come back into the queue.",
 	},
 	{
 		value: "cards",
@@ -65,13 +64,16 @@ const TABS: { value: TabValue; label: string; description: string }[] = [
 	},
 ];
 
-// Which tab owns each validated field, so a failed submit can reveal the error
+// Which tab owns each validated field, by its form path, so a failed submit can reveal the error
 // rather than leaving it on a tab the user isn't looking at.
-const FIELD_TABS: Partial<Record<keyof ProfileFormValues, TabValue>> = {
-	initialIntervalDays: "learningAssets",
-	initialIntervalMultiplier: "learningAssets",
-	minIntervalDays: "learningAssets",
+const FIELD_TABS: Partial<Record<string, TabValue>> = {
+	"learningAssetSchedule.initialIntervalDays": "learningAssets",
+	"learningAssetSchedule.initialIntervalMultiplier": "learningAssets",
+	"learningAssetSchedule.minIntervalDays": "learningAssets",
 	recallMinWords: "learningAssets",
+	"extractSchedule.initialIntervalDays": "extracts",
+	"extractSchedule.initialIntervalMultiplier": "extracts",
+	"extractSchedule.minIntervalDays": "extracts",
 	desiredRetention: "cards",
 	fsrsParams: "cards",
 	learningSteps: "cards",
@@ -82,6 +84,22 @@ const FIELD_TABS: Partial<Record<keyof ProfileFormValues, TabValue>> = {
 	leechThreshold: "cards",
 	placementPercentile: "queue",
 	ceilingPercentile: "queue",
+};
+
+function initialIntervalError(value: number | string): string | null {
+	return isValidInitialInterval(value)
+		? null
+		: `Enter a number of days from 0 to ${MAX_MAXIMUM_INTERVAL_DAYS}`;
+}
+
+const readingScheduleRules = {
+	initialIntervalDays: initialIntervalError,
+	initialIntervalMultiplier: (value: number | string) =>
+		isValidIntervalMultiplier(value)
+			? null
+			: `Enter a number from 0 to ${MAX_INTERVAL_MULTIPLIER}`,
+	// Bounded like the initial interval, so a due date can't overflow.
+	minIntervalDays: initialIntervalError,
 };
 
 function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
@@ -117,14 +135,9 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 				isValidMaximumInterval(value)
 					? null
 					: `Enter a whole number of days from 1 to ${MAX_MAXIMUM_INTERVAL_DAYS}`,
-			initialIntervalDays: value =>
-				isValidInitialInterval(value)
-					? null
-					: `Enter a number of days from 0 to ${MAX_MAXIMUM_INTERVAL_DAYS}`,
-			cardInitialIntervalDays: value =>
-				isValidInitialInterval(value)
-					? null
-					: `Enter a number of days from 0 to ${MAX_MAXIMUM_INTERVAL_DAYS}`,
+			learningAssetSchedule: readingScheduleRules,
+			extractSchedule: readingScheduleRules,
+			cardInitialIntervalDays: initialIntervalError,
 			newCardsPerDay: value =>
 				isValidCount(value, MAX_NEW_CARDS_PER_DAY)
 					? null
@@ -140,17 +153,9 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 		},
 	});
 
-	const optimization = useFsrsOptimization(form, profile?.id ?? null);
-
-	// A new profile is named once its fields are valid, just before it's created.
-	const [pendingCreate, setPendingCreate] =
-		useState<ProfileFormValues | null>(null);
+	const optimization = useFsrsOptimization(form, profile.id);
 
 	async function handleSubmit(values: ProfileFormValues) {
-		if (!profile) {
-			setPendingCreate(values);
-			return;
-		}
 		await updateStudyProfile(
 			profile.id,
 			toRequestDto(values, profile.name),
@@ -159,48 +164,10 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 		onSubmitted();
 	}
 
-	async function handleCreate(values: ProfileFormValues, name: string) {
-		await createStudyProfile(toRequestDto(values, name));
-		onSaved();
-		onSubmitted();
-	}
-
 	function handleErrors(errors: typeof form.errors) {
-		const firstInvalid = Object.keys(errors)[0] as
-			keyof ProfileFormValues | undefined;
+		const firstInvalid = Object.keys(errors)[0];
 		const owner = firstInvalid && FIELD_TABS[firstInvalid];
 		if (owner) selectTab(owner);
-	}
-
-	async function handleClone() {
-		if (!profile) return;
-		const cloned = await cloneStudyProfile(profile.id);
-		onSaved(cloned.id);
-	}
-
-	function handleDelete() {
-		if (!profile) return;
-		modals.openConfirmModal({
-			title: "Delete profile",
-			children: (
-				<Text>
-					Are you sure you want to delete &quot;{profile.name}
-					&quot;? This cannot be undone.
-				</Text>
-			),
-			labels: { confirm: "Delete", cancel: "Cancel" },
-			confirmProps: { color: "red" },
-			centered: true,
-			onConfirm: () => {
-				void deleteStudyProfile(profile.id).then(() => onSaved());
-			},
-		});
-	}
-
-	async function handleSetDefault() {
-		if (!profile) return;
-		await setDefaultStudyProfile(profile.id);
-		onSaved();
 	}
 
 	return (
@@ -256,13 +223,23 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 								{value === "cards" && (
 									<CardsTab
 										form={form}
-										optimization={
-											profile ? optimization : null
-										}
+										optimization={optimization}
 									/>
 								)}
 								{value === "learningAssets" && (
-									<LearningAssetsAndExtractsTab form={form} />
+									<>
+										<ReadingScheduleTab
+											form={form}
+											schedule="learningAssetSchedule"
+										/>
+										<RecallCheckpointsFields form={form} />
+									</>
+								)}
+								{value === "extracts" && (
+									<ReadingScheduleTab
+										form={form}
+										schedule="extractSchedule"
+									/>
 								)}
 								{value === "queue" && <QueueTab form={form} />}
 							</Stack>
@@ -272,59 +249,12 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 
 				<Divider />
 
-				<ModalActions
-					start={
-						profile && (
-							<>
-								<Button
-									type="button"
-									variant="default"
-									size="sm"
-									onClick={() => void handleClone()}>
-									Clone
-								</Button>
-								{!profile.isDefault && (
-									<AppTooltip
-										label="Makes this the default profile. Default status can only be moved to another profile, never simply turned off."
-										multiline>
-										<Button
-											type="button"
-											variant="default"
-											size="sm"
-											onClick={() =>
-												void handleSetDefault()
-											}>
-											Make default
-										</Button>
-									</AppTooltip>
-								)}
-								{!profile.isDefault && (
-									<Button
-										type="button"
-										variant="subtle"
-										color="red"
-										size="sm"
-										onClick={handleDelete}>
-										Delete
-									</Button>
-								)}
-							</>
-						)
-					}>
+				<ModalActions>
 					<Button type="submit" size="sm">
-						{profile ? "Save" : "Create"}
+						Save
 					</Button>
 				</ModalActions>
 			</Stack>
-			{pendingCreate && (
-				<ProfileNameModal
-					title="Name the new profile"
-					confirmLabel="Create"
-					initialName="New profile"
-					onClose={() => setPendingCreate(null)}
-					onConfirm={name => handleCreate(pendingCreate, name)}
-				/>
-			)}
 		</form>
 	);
 }

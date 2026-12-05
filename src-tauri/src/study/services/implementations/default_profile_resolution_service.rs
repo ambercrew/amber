@@ -15,12 +15,11 @@ use crate::study::services::profile_resolution_service::{
 };
 use crate::study::value_objects::fsrs_version::FsrsVersion;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 use crate::study::value_objects::step_unit::StepUnit;
 
 const DEFAULT_DESIRED_RETENTION: f32 = 0.9;
-const DEFAULT_INTERVAL_MULTIPLIER: f32 = 1.2;
 const DEFAULT_INITIAL_INTERVAL_DAYS: f32 = 1.0;
-const DEFAULT_MIN_INTERVAL_DAYS: f32 = 1.0;
 
 /// Mirrors ts-fsrs's own `default_learning_steps`/`default_relearning_steps`.
 fn default_learning_steps() -> Vec<StepUnit> {
@@ -185,9 +184,8 @@ impl DefaultProfileResolutionService {
             fsrs_params: Some(FsrsVersion::Fsrs7.default_params()),
             learning_steps: Some(default_learning_steps()),
             relearning_steps: Some(default_relearning_steps()),
-            initial_interval_multiplier: DEFAULT_INTERVAL_MULTIPLIER,
-            initial_interval_days: DEFAULT_INITIAL_INTERVAL_DAYS,
-            min_interval_days: DEFAULT_MIN_INTERVAL_DAYS,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days: DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
             leech_threshold: crate::study::entities::study_profile::DEFAULT_LEECH_THRESHOLD,
@@ -385,8 +383,8 @@ mod tests {
 
         assert!(resolved.is_default);
         assert_eq!(
-            DEFAULT_INTERVAL_MULTIPLIER,
-            resolved.initial_interval_multiplier
+            ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            resolved.learning_asset_schedule
         );
     }
 

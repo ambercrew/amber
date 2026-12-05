@@ -11,6 +11,7 @@ use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::{
     Placement, PriorityInheritancePolicy,
 };
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 
 pub struct StudyProfileRow {
     pub id: Hyphenated,
@@ -25,6 +26,9 @@ pub struct StudyProfileRow {
     pub initial_interval_multiplier: f64,
     pub initial_interval_days: f64,
     pub min_interval_days: f64,
+    pub extract_initial_interval_multiplier: f64,
+    pub extract_initial_interval_days: f64,
+    pub extract_min_interval_days: f64,
     pub maximum_interval_days: i64,
     pub new_cards_per_day: i64,
     pub leech_threshold: i64,
@@ -58,9 +62,16 @@ impl From<StudyProfileRow> for StudyProfile {
             relearning_steps: row
                 .relearning_steps
                 .map(|json| serde_json::from_str(&json).expect("Invalid relearning_steps JSON")),
-            initial_interval_multiplier: row.initial_interval_multiplier as f32,
-            initial_interval_days: row.initial_interval_days as f32,
-            min_interval_days: row.min_interval_days as f32,
+            learning_asset_schedule: ReadingSchedule {
+                initial_interval_multiplier: row.initial_interval_multiplier as f32,
+                initial_interval_days: row.initial_interval_days as f32,
+                min_interval_days: row.min_interval_days as f32,
+            },
+            extract_schedule: ReadingSchedule {
+                initial_interval_multiplier: row.extract_initial_interval_multiplier as f32,
+                initial_interval_days: row.extract_initial_interval_days as f32,
+                min_interval_days: row.extract_min_interval_days as f32,
+            },
             maximum_interval_days: maximum_interval_from_column(row.maximum_interval_days),
             new_cards_per_day: count_from_column(
                 row.new_cards_per_day,
