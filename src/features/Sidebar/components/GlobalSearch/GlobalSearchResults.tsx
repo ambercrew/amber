@@ -31,6 +31,10 @@ interface GlobalSearchResultsProps {
 	) => void;
 }
 
+function matchCountLabel(count: number) {
+	return count === 1 ? "1 match" : `${count} matches`;
+}
+
 interface SearchResultRowContentProps {
 	row: SearchResultRow;
 	selected: boolean;
@@ -46,8 +50,12 @@ function SearchResultRowView({
 }: SearchResultRowContentProps) {
 	return row.kind === "element" ? (
 		<NavLink
+			component="button"
+			type="button"
 			h="100%"
 			py={0}
+			// The badge alone would be read as a bare number.
+			aria-label={`${row.element.name}, ${matchCountLabel(row.element.matches.length)}`}
 			label={
 				<AppTooltip label={row.element.name} multiline maw={320}>
 					<Text size="sm" fw={500} truncate="end">
@@ -74,10 +82,13 @@ function SearchResultRowView({
 		/>
 	) : (
 		<NavLink
+			component="button"
+			type="button"
 			h="100%"
 			py={0}
 			pl={MATCH_INDENT}
 			active={selected}
+			aria-current={selected ? "true" : undefined}
 			label={
 				<AppTooltip
 					label={`${row.match.before}${row.match.text}${row.match.after}`}

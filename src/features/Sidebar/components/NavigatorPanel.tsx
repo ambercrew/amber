@@ -9,7 +9,7 @@ import {
 } from "@mantine/core";
 import { PlusSquareIcon } from "@phosphor-icons/react";
 import { BrowserIcon, HomeIcon } from "../../../config/icons";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation } from "react-router";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { clearTreeError } from "../../../stores/elements/elementsReducer";
@@ -30,7 +30,6 @@ interface NavigatorPanelProps {
 
 function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 	const dispatch = useAppDispatch();
-	const navigate = useNavigate();
 	const location = useLocation();
 	const error = useAppSelector(selectElementTreeError);
 	const [navRef, setNavRef] = useState<HTMLDivElement | null>(null);
@@ -86,11 +85,13 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 					return (
 						<AppTooltip key={link.path} label={link.tooltip}>
 							<NavLink
+								component={Link}
+								to={link.path}
 								ref={active ? setActiveLink : undefined}
 								label={link.label}
 								leftSection={link.icon}
 								active={active}
-								onClick={() => void navigate(link.path)}
+								aria-current={active ? "page" : undefined}
 								style={{
 									position: "relative",
 									zIndex: 1,

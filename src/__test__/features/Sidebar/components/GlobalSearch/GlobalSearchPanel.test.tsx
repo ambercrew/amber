@@ -145,6 +145,58 @@ describe("GlobalSearchPanel", () => {
 		expect(screen.getAllByText(/^synth$/i)).toHaveLength(1);
 	});
 
+	it("Should collapse an element's matches when its row is pressed with Enter", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+		await user.type(
+			screen.getByRole("textbox", { name: "Search in all elements" }),
+			"synth",
+		);
+		const row = await screen.findByRole("button", {
+			name: "Biology, 2 matches",
+		});
+		row.focus();
+
+		// Act
+
+		await user.keyboard("{Enter}");
+
+		// Assert
+
+		expect(row).toHaveAttribute("aria-expanded", "false");
+		expect(screen.queryByText("photo")).not.toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Plants, 1 match" }),
+		).toHaveAttribute("aria-expanded", "true");
+	});
+
+	it("Should open the element on that match when a match is pressed with Enter", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+		await user.type(
+			screen.getByRole("textbox", { name: "Search in all elements" }),
+			"synth",
+		);
+		const match = await screen.findByRole("button", {
+			name: "photosynth",
+		});
+		match.focus();
+
+		// Act
+
+		await user.keyboard("{Enter}");
+
+		// Assert
+
+		expect(screen.getByTestId(LOCATION_DISPLAY_TEST_ID)).toHaveTextContent(
+			"asset-1",
+		);
+	});
+
 	it("Should say the results were cut short when the backend truncated them", async () => {
 		// Arrange
 

@@ -1,9 +1,13 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { DueElementDto } from "../../../../api/study/dto/dueElementDto";
 import PriorityQueueList from "../../../../features/Sidebar/components/PriorityQueueList";
-import { renderWithProviders } from "../../../test-utils/renderWithProviders";
+import {
+	LOCATION_DISPLAY_TEST_ID,
+	renderWithProviders,
+} from "../../../test-utils/renderWithProviders";
 
 vi.mock("@tanstack/react-virtual", async importOriginal => ({
 	...(await importOriginal<typeof import("@tanstack/react-virtual")>()),
@@ -104,5 +108,31 @@ describe("PriorityQueueList", () => {
 			screen.getByText("Card 3").closest("[data-active]"),
 		).not.toBeNull();
 		expect(screen.getByText("Card 5").closest("[data-active]")).toBeNull();
+		expect(screen.getByRole("link", { name: "Card 3" })).toHaveAttribute(
+			"aria-current",
+			"true",
+		);
+		expect(
+			screen.getByRole("link", { name: "Card 5" }),
+		).not.toHaveAttribute("aria-current");
+	});
+
+	it("Should open the element when its row is pressed with Enter", async () => {
+		// Arrange
+
+		mockRows([2]);
+		const user = userEvent.setup();
+		renderWithProviders(<PriorityQueueList queue={QUEUE} />);
+		screen.getByRole("link", { name: "Card 2" }).focus();
+
+		// Act
+
+		await user.keyboard("{Enter}");
+
+		// Assert
+
+		expect(screen.getByTestId(LOCATION_DISPLAY_TEST_ID)).toHaveTextContent(
+			"/card/card-2",
+		);
 	});
 });

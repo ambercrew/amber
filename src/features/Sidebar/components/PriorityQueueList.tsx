@@ -1,7 +1,7 @@
 import { NavLink, Text } from "@mantine/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link } from "react-router";
 import { DueElementDto } from "../../../api/study/dto/dueElementDto";
 import ElementNodeIcon from "../../../components/ElementNodeIcon/ElementNodeIcon";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
@@ -31,7 +31,6 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 	// The virtualizer changes in place, so the compiler would keep showing its first rows.
 	"use no memo";
 
-	const navigate = useNavigate();
 	// In a session, the element under review, whatever page is open.
 	const reviewed = useAppSelector(selectStudyReviewedElement);
 	const openElement = useElementParams();
@@ -82,6 +81,9 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 							transform: `translateY(${item.start - scrollMargin}px)`,
 						}}>
 						<NavLink
+							component={Link}
+							to={paths.element(elementId.type, elementId.id)}
+							state={REVIEW_NAVIGATION_STATE}
 							label={
 								<AppTooltip label={title} multiline maw={320}>
 									<Text size="sm" truncate="end">
@@ -90,17 +92,12 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 								</AppTooltip>
 							}
 							active={isSelected}
+							aria-current={isSelected ? "true" : undefined}
 							leftSection={
 								<ElementNodeIcon
 									type={elementId.type}
 									size={ICON_SIZE}
 								/>
-							}
-							onClick={() =>
-								void navigate(
-									paths.element(elementId.type, elementId.id),
-									{ state: REVIEW_NAVIGATION_STATE },
-								)
 							}
 						/>
 					</div>
