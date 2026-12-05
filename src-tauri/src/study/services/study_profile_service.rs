@@ -5,7 +5,8 @@ use uuid::Uuid;
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::entities::study_profile::{
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, StudyProfile,
+    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
+    MAX_RECALL_HEADING_LEVEL, MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::services::card_memory_state_service::CardMemoryStateError;
 use crate::study::value_objects::leech_action::LeechAction;
@@ -34,6 +35,9 @@ pub struct StudyProfileFields {
     pub bury_new_siblings: bool,
     pub bury_review_siblings: bool,
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    pub recall_enabled: bool,
+    pub recall_heading_level: u8,
+    pub recall_min_words: u32,
 }
 
 #[async_trait]
@@ -102,4 +106,12 @@ pub enum StudyProfileServiceError {
 
     #[error("expected a leech threshold of at most {MAX_LEECH_THRESHOLD} lapses, got {actual}")]
     InvalidLeechThreshold { actual: u32 },
+
+    #[error("expected a recall heading level from 1 to {MAX_RECALL_HEADING_LEVEL}, got {actual}")]
+    InvalidRecallHeadingLevel { actual: u8 },
+
+    #[error(
+        "expected a shortest recall section of at most {MAX_RECALL_MIN_WORDS} words, got {actual}"
+    )]
+    InvalidRecallMinWords { actual: u32 },
 }

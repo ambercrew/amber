@@ -3,7 +3,9 @@ use uuid::fmt::Hyphenated;
 
 use crate::study::entities::study_profile::{
     DEFAULT_LEECH_THRESHOLD, DEFAULT_MAXIMUM_INTERVAL_DAYS, DEFAULT_NEW_CARDS_PER_DAY,
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, StudyProfile,
+    DEFAULT_RECALL_HEADING_LEVEL, DEFAULT_RECALL_MIN_WORDS, MAX_LEECH_THRESHOLD,
+    MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, MAX_RECALL_HEADING_LEVEL,
+    MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::{
@@ -33,6 +35,9 @@ pub struct StudyProfileRow {
     pub priority_inheritance_placement: Option<String>,
     pub priority_inheritance_percentile: Option<f64>,
     pub priority_inheritance_ceiling_percentile: Option<f64>,
+    pub recall_enabled: bool,
+    pub recall_heading_level: i64,
+    pub recall_min_words: i64,
 }
 
 impl From<StudyProfileRow> for StudyProfile {
@@ -78,6 +83,16 @@ impl From<StudyProfileRow> for StudyProfile {
                 ),
                 ceiling_percentile: row.priority_inheritance_ceiling_percentile,
             },
+            recall_enabled: row.recall_enabled,
+            recall_heading_level: u8::try_from(row.recall_heading_level)
+                .ok()
+                .filter(|level| (1..=MAX_RECALL_HEADING_LEVEL).contains(level))
+                .unwrap_or(DEFAULT_RECALL_HEADING_LEVEL),
+            recall_min_words: count_from_column(
+                row.recall_min_words,
+                MAX_RECALL_MIN_WORDS,
+                DEFAULT_RECALL_MIN_WORDS,
+            ),
         }
     }
 }

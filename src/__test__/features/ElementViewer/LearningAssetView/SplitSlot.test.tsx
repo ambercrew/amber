@@ -44,6 +44,7 @@ function renderSlot(mounted: boolean) {
 		contentRootRef: () => vi.fn(),
 		splitBoxRef: () => vi.fn(),
 		notifyContentReady: vi.fn(),
+		notifySplitSaved: vi.fn(),
 	};
 	return (
 		<ReaderCoreContext value={core}>

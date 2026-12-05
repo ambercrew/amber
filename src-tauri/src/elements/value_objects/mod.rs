@@ -1,6 +1,8 @@
 pub mod element_id;
+pub mod learning_asset_block;
 pub mod learning_asset_content;
 pub mod learning_asset_heading;
+pub mod learning_asset_split_content;
 pub mod learning_asset_split_id;
 pub mod learning_asset_split_meta;
 pub mod learning_asset_split_text;

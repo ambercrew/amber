@@ -10,7 +10,8 @@ use crate::common::repository_error::RepositoryError;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::entities::study_profile::{
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, StudyProfile,
+    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
+    MAX_RECALL_HEADING_LEVEL, MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::events::element_due_changed_event::emit_element_due_changed;
 use crate::study::events::study_profiles_changed_event::STUDY_PROFILES_CHANGED_EVENT;
@@ -65,6 +66,9 @@ impl StudyProfileService for DefaultStudyProfileService {
             bury_new_siblings: fields.bury_new_siblings,
             bury_review_siblings: fields.bury_review_siblings,
             priority_inheritance_policy: fields.priority_inheritance_policy,
+            recall_enabled: fields.recall_enabled,
+            recall_heading_level: fields.recall_heading_level,
+            recall_min_words: fields.recall_min_words,
         };
         self.study_profile_repository.create(&profile).await?;
         self.emit_profiles_changed().await;
@@ -112,6 +116,9 @@ impl StudyProfileService for DefaultStudyProfileService {
             bury_new_siblings: fields.bury_new_siblings,
             bury_review_siblings: fields.bury_review_siblings,
             priority_inheritance_policy: fields.priority_inheritance_policy,
+            recall_enabled: fields.recall_enabled,
+            recall_heading_level: fields.recall_heading_level,
+            recall_min_words: fields.recall_min_words,
             ..existing
         };
         self.study_profile_repository.update(&profile).await?;
@@ -284,6 +291,16 @@ fn validate_limits(fields: &StudyProfileFields) -> Result<(), StudyProfileServic
             actual: fields.leech_threshold,
         });
     }
+    if !(1..=MAX_RECALL_HEADING_LEVEL).contains(&fields.recall_heading_level) {
+        return Err(StudyProfileServiceError::InvalidRecallHeadingLevel {
+            actual: fields.recall_heading_level,
+        });
+    }
+    if fields.recall_min_words > MAX_RECALL_MIN_WORDS {
+        return Err(StudyProfileServiceError::InvalidRecallMinWords {
+            actual: fields.recall_min_words,
+        });
+    }
     Ok(())
 }
 
@@ -383,6 +400,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         }
     }

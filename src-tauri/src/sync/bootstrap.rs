@@ -152,6 +152,50 @@ fn table_configs() -> Vec<TableSyncConfig> {
             delete_guard: None,
         },
         TableSyncConfig {
+            name: "recall_checkpoints",
+            granularity: Granularity::Row,
+            fk_constraints: vec![FkConstraint::new(
+                "learning_asset_id",
+                "learning_assets",
+                "id",
+                FkPolicy::DiscardRow,
+            )],
+            delete_guard: None,
+        },
+        TableSyncConfig {
+            name: "recall_sections",
+            granularity: Granularity::Row,
+            fk_constraints: vec![FkConstraint::new(
+                "learning_asset_id",
+                "learning_assets",
+                "id",
+                FkPolicy::DiscardRow,
+            )],
+            delete_guard: None,
+        },
+        TableSyncConfig {
+            name: "recall_section_settings",
+            granularity: Granularity::Row,
+            fk_constraints: vec![FkConstraint::new(
+                "learning_asset_id",
+                "learning_assets",
+                "id",
+                FkPolicy::DiscardRow,
+            )],
+            delete_guard: None,
+        },
+        TableSyncConfig {
+            name: "recall_attempts",
+            granularity: Granularity::Row,
+            fk_constraints: vec![FkConstraint::new(
+                "learning_asset_id",
+                "learning_assets",
+                "id",
+                FkPolicy::DiscardRow,
+            )],
+            delete_guard: None,
+        },
+        TableSyncConfig {
             name: "extracts",
             granularity: Granularity::Row,
             fk_constraints: vec![FkConstraint::new(

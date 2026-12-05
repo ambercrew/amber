@@ -7,6 +7,7 @@ import {
 	ListenerType,
 } from "../../managers/syncEventManager";
 import { setupStore } from "../../stores/store";
+import { ChangedKeys } from "../../utils/syncChangedKeys";
 import { renderWithProviders } from "../test-utils/renderWithProviders";
 
 vi.mock(import("../../hooks/useElementParams"));
@@ -17,7 +18,7 @@ function HookWrapper() {
 	return null;
 }
 
-async function finishSync(changedKeys: string[] | null = null) {
+async function finishSync(changedKeys: ChangedKeys | null = null) {
 	const store = setupStore();
 	renderWithProviders(<HookWrapper />, { store });
 	await act(() =>
@@ -75,7 +76,7 @@ describe("useElementSyncRefresh", () => {
 	it("Should reload the open element when the sync changed it", async () => {
 		// Arrange & Act
 
-		const store = await finishSync(["other", "card-1"]);
+		const store = await finishSync({ meta: ["other", "card-1"] });
 
 		// Assert
 
@@ -89,7 +90,25 @@ describe("useElementSyncRefresh", () => {
 
 		// Act
 
-		const store = await finishSync(["other"]);
+		const store = await finishSync({ meta: ["other"] });
+
+		// Assert
+
+		expect(loadCurrentElementAction).not.toHaveBeenCalled();
+		expect(store.getState().sync.elementRefreshCount).toBe(0);
+	});
+
+	it("Should keep the open element's editors when the sync only changed its recall checkpoints", async () => {
+		// Arrange
+
+		vi.mocked(loadCurrentElementAction).mockClear();
+
+		// Act
+
+		const store = await finishSync({
+			recall_checkpoints: ["card-1"],
+			recall_attempts: ["card-1"],
+		});
 
 		// Assert
 
@@ -112,7 +131,7 @@ describe("useElementSyncRefresh", () => {
 
 		// Act
 
-		const store = await finishSync(["card-1"]);
+		const store = await finishSync({ cards: ["card-1"] });
 
 		// Assert
 
@@ -138,7 +157,7 @@ describe("useElementSyncRefresh", () => {
 
 		// Act
 
-		const store = await finishSync(["card-1"]);
+		const store = await finishSync({ cards: ["card-1"] });
 
 		// Assert
 

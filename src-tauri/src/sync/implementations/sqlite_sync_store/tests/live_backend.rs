@@ -331,8 +331,12 @@ async fn live_sync_element_created_on_one_device_reaches_another_and_is_reported
 
     // Assert
 
-    let changed = outcome.changed_row_ids.expect("few enough rows to list");
-    assert!(changed.contains(&format!("[\"{extract}\"]")));
+    let changed = outcome.changed_rows.expect("few enough rows to list");
+    assert!(
+        changed
+            .iter()
+            .any(|row| row.row_id == format!("[\"{extract}\"]"))
+    );
     assert!(b.snapshot(std::slice::from_ref(&extract)).await[&extract].is_some());
     assert_converged(&[&a, &b], &[folder, extract]).await;
 }

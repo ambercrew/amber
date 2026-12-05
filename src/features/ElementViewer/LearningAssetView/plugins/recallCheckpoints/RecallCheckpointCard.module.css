@@ -1,0 +1,10 @@
+/* The card renders inside the editor's Mantine Typography, which spaces every <p> (Text) and <h3>
+   (Accordion's titles) as prose; the card spaces itself with Stack gaps. */
+.card :is(p, h1, h2, h3, h4, h5, h6) {
+	margin: 0;
+}
+
+.card :is(h1, h2, h3, h4, h5, h6) {
+	font-size: inherit;
+	line-height: inherit;
+}

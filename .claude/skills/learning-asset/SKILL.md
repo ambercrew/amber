@@ -14,7 +14,7 @@ document each) as a virtualized stack: live editors near the viewport, placehold
 
 - `core/` — `ReaderCoreProvider` owns mounting, heights, content roots, navigation and reading
   anchors; plugins read it via `useReaderCore()`.
-- `plugins/` — features (`readPoint`, `marks`, `search`, `tableOfContents`, `sourceReveal`), each a `LearningAssetPlugin`
+- `plugins/` — features (`readPoint`, `marks`, `search`, `tableOfContents`, `sourceReveal`, `recallCheckpoints` (see the `recall` skill)), each a `LearningAssetPlugin`
   (`plugins/types.ts`) listed in `plugins/index.ts`.
 - `../marks/`, `../readPoint/` — shared with the PDF view (mark storage and UI, read point
   precedence and saving); keep them renderer-agnostic. `useReadPointPlacement` publishes the
@@ -41,6 +41,13 @@ split; seq from `useSplit()`), `ContextMenuItems` (a menu section; the host adds
   `dispatch(runReadingCommand(command))`, handle with `useReadingCommand`
   (`src/commands/readingCommands.ts`). Both views handle the same ones. A command is a Redux request
   with a `seq`, so it reaches a handler after the next render, and never one that mounts later.
+
+## Recall checkpoints
+
+`plugins/recallCheckpoints/` puts a box after each section asking the reader to write down what
+they remember, with AI feedback and gutter markers on what they missed. Load the `recall` skill
+before changing it: it covers how sections are placed and keyed, saving, the card's room in the
+editor, the text blur and the feedback.
 
 ## Positions and scrolling
 
@@ -70,6 +77,8 @@ split; seq from `useSplit()`), `ContextMenuItems` (a menu section; the host adds
   offset past it, at the cost of another layout read, for the remembered view position.
 - Land with `scrollGeometry.ts`'s `contentTopOf`/`jumpTo`, which hide the header past its fixed
   zone like every other landing.
+- To keep something the reader is using on screen (not a jump), land with `revealRange`: it scrolls
+  smoothly by the least that shows a range between the header, the footer and an on-screen keyboard.
 - Per-split ref callbacks must be stable: use `useKeyedRefCallbacks`.
 
 ## Opening at a spot

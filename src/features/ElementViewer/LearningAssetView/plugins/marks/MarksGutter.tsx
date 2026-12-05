@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import ReadingGutterPlugin from "../../../marks/ReadingGutterPlugin";
 import { useMarksContext } from "../../../marks/marksContext";
-import { useSplit } from "../../core/readerCoreContext";
+import { useReaderCore, useSplit } from "../../core/readerCoreContext";
 import { useDisplayedReadPoint } from "../../../readPoint/readPointContext";
 
 /** This split's mark flags and read point marker, side by side in its gutter. */
@@ -9,6 +9,7 @@ export default function MarksGutter() {
 	const seq = useSplit();
 	const { marks } = useMarksContext();
 	const readPoint = useDisplayedReadPoint();
+	const { textBlurred } = useReaderCore();
 
 	const markBlocks = useMemo(
 		() =>
@@ -25,6 +26,7 @@ export default function MarksGutter() {
 		<ReadingGutterPlugin
 			readPointBlock={readPointBlock}
 			marks={markBlocks}
+			blurred={textBlurred}
 		/>
 	);
 }

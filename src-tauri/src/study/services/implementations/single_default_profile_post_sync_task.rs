@@ -132,6 +132,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         }
     }

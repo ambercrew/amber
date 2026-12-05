@@ -314,6 +314,9 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 
 		// Mantine's stock teal is the one cool color here; green-8 is closest to the brand seed.
 		"--mantine-color-success": "var(--mantine-color-green-8)",
+		// Colored text (`c="blue"`) is the filled shade 6, under 4.5:1 for these two: blue-8 is 4.6:1, orange-9 5.8:1.
+		"--mantine-color-blue-text": "var(--mantine-color-blue-8)",
+		"--mantine-color-orange-text": "var(--mantine-color-orange-9)",
 		// Mantine's gray-6 reads 4.7:1 on the sidebar and under 4.5:1 on hovered rows.
 		"--mantine-color-dimmed": "var(--mantine-color-gray-7)",
 		// gray-5 reads ~3.5:1 on a white input.
@@ -353,6 +356,9 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		// Shade 4 is dark mode's own tinted text.
 		"--mantine-color-error": "var(--mantine-color-red-4)",
 		"--mantine-color-success": "var(--mantine-color-green-4)",
+		// The filled shade, the darkest above 4.5:1 (5.1:1, 5.7:1), so these stay close to light mode's.
+		"--mantine-color-blue-text": "var(--mantine-color-blue-6)",
+		"--mantine-color-orange-text": "var(--mantine-color-orange-6)",
 		// Halfway to dark-1: Mantine's dark-2 read dull, and dark-1 sits too close to body text.
 		"--mantine-color-dimmed":
 			"color-mix(in srgb, var(--mantine-color-dark-2), var(--mantine-color-dark-1))",

@@ -21,6 +21,13 @@ pub const DEFAULT_LEECH_THRESHOLD: u32 = 8;
 pub const DEFAULT_BURY_NEW_SIBLINGS: bool = true;
 
 pub const MAX_NEW_CARDS_PER_DAY: u32 = 9999;
+
+/// Recall checkpoints at H2 or higher, 600+ words apart: about one per three minutes of reading.
+pub const DEFAULT_RECALL_ENABLED: bool = true;
+pub const DEFAULT_RECALL_HEADING_LEVEL: u8 = 2;
+pub const DEFAULT_RECALL_MIN_WORDS: u32 = 600;
+pub const MAX_RECALL_HEADING_LEVEL: u8 = 6;
+pub const MAX_RECALL_MIN_WORDS: u32 = 10_000;
 pub const MAX_LEECH_THRESHOLD: u32 = 99;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,4 +68,11 @@ pub struct StudyProfile {
     pub min_interval_days: f32,
     /// Where elements created under this profile land in the priority queue.
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    // Recall checkpoints (learning assets)
+    /// Whether the reader is asked to recall each section of a learning asset after reading it.
+    pub recall_enabled: bool,
+    /// The heading level that starts a section: a heading at this level or above ends the one before.
+    pub recall_heading_level: u8,
+    /// The fewest words between checkpoints; shorter sections join the next.
+    pub recall_min_words: u32,
 }

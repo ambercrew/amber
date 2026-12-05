@@ -1,5 +1,6 @@
 import { marksPlugin } from "./marks";
 import { readPointPlugin } from "./readPoint";
+import { recallCheckpointsPlugin } from "./recallCheckpoints";
 import { searchPlugin } from "./search";
 import { sourceRevealPlugin } from "./sourceReveal";
 import { tableOfContentsPlugin } from "./tableOfContents";
@@ -12,4 +13,5 @@ export const learningAssetPlugins: LearningAssetPlugin[] = [
 	searchPlugin,
 	tableOfContentsPlugin,
 	sourceRevealPlugin,
+	recallCheckpointsPlugin,
 ];

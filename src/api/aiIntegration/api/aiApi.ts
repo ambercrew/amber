@@ -4,6 +4,10 @@ import AiPromptRequestDto from "../dto/aiPromptRequestDto";
 import ChatDto from "../dto/chatDto";
 import ChatResponseDto from "../dto/chatResponseDto";
 import MessageDto from "../dto/messageDto";
+import {
+	RecallFeedbackDto,
+	RecallFeedbackRequestDto,
+} from "../dto/recallCoachDto";
 import StreamAiRequestDto from "../dto/streamAiRequestDto";
 import StreamLlmResponseEventDto from "../dto/streamLlmResponseEventDto";
 import UploadOutcomeDto from "../dto/uploadOutcomeDto";
@@ -77,4 +81,10 @@ export function updateAiPrompt(
 
 export function deleteAiPrompt(id: string): Promise<void> {
 	return invoke("delete_ai_prompt", { id });
+}
+
+export function getRecallFeedback(
+	dto: RecallFeedbackRequestDto,
+): Promise<RecallFeedbackDto> {
+	return invoke("get_recall_feedback", { dto });
 }

@@ -25,6 +25,9 @@ const DEFAULT_PROFILE: StudyProfileDto = {
 	cardInitialIntervalDays: 1,
 	buryNewSiblings: false,
 	buryReviewSiblings: false,
+	recallEnabled: true,
+	recallHeadingLevel: 2,
+	recallMinWords: 200,
 	priorityInheritancePolicy: {
 		placement: { type: "aboveParent" },
 		ceilingPercentile: null,

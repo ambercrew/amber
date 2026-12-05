@@ -244,6 +244,7 @@ mod tests {
     };
     use crate::study::entities::study_profile::{
         DEFAULT_LEECH_THRESHOLD, DEFAULT_MAXIMUM_INTERVAL_DAYS, DEFAULT_NEW_CARDS_PER_DAY,
+        DEFAULT_RECALL_ENABLED, DEFAULT_RECALL_HEADING_LEVEL, DEFAULT_RECALL_MIN_WORDS,
         StudyProfile,
     };
     use crate::study::services::implementations::default_profile_resolution_service::DefaultProfileResolutionService;
@@ -308,6 +309,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: DEFAULT_RECALL_ENABLED,
+            recall_heading_level: DEFAULT_RECALL_HEADING_LEVEL,
+            recall_min_words: DEFAULT_RECALL_MIN_WORDS,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         };
         let repository = scope.resolve::<dyn StudyProfileRepository>().await;

@@ -30,6 +30,7 @@ import {
 	isValidInitialInterval,
 	isValidMaximumInterval,
 	MAX_LEECH_THRESHOLD,
+	MAX_RECALL_MIN_WORDS,
 	MAX_MAXIMUM_INTERVAL_DAYS,
 	MAX_NEW_CARDS_PER_DAY,
 	isValidSteps,
@@ -50,7 +51,7 @@ const TABS: { value: TabValue; label: string; description: string }[] = [
 		value: "learningAssets",
 		label: "Learning assets & extracts",
 		description:
-			"When learning assets and extracts come back into the queue.",
+			"When learning assets and extracts come back into the queue, and the recall checkpoints while reading them.",
 	},
 	{
 		value: "cards",
@@ -70,6 +71,7 @@ const FIELD_TABS: Partial<Record<keyof ProfileFormValues, TabValue>> = {
 	initialIntervalDays: "learningAssets",
 	initialIntervalMultiplier: "learningAssets",
 	minIntervalDays: "learningAssets",
+	recallMinWords: "learningAssets",
 	desiredRetention: "cards",
 	fsrsParams: "cards",
 	learningSteps: "cards",
@@ -131,6 +133,10 @@ function ProfileForm({ profile, onSaved, onSubmitted }: ProfileFormProps) {
 				isValidCount(value, MAX_LEECH_THRESHOLD)
 					? null
 					: `Enter a whole number from 0 to ${MAX_LEECH_THRESHOLD}`,
+			recallMinWords: value =>
+				isValidCount(value, MAX_RECALL_MIN_WORDS)
+					? null
+					: `Enter a whole number of words from 0 to ${MAX_RECALL_MIN_WORDS}`,
 		},
 	});
 

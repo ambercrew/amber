@@ -37,6 +37,12 @@ export interface StudyProfileDto {
 	initialIntervalDays: number;
 	minIntervalDays: number;
 	priorityInheritancePolicy: PriorityInheritancePolicy;
+	/** Whether the reader is asked to recall each section of a learning asset after reading it. */
+	recallEnabled: boolean;
+	/** The heading level (1 to 6) that starts a section: a heading at this level or above ends the one before. */
+	recallHeadingLevel: number;
+	/** The fewest words a section holds before its checkpoint; a shorter one joins the next. */
+	recallMinWords: number;
 }
 
 export interface StudyProfileRequestDto {
@@ -56,6 +62,12 @@ export interface StudyProfileRequestDto {
 	initialIntervalDays: number;
 	minIntervalDays: number;
 	priorityInheritancePolicy: PriorityInheritancePolicy;
+	/** Whether the reader is asked to recall each section of a learning asset after reading it. */
+	recallEnabled: boolean;
+	/** The heading level (1 to 6) that starts a section: a heading at this level or above ends the one before. */
+	recallHeadingLevel: number;
+	/** The fewest words a section holds before its checkpoint; a shorter one joins the next. */
+	recallMinWords: number;
 }
 
 export type ProfileSource = "direct" | "inherited" | "default";

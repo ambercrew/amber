@@ -15,7 +15,7 @@ use crate::sync::hlc::Hlc;
 use crate::sync::post_sync_tasks::PostSyncTasks;
 use crate::sync::store::SyncStore;
 use crate::sync::sync_lock::SyncLock;
-use crate::sync::value_objects::sync_outcome::SyncOutcome;
+use crate::sync::value_objects::sync_outcome::{ChangedRow, SyncOutcome};
 
 /// Caps a single push request's wire size; the backend rejects larger payloads.
 const MAX_PUSH_BATCH_BYTES: usize = 30 * 1024 * 1024;
@@ -171,9 +171,16 @@ impl DefaultSyncEngine {
         loop {
             let batch = self.store.take_staged(APPLY_BATCH_CELLS).await?;
             let is_last_batch = !self.store.has_staged().await?;
-            let row_ids: Vec<String> = batch.cells.iter().map(|c| c.row_id.clone()).collect();
+            let rows: Vec<ChangedRow> = batch
+                .cells
+                .iter()
+                .map(|cell| ChangedRow {
+                    tbl: cell.tbl.clone(),
+                    row_id: cell.row_id.clone(),
+                })
+                .collect();
             self.store.apply_remote(batch, is_last_batch).await?;
-            outcome.record(row_ids);
+            outcome.record(rows);
 
             if is_last_batch {
                 return Ok(());
@@ -589,8 +596,11 @@ mod tests {
         // Assert
 
         assert_eq!(
-            Some(std::collections::HashSet::from([single_row_id("1")])),
-            actual.changed_row_ids
+            Some(std::collections::HashSet::from([ChangedRow {
+                tbl: "notes".to_string(),
+                row_id: single_row_id("1"),
+            }])),
+            actual.changed_rows
         );
     }
 

@@ -31,6 +31,18 @@ export const MAX_LEECH_THRESHOLD = 99;
 // Mirrors DEFAULT_BURY_NEW_SIBLINGS in study_profile.rs (src-tauri).
 const DEFAULT_BURY_NEW_SIBLINGS = true;
 
+// Mirror the DEFAULT_RECALL_ and MAX_RECALL_ constants in study_profile.rs (src-tauri).
+const DEFAULT_RECALL_ENABLED = true;
+const DEFAULT_RECALL_HEADING_LEVEL = 2;
+const DEFAULT_RECALL_MIN_WORDS = 600;
+export const MAX_RECALL_MIN_WORDS = 10000;
+const MAX_RECALL_HEADING_LEVEL = 6;
+
+export const RECALL_HEADING_LEVEL_OPTIONS = Array.from(
+	{ length: MAX_RECALL_HEADING_LEVEL },
+	(_, index) => ({ value: String(index + 1), label: `H${index + 1}` }),
+);
+
 export interface ProfileFormValues extends Omit<
 	StudyProfileRequestDto,
 	| "name"
@@ -194,6 +206,10 @@ export function initialValues(
 		initialIntervalDays:
 			profile?.initialIntervalDays ?? DEFAULT_INITIAL_INTERVAL_DAYS,
 		minIntervalDays: profile?.minIntervalDays ?? 1,
+		recallEnabled: profile?.recallEnabled ?? DEFAULT_RECALL_ENABLED,
+		recallHeadingLevel:
+			profile?.recallHeadingLevel ?? DEFAULT_RECALL_HEADING_LEVEL,
+		recallMinWords: profile?.recallMinWords ?? DEFAULT_RECALL_MIN_WORDS,
 		placementType:
 			profile?.priorityInheritancePolicy.placement.type ?? "aboveParent",
 		placementPercentile: placementPercentileOf(

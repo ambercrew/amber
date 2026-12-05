@@ -17,6 +17,18 @@ use crate::ai_integration::services::ai_streamer::AiStreamer;
 use crate::ai_integration::services::tools_provider::ToolsProvider;
 use crate::ai_integration::services::tool_approval_resolver::ToolApprovalResolver;
 use crate::ai_integration::services::chat_creator::ChatCreator;
+use crate::ai_integration::services::implementations::default_recall_coach::DefaultRecallCoach;
+use crate::ai_integration::services::recall_coach::RecallCoach;
+use crate::infrastructure::repositories::sqlite::sqlite_recall_checkpoint_repository::SqliteRecallCheckpointRepository;
+use crate::recall::repositories::recall_checkpoint_repository::RecallCheckpointRepository;
+use crate::infrastructure::repositories::sqlite::sqlite_recall_attempt_repository::SqliteRecallAttemptRepository;
+use crate::infrastructure::repositories::sqlite::sqlite_recall_section_repository::SqliteRecallSectionRepository;
+use crate::recall::repositories::recall_section_repository::RecallSectionRepository;
+use crate::recall::repositories::recall_attempt_repository::RecallAttemptRepository;
+use crate::recall::services::implementations::default_recall_checkpoint_service::DefaultRecallCheckpointService;
+use crate::recall::services::recall_checkpoint_service::RecallCheckpointService;
+use crate::recall::services::implementations::default_recall_section_service::DefaultRecallSectionService;
+use crate::recall::services::recall_section_service::RecallSectionService;
 use crate::ai_integration::repositories::ai_document_repository::AiDocumentRepository;
 use crate::ai_integration::services::document_search_service::DocumentSearchService;
 use crate::ai_integration::services::document_uploader::DocumentUploader;
@@ -343,6 +355,31 @@ pub async fn create_injector<R: tauri::Runtime>(
         dyn LearningAssetMarkRepository,
         SqliteLearningAssetMarkRepository
     );
+    register_scope!(
+        injector,
+        dyn RecallCheckpointRepository,
+        SqliteRecallCheckpointRepository
+    );
+    register_scope!(
+        injector,
+        dyn RecallAttemptRepository,
+        SqliteRecallAttemptRepository
+    );
+    register_scope!(
+        injector,
+        dyn RecallSectionRepository,
+        SqliteRecallSectionRepository
+    );
+    register_scope!(
+        injector,
+        dyn RecallCheckpointService,
+        DefaultRecallCheckpointService
+    );
+    register_scope!(
+        injector,
+        dyn RecallSectionService,
+        DefaultRecallSectionService
+    );
     register_scope!(injector, dyn ExtractRepository, SqliteExtractRepository);
     register_scope!(injector, dyn CardRepository, SqliteCardRepository);
     register_scope!(injector, dyn MetaRepository, SqliteMetaRepository);
@@ -553,6 +590,7 @@ pub async fn create_injector<R: tauri::Runtime>(
     register_scope!(injector, dyn AiPromptService, DefaultAiPromptService);
     register_scope!(injector, dyn AiClientProvider, DefaultAiClientProvider);
     register_scope!(injector, dyn ChatCreator, DefaultChatCreator);
+    register_scope!(injector, dyn RecallCoach, DefaultRecallCoach);
     register_scope!(injector, dyn ChatBrancher, DefaultChatBrancher);
     register_scope!(injector, dyn AgentProvider, DefaultAgentProvider);
     register_scope!(injector, dyn AiStreamer, DefaultAiStreamer);

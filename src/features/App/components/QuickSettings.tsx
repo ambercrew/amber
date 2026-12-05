@@ -70,9 +70,6 @@ import { ZOOM_MAX, ZOOM_MIN } from "../../../utils/zoom";
 
 const LABEL = "Quick settings";
 const ICON_SIZE = 18;
-// The read point's name and source together, so its icon spans both lines.
-const ICON_SPAN =
-	"calc(var(--mantine-font-size-sm) * var(--mantine-line-height-sm) + var(--mantine-font-size-xs) * var(--mantine-line-height-xs))";
 
 const SOURCE_LABELS: Record<
 	ReadPointSource,
@@ -312,15 +309,14 @@ function PositionsSection() {
 					}>
 					{/* Half the smallest spacing, as the icon's own inner margin already adds to it. */}
 					<Group
-						gap="calc(var(--mantine-spacing-xs) / 2)"
+						gap="calc(var(--mantine-spacing-xs) / 3)"
 						wrap="nowrap"
+						align="flex-start"
 						miw={0}>
 						<Box
 							c={source ? undefined : "dimmed"}
 							style={{ flexShrink: 0, display: "flex" }}>
-							<ReadPointIcon
-								style={{ width: ICON_SPAN, height: ICON_SPAN }}
-							/>
+							<ReadPointIcon size={36} />
 						</Box>
 						<Stack gap={0} miw={0}>
 							<Text

@@ -41,8 +41,8 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
 
         sqlx::query!(
             r#"INSERT INTO study_profiles
-                (id, created_at, modified_at, name, is_default, desired_retention, fsrs_params, learning_steps, relearning_steps, maximum_interval_days, new_cards_per_day, leech_threshold, leech_action, card_initial_interval_days, bury_new_siblings, bury_review_siblings, initial_interval_multiplier, initial_interval_days, min_interval_days, priority_inheritance_placement, priority_inheritance_percentile, priority_inheritance_ceiling_percentile)
-            VALUES ($1, datetime($2), datetime($3), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)"#,
+                (id, created_at, modified_at, name, is_default, desired_retention, fsrs_params, learning_steps, relearning_steps, maximum_interval_days, new_cards_per_day, leech_threshold, leech_action, card_initial_interval_days, bury_new_siblings, bury_review_siblings, initial_interval_multiplier, initial_interval_days, min_interval_days, priority_inheritance_placement, priority_inheritance_percentile, priority_inheritance_ceiling_percentile, recall_enabled, recall_heading_level, recall_min_words)
+            VALUES ($1, datetime($2), datetime($3), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)"#,
             profile.id.hyphenated(),
             profile.created_at,
             profile.modified_at,
@@ -65,6 +65,9 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
             placement_kind,
             placement_percentile,
             ceiling_percentile,
+            profile.recall_enabled,
+            profile.recall_heading_level,
+            profile.recall_min_words,
         )
         .execute(&mut *tx)
         .await?;
@@ -114,8 +117,11 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 min_interval_days = $16,
                 priority_inheritance_placement = $17,
                 priority_inheritance_percentile = $18,
-                priority_inheritance_ceiling_percentile = $19
-            WHERE id = $20"#,
+                priority_inheritance_ceiling_percentile = $19,
+                recall_enabled = $20,
+                recall_heading_level = $21,
+                recall_min_words = $22
+            WHERE id = $23"#,
             profile.name,
             profile.is_default,
             profile.desired_retention,
@@ -135,6 +141,9 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
             placement_kind,
             placement_percentile,
             ceiling_percentile,
+            profile.recall_enabled,
+            profile.recall_heading_level,
+            profile.recall_min_words,
             profile.id.hyphenated(),
         )
         .execute(&mut *tx)
@@ -183,7 +192,10 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 min_interval_days,
                 priority_inheritance_placement,
                 priority_inheritance_percentile,
-                priority_inheritance_ceiling_percentile
+                priority_inheritance_ceiling_percentile,
+                recall_enabled as "recall_enabled: bool",
+                recall_heading_level,
+                recall_min_words
             FROM study_profiles
             WHERE id = $1"#,
             id.hyphenated()
@@ -222,7 +234,10 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 min_interval_days,
                 priority_inheritance_placement,
                 priority_inheritance_percentile,
-                priority_inheritance_ceiling_percentile
+                priority_inheritance_ceiling_percentile,
+                recall_enabled as "recall_enabled: bool",
+                recall_heading_level,
+                recall_min_words
             FROM study_profiles
             ORDER BY is_default DESC, created_at ASC"#
         )
@@ -269,7 +284,10 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 min_interval_days,
                 priority_inheritance_placement,
                 priority_inheritance_percentile,
-                priority_inheritance_ceiling_percentile
+                priority_inheritance_ceiling_percentile,
+                recall_enabled as "recall_enabled: bool",
+                recall_heading_level,
+                recall_min_words
             FROM study_profiles
             ORDER BY is_default DESC, created_at ASC
             LIMIT 1"#
@@ -330,6 +348,9 @@ mod tests {
             card_initial_interval_days: 2.5,
             bury_new_siblings: true,
             bury_review_siblings: false,
+            recall_enabled: false,
+            recall_heading_level: 3,
+            recall_min_words: 150,
             priority_inheritance_policy: PriorityInheritancePolicy {
                 placement: Placement::OffsetFromParent {
                     offset_percentile: 15.0,
@@ -369,6 +390,9 @@ mod tests {
         );
         assert_eq!(profile.bury_new_siblings, actual.bury_new_siblings);
         assert_eq!(profile.bury_review_siblings, actual.bury_review_siblings);
+        assert_eq!(profile.recall_enabled, actual.recall_enabled);
+        assert_eq!(profile.recall_heading_level, actual.recall_heading_level);
+        assert_eq!(profile.recall_min_words, actual.recall_min_words);
         assert_eq!(
             profile.priority_inheritance_policy,
             actual.priority_inheritance_policy

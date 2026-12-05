@@ -20,7 +20,7 @@ import { UserInformationDto } from "../../../api/backend/dto/userInformationDto"
 import { cleanNotifications, notificationsStore } from "@mantine/notifications";
 import { SyncResponseDto } from "../../../api/sync/dto/syncResponseDto";
 
-const SYNCED: SyncResponseDto = { changedKeys: [] };
+const SYNCED: SyncResponseDto = { changedKeys: {} };
 
 vi.mock("../../../managers/syncEventManager");
 vi.mock("../../../api/sync/api/syncApi.ts");

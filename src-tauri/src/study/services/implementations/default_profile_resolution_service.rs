@@ -195,6 +195,10 @@ impl DefaultProfileResolutionService {
             card_initial_interval_days: DEFAULT_INITIAL_INTERVAL_DAYS,
             bury_new_siblings: crate::study::entities::study_profile::DEFAULT_BURY_NEW_SIBLINGS,
             bury_review_siblings: false,
+            recall_enabled: crate::study::entities::study_profile::DEFAULT_RECALL_ENABLED,
+            recall_heading_level:
+                crate::study::entities::study_profile::DEFAULT_RECALL_HEADING_LEVEL,
+            recall_min_words: crate::study::entities::study_profile::DEFAULT_RECALL_MIN_WORDS,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         }
     }

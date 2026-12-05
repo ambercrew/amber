@@ -35,6 +35,9 @@ pub struct StudyProfileResponseDto {
     pub bury_new_siblings: bool,
     pub bury_review_siblings: bool,
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    pub recall_enabled: bool,
+    pub recall_heading_level: u8,
+    pub recall_min_words: u32,
 }
 
 /// ts-fsrs's own default steps, so a profile without its own reports what the scheduler
@@ -83,6 +86,9 @@ impl From<StudyProfile> for StudyProfileResponseDto {
             bury_new_siblings: profile.bury_new_siblings,
             bury_review_siblings: profile.bury_review_siblings,
             priority_inheritance_policy: profile.priority_inheritance_policy,
+            recall_enabled: profile.recall_enabled,
+            recall_heading_level: profile.recall_heading_level,
+            recall_min_words: profile.recall_min_words,
         }
     }
 }
@@ -108,6 +114,9 @@ pub struct StudyProfileRequestDto {
     pub bury_new_siblings: bool,
     pub bury_review_siblings: bool,
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    pub recall_enabled: bool,
+    pub recall_heading_level: u8,
+    pub recall_min_words: u32,
 }
 
 impl From<StudyProfileRequestDto> for StudyProfileFields {
@@ -129,6 +138,9 @@ impl From<StudyProfileRequestDto> for StudyProfileFields {
             bury_new_siblings: dto.bury_new_siblings,
             bury_review_siblings: dto.bury_review_siblings,
             priority_inheritance_policy: dto.priority_inheritance_policy,
+            recall_enabled: dto.recall_enabled,
+            recall_heading_level: dto.recall_heading_level,
+            recall_min_words: dto.recall_min_words,
         }
     }
 }

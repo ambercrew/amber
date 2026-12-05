@@ -13,7 +13,11 @@ import { useMainScrollElement } from "../../../../components/AppLayout/appLayout
 import { useSplitHeights } from "./heights/useSplitHeights";
 import { useContentWidth } from "./useContentWidth";
 import { useSplitMountWindow } from "./useSplitMountWindow";
-import { ReaderCore, ReaderCoreContext } from "./readerCoreContext";
+import {
+	OnSplitSaved,
+	ReaderCore,
+	ReaderCoreContext,
+} from "./readerCoreContext";
 import { SplitStackContext, SplitStackWiring } from "./splitStackContext";
 import { useKeyedRefCallbacks } from "./useKeyedRefCallbacks";
 import { useReadingAnchors } from "./useReadingAnchors";
@@ -120,6 +124,31 @@ export default function ReaderCoreProvider({
 		},
 		[notifySplitReady, notifyWindowSplitReady, notifyViewportChange],
 	);
+	const savedListenersRef = useRef(new Set<(seq: number) => void>());
+	const onSplitSaved = useCallback<OnSplitSaved>(listener => {
+		savedListenersRef.current.add(listener);
+		return () => {
+			savedListenersRef.current.delete(listener);
+		};
+	}, []);
+	const notifySplitSaved = useCallback((seq: number) => {
+		savedListenersRef.current.forEach(listener => listener(seq));
+	}, []);
+	const [textBlurrers, setTextBlurrers] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
+	const blurText = useCallback(
+		(owner: string, blurred: boolean) =>
+			setTextBlurrers(previous => {
+				if (previous.has(owner) === blurred) return previous;
+				const next = new Set(previous);
+				if (blurred) next.add(owner);
+				else next.delete(owner);
+				return next;
+			}),
+		[],
+	);
+	const textBlurred = textBlurrers.size > 0;
 	const anchors = useReadingAnchors({
 		primarySeq,
 		getContentRoot,
@@ -157,6 +186,9 @@ export default function ReaderCoreProvider({
 			restoredRef,
 			anchors,
 			onViewportChange,
+			onSplitSaved,
+			textBlurred,
+			blurText,
 		}),
 		[
 			learningAssetId,
@@ -172,6 +204,9 @@ export default function ReaderCoreProvider({
 			restoredRef,
 			anchors,
 			onViewportChange,
+			onSplitSaved,
+			textBlurred,
+			blurText,
 		],
 	);
 	const wiring = useMemo<SplitStackWiring>(
@@ -183,6 +218,7 @@ export default function ReaderCoreProvider({
 			contentRootRef,
 			splitBoxRef,
 			notifyContentReady,
+			notifySplitSaved,
 			onHighlightCreated,
 		}),
 		[
@@ -193,6 +229,7 @@ export default function ReaderCoreProvider({
 			contentRootRef,
 			splitBoxRef,
 			notifyContentReady,
+			notifySplitSaved,
 			onHighlightCreated,
 		],
 	);

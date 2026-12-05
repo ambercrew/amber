@@ -16,6 +16,7 @@ interface BlockMarkersProps {
 	gutterWidth: number | null;
 	readPoint: boolean;
 	slots: MarkSlot[];
+	blurred: boolean;
 }
 
 function BlockMarkers({ block, ...markers }: BlockMarkersProps) {
@@ -28,12 +29,15 @@ interface ReadingGutterPluginProps {
 	/** Index of the block the read point is on, if it's in this split. */
 	readPointBlock?: number;
 	marks: MarkBlock[];
+	/** Blurs the markers like the text beside them. */
+	blurred?: boolean;
 }
 
 /** The read point and numbered mark markers in the gutter beside the blocks they're on in this split. Clicking a mark goes to it. */
 export default function ReadingGutterPlugin({
 	readPointBlock,
 	marks,
+	blurred = false,
 }: ReadingGutterPluginProps) {
 	const [editor] = useLexicalComposerContext();
 	const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -59,6 +63,7 @@ export default function ReadingGutterPlugin({
 			gutterWidth={gutterWidth}
 			readPoint={block === readPointBlock}
 			slots={slots}
+			blurred={blurred}
 		/>
 	));
 }
