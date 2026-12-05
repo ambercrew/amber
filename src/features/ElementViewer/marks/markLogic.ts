@@ -8,6 +8,9 @@ import { ReadingPosition } from "../../../types/elements/readingPosition";
 import { estimateOffsetBeforeSplit } from "../LearningAssetView/core/heights/estimateCumulativeOffset";
 
 /** The read point's color. */
+/** What marks are for, under their heading in quick settings and the right-click menu. */
+export const MARKS_DESCRIPTION = "Spots to jump back to";
+
 export const READ_POINT_COLOR: MantineColor = "amber";
 
 /** Each slot's fixed color. Never amber or yellow, which belong to the read point. */

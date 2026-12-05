@@ -1,4 +1,4 @@
-import { CSSProperties, ReactNode, useState } from "react";
+import { ReactNode, useState } from "react";
 import {
 	ActionIcon,
 	Box,
@@ -6,6 +6,7 @@ import {
 	Center,
 	Divider,
 	Group,
+	MantineSize,
 	Popover,
 	SegmentedControl,
 	SimpleGrid,
@@ -32,9 +33,11 @@ import {
 import {
 	QuickSettingsIcon,
 	GoToIcon,
+	MarkIcon,
 	ReadPointIcon,
 } from "../../../config/icons";
 import MarkSplitButton from "../../ElementViewer/marks/MarkSplitButton";
+import { MARKS_DESCRIPTION } from "../../ElementViewer/marks/markLogic";
 import {
 	OPEN_SETTINGS_SHORTCUT,
 	RESET_ZOOM_SHORTCUT,
@@ -69,7 +72,15 @@ import { isMobile } from "../../../utils/tauriUtils";
 import { ZOOM_MAX, ZOOM_MIN } from "../../../utils/zoom";
 
 const LABEL = "Quick settings";
-const ICON_SIZE = 18;
+// Phosphor sizes icons in `em`, so each takes the Mantine font size its kind is given.
+const iconSize = (size: MantineSize) => ({
+	size: "1em",
+	style: { fontSize: `var(--mantine-font-size-${size})` },
+});
+const ICONS = { row: iconSize("lg"), button: iconSize("md") } as const;
+// The line height of a row's `sm` label.
+const LABEL_LINE_HEIGHT =
+	"calc(var(--mantine-font-size-sm) * var(--mantine-line-height-sm))";
 
 const SOURCE_LABELS: Record<
 	ReadPointSource,
@@ -118,19 +129,15 @@ const LINE_WIDTHS: { value: LineWidth; tooltip: string; Icon: Icon }[] = [
 	},
 ];
 
-// Mantine drops a disabled button's border, which would break a joined group's outline.
-const DISABLED_OUTLINED_STYLE: CSSProperties = {
-	borderColor: "var(--mantine-color-default-border)",
-	background: "transparent",
-};
-
-/** One size per kind of control, the same on every device: `input-xs` icons match the `xs` buttons, so a row's controls line up. */
+/** One size per kind of control, the same on every device, each as tall as an `input-xs` field, so every row lines up. */
 const SIZES = {
 	icon: "input-xs",
+	// Its root's padding makes `sm` as tall as the rest around a `md` icon.
 	choice: "sm",
 	switch: "md",
 	button: "xs",
-	mark: "compact-sm",
+	// `compact` keeps three marks' halves within the card's width.
+	mark: "compact-md",
 } as const;
 
 /** The header's quick settings: what a reader changes or does often, and the way to every command and setting. */
@@ -168,7 +175,7 @@ export default function QuickSettings() {
 						size="lg"
 						aria-label={LABEL}
 						onClick={() => setOpened(o => !o)}>
-						<QuickSettingsIcon size={ICON_SIZE} />
+						<QuickSettingsIcon {...ICONS.row} />
 					</ActionIcon>
 				</AppTooltip>
 			</Popover.Target>
@@ -188,18 +195,26 @@ interface QuickSettingsPanelProps {
 	onClose: () => void;
 }
 
-/** The card's contents: where you are in the text, then how the page shows, then the ways out to commands and Settings. */
+/** The card's contents: how the page shows, then where you are in the text, then the ways out to commands and Settings. */
 export function QuickSettingsPanel({ onClose }: QuickSettingsPanelProps) {
+	// Only a learning asset publishes a read point source, so none means there's no read point or marks to show.
+	const source = useAppSelector(selectReadPointSource);
+
 	return (
 		<Stack gap="sm">
-			<PositionsSection />
-			<Divider />
+			{/* First, so they keep their place whether or not a learning asset is open. */}
 			<Stack gap="xs">
 				<ZoomRow />
 				<LineWidthRow />
 				<KeyboardRow />
 			</Stack>
 			<Divider />
+			{source && (
+				<>
+					<PositionsSection source={source} />
+					<Divider />
+				</>
+			)}
 			<PanelFooter onClose={onClose} />
 		</Stack>
 	);
@@ -208,6 +223,8 @@ export function QuickSettingsPanel({ onClose }: QuickSettingsPanelProps) {
 interface SettingRowProps {
 	icon: ReactNode;
 	label: string;
+	/** A dimmed line under the label, such as the read point's source. */
+	description?: string;
 	/** Explains the row, or why it's disabled, on hover or tap of its icon and label. */
 	tooltip?: string;
 	disabled?: boolean;
@@ -217,21 +234,35 @@ interface SettingRowProps {
 function SettingRow({
 	icon,
 	label,
+	description,
 	tooltip,
 	disabled = false,
 	children,
 }: SettingRowProps) {
 	// Only the label gives way in a tight row; the icon and controls keep their size.
 	const heading = (
-		<Group gap="xs" wrap="nowrap" miw={0}>
+		<Group gap="xs" wrap="nowrap" miw={0} align="flex-start">
+			{/* As tall as the label's line, so the icon stays level with it above a description. */}
 			<Box
 				c={disabled ? "dimmed" : undefined}
-				style={{ flexShrink: 0, display: "flex" }}>
+				h={LABEL_LINE_HEIGHT}
+				style={{
+					flexShrink: 0,
+					display: "flex",
+					alignItems: "center",
+				}}>
 				{icon}
 			</Box>
-			<Text size="sm" fw={500} c={disabled ? "dimmed" : undefined}>
-				{label}
-			</Text>
+			<Stack gap={0} miw={0}>
+				<Text size="sm" fw={500} c={disabled ? "dimmed" : undefined}>
+					{label}
+				</Text>
+				{description && (
+					<Text size="xs" c="dimmed" truncate>
+						{description}
+					</Text>
+				)}
+			</Stack>
 		</Group>
 	);
 
@@ -256,18 +287,18 @@ function SettingRow({
 interface IconButtonProps {
 	label: string;
 	shortcut?: string;
-	disabled: boolean;
+	disabled?: boolean;
 	onClick: () => void;
 	/** As wide as its label, such as the zoom percentage, rather than square. */
 	wide?: boolean;
 	children: ReactNode;
 }
 
-/** An outlined icon button, outlined even while disabled (alone or in an `ActionIcon.Group`). */
+/** An outlined icon button, which the theme keeps outlined while disabled (alone or in an `ActionIcon.Group`). */
 function IconButton({
 	label,
 	shortcut,
-	disabled,
+	disabled = false,
 	onClick,
 	wide = false,
 	children,
@@ -281,7 +312,6 @@ function IconButton({
 				disabled={disabled}
 				w={wide ? "auto" : undefined}
 				px={wide ? "xs" : undefined}
-				style={disabled ? DISABLED_OUTLINED_STYLE : undefined}
 				onClick={onClick}>
 				{children}
 			</ActionIcon>
@@ -289,66 +319,35 @@ function IconButton({
 	);
 }
 
-/** Where you are in the learning asset: its read point, then its marks. */
-function PositionsSection() {
-	const source = useAppSelector(selectReadPointSource);
+/** Where you are in the open learning asset: its read point, then its marks. */
+function PositionsSection({ source }: { source: ReadPointSource }) {
 	const marks = useAppSelector(selectOpenMarks);
 	const runCommand = useRunCommand();
 
 	return (
 		<Stack gap="xs">
-			<Group justify="space-between" wrap="nowrap" gap="xs">
-				<AppTooltip
-					touch
-					multiline
-					maw="min(15rem, calc(100vw - 2rem))"
-					label={
-						source
-							? SOURCE_LABELS[source].description
-							: "Open a learning asset to use its read point and marks."
-					}>
-					{/* Half the smallest spacing, as the icon's own inner margin already adds to it. */}
-					<Group
-						gap="calc(var(--mantine-spacing-xs) / 3)"
-						wrap="nowrap"
-						align="flex-start"
-						miw={0}>
-						<Box
-							c={source ? undefined : "dimmed"}
-							style={{ flexShrink: 0, display: "flex" }}>
-							<ReadPointIcon size={36} />
-						</Box>
-						<Stack gap={0} miw={0}>
-							<Text
-								size="sm"
-								fw={500}
-								c={source ? undefined : "dimmed"}>
-								Read point
-							</Text>
-							{/* A dash with none open, so the row keeps its height when one opens. */}
-							<Text
-								size="xs"
-								c="dimmed"
-								truncate
-								aria-hidden={source ? undefined : true}>
-								{source ? SOURCE_LABELS[source].status : "—"}
-							</Text>
-						</Stack>
-					</Group>
-				</AppTooltip>
-				<Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+			<SettingRow
+				icon={<ReadPointIcon {...ICONS.row} />}
+				label="Read point"
+				description={SOURCE_LABELS[source].status}
+				tooltip={SOURCE_LABELS[source].description}>
+				<ActionIcon.Group>
 					{READ_POINT_ACTIONS.map(({ id, label, Icon }) => (
 						<IconButton
 							key={id}
 							label={label}
 							shortcut={commandsById[id].shortcut}
-							disabled={!source}
 							onClick={() => runCommand(id)}>
-							<Icon size={16} />
+							<Icon {...ICONS.button} />
 						</IconButton>
 					))}
-				</Group>
-			</Group>
+				</ActionIcon.Group>
+			</SettingRow>
+			<SettingRow
+				icon={<MarkIcon {...ICONS.row} />}
+				label="Marks"
+				description={MARKS_DESCRIPTION}
+			/>
 			<SimpleGrid cols={MARK_SLOTS.length} spacing="xs">
 				{MARK_SLOTS.map(slot => {
 					const mark = marks?.find(
@@ -384,7 +383,7 @@ function ZoomRow() {
 
 	return (
 		<SettingRow
-			icon={<MagnifyingGlassIcon size={ICON_SIZE} />}
+			icon={<MagnifyingGlassIcon {...ICONS.row} />}
 			label="Zoom"
 			tooltip={disabled ? "This page has its own zoom." : undefined}
 			disabled={disabled}>
@@ -394,7 +393,7 @@ function ZoomRow() {
 					shortcut={ZOOM_OUT_SHORTCUT}
 					disabled={disabled || current <= ZOOM_MIN}
 					onClick={() => runCommand("zoom-out")}>
-					<MinusIcon size={16} />
+					<MinusIcon {...ICONS.button} />
 				</IconButton>
 				<IconButton
 					label="Reset zoom"
@@ -411,7 +410,7 @@ function ZoomRow() {
 					shortcut={ZOOM_IN_SHORTCUT}
 					disabled={disabled || current >= ZOOM_MAX}
 					onClick={() => runCommand("zoom-in")}>
-					<PlusIcon size={16} />
+					<PlusIcon {...ICONS.button} />
 				</IconButton>
 			</ActionIcon.Group>
 		</SettingRow>
@@ -430,7 +429,7 @@ function LineWidthRow() {
 
 	return (
 		<SettingRow
-			icon={<TextAlignLeftIcon size={ICON_SIZE} />}
+			icon={<TextAlignLeftIcon {...ICONS.row} />}
 			label="Line width">
 			<SegmentedControl
 				size={SIZES.choice}
@@ -450,7 +449,7 @@ function LineWidthRow() {
 					label: (
 						<AppTooltip label={tooltip}>
 							<Center>
-								<Icon size={16} />
+								<Icon {...ICONS.button} />
 								<VisuallyHidden>{value}</VisuallyHidden>
 							</Center>
 						</AppTooltip>
@@ -474,7 +473,7 @@ function KeyboardRow() {
 
 	return (
 		<SettingRow
-			icon={<KeyboardIcon size={ICON_SIZE} />}
+			icon={<KeyboardIcon {...ICONS.row} />}
 			label="On-screen keyboard"
 			tooltip={disabled ? "Only used with a touch screen." : undefined}
 			disabled={disabled}>
@@ -482,11 +481,6 @@ function KeyboardRow() {
 				size={SIZES.switch}
 				aria-label="On-screen keyboard"
 				disabled={disabled}
-				// Mantine's disabled track is the popover's own shade in dark mode, so it would vanish.
-				style={{
-					"--switch-disabled-color":
-						"var(--mantine-color-default-border)",
-				}}
 				checked={!suppressed}
 				onChange={() =>
 					runCommand(
@@ -512,7 +506,7 @@ function PanelFooter({ onClose }: QuickSettingsPanelProps) {
 					variant="default"
 					size={SIZES.button}
 					fullWidth
-					leftSection={<CommandIcon size={16} />}
+					leftSection={<CommandIcon {...ICONS.button} />}
 					onClick={() => {
 						onClose();
 						spotlight.open();
@@ -525,7 +519,7 @@ function PanelFooter({ onClose }: QuickSettingsPanelProps) {
 					variant="default"
 					size={SIZES.button}
 					fullWidth
-					leftSection={<GearIcon size={16} />}
+					leftSection={<GearIcon {...ICONS.button} />}
 					onClick={() => {
 						onClose();
 						runCommand("open-settings");

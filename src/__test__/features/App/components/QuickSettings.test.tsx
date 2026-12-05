@@ -107,39 +107,18 @@ function renderPanel({
 }
 
 describe("QuickSettingsPanel", () => {
-	it("Should disable the read point actions when no learning asset is open", () => {
+	it("Should hide the read point and marks when no learning asset is open", () => {
 		// Arrange & Act
 
 		renderPanel();
 
 		// Assert
 
-		for (const name of [
-			"Set the read point here",
-			"Go to the read point",
-			"Clear the read point",
-		])
-			expect(screen.getByRole("button", { name })).toBeDisabled();
-		expect(screen.queryByText(/Open a learning asset/)).toBeNull();
-	});
-
-	it("Should explain the disabled read point in a tooltip when it's hovered", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		renderPanel();
-
-		// Act
-
-		await user.hover(screen.getByText("Read point"));
-
-		// Assert
-
+		expect(screen.queryByText("Read point")).toBeNull();
 		expect(
-			await screen.findByText(
-				"Open a learning asset to use its read point and marks.",
-			),
-		).toBeInTheDocument();
+			screen.queryByRole("button", { name: "Set the read point here" }),
+		).toBeNull();
+		expect(screen.queryByRole("button", { name: /Set mark 1/ })).toBeNull();
 	});
 
 	it("Should show the read point's source when a learning asset is open", () => {
@@ -250,19 +229,6 @@ describe("QuickSettingsPanel", () => {
 		expect(saveSettings).toHaveBeenCalledWith(
 			expect.objectContaining({ lineWidth: "Wide" }),
 		);
-	});
-
-	it("Should disable every mark when no learning asset is open", () => {
-		// Arrange & Act
-
-		renderPanel();
-
-		// Assert
-
-		for (const slot of [1, 2, 3])
-			expect(
-				screen.getByRole("button", { name: `Set mark ${slot} here` }),
-			).toBeDisabled();
 	});
 
 	it("Should offer going to only the set marks when a learning asset has some", () => {
@@ -488,7 +454,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Read point")).not.toBeInTheDocument();
+		expect(screen.queryByText("Commands")).not.toBeInTheDocument();
 	});
 
 	it("Should open the card when the button is clicked", async () => {
@@ -503,7 +469,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.getByText("Read point")).toBeInTheDocument();
+		expect(screen.getByText("Commands")).toBeInTheDocument();
 	});
 
 	it("Should close the card when the button is clicked again", async () => {
@@ -519,7 +485,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Read point")).toBeNull();
+		expect(screen.queryByText("Commands")).toBeNull();
 	});
 
 	it("Should not open the card when the button is only hovered", async () => {
@@ -534,6 +500,6 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Read point")).toBeNull();
+		expect(screen.queryByText("Commands")).toBeNull();
 	});
 });

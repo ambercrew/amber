@@ -65,7 +65,8 @@ function MarkHalf({
 		<Button
 			size={size}
 			radius="xl"
-			variant={variant}
+			// The theme keeps a disabled `default` button outlined, so the split shape stays.
+			variant={disabled ? "default" : variant}
 			color={MARK_COLORS[slot]}
 			disabled={disabled}
 			vars={() =>
@@ -79,8 +80,7 @@ function MarkHalf({
 			aria-hidden={label === null ? true : undefined}
 			data-menu-item={menuItem && label !== null ? true : undefined}
 			tabIndex={menuItem || label === null ? -1 : undefined}
-			// Mantine fills a disabled button gray and drops its border, which would lose the split shape.
-			style={disabled ? { ...style, background: "transparent" } : style}
+			style={style}
 			onMouseDown={menuItem ? event => event.preventDefault() : undefined}
 			onKeyDown={menuItem?.onKeyDown}
 			onClick={() => onRun(command)}>
@@ -112,7 +112,12 @@ export default function MarkSplitButton({
 	const setLabel = setMarkLabel(slot, isSet, progress);
 	const setShortcut = commandsById[`set-mark-${slot}`].shortcut;
 	const setCommand: CommandId = `set-mark-${slot}`;
-	const arrow = <GoToIcon size={14} />;
+	const arrow = (
+		<GoToIcon
+			size="1em"
+			style={{ fontSize: "var(--mantine-font-size-sm)" }}
+		/>
+	);
 	// The number's half takes the room a filling button gains, so the flag's half stays its own width.
 	const groupStyle = fill ? { width: "100%" } : undefined;
 	const growStyle = fill ? { flex: 1 } : {};
@@ -153,7 +158,7 @@ export default function MarkSplitButton({
 	}
 
 	return (
-		// Says what a mark is for, as the row has no heading to explain it.
+		// Says what setting it does, next to the heading's summary.
 		<AppTooltip
 			label={`${setLabel}, to jump back to later`}
 			shortcut={setShortcut}

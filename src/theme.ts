@@ -12,6 +12,7 @@ import {
 	Menu,
 	MultiSelect,
 	Select,
+	Switch,
 	CSSVariablesResolver,
 	MantineColorsTuple,
 	MantineTheme,
@@ -141,6 +142,20 @@ const subtlePrimaryColor = (
 		: undefined;
 };
 
+// Mantine fills a disabled `default` button gray and drops its border, which breaks a joined group's outline.
+const outlinedWhileDisabled = (props: {
+	variant?: string;
+	disabled?: boolean;
+}) =>
+	props.variant === "default" && props.disabled
+		? {
+				root: {
+					borderColor: "var(--mantine-color-default-border)",
+					background: "transparent",
+				},
+			}
+		: {};
+
 // Mantine color of search matches: the sidebar's filter, the editor's find in page and the PDF's.
 export const SEARCH_MATCH_COLOR = "violet";
 
@@ -169,11 +184,22 @@ export const theme = createTheme({
 			vars: (theme, props) => ({
 				root: { "--button-color": subtlePrimaryColor(theme, props) },
 			}),
+			styles: (_theme, props) => outlinedWhileDisabled(props),
 		}),
 		ActionIcon: ActionIcon.extend({
 			vars: (theme, props) => ({
 				root: { "--ai-color": subtlePrimaryColor(theme, props) },
 			}),
+			styles: (_theme, props) => outlinedWhileDisabled(props),
+		}),
+		// The disabled track defaults to the popover's own shade in dark mode, where it would vanish.
+		Switch: Switch.extend({
+			styles: {
+				root: {
+					"--switch-disabled-color":
+						"var(--mantine-color-default-border)",
+				},
+			},
 		}),
 		// Offset the sidebar from the body: darker in light mode, lighter in dark mode.
 		AppShell: AppShell.extend({

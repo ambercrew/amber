@@ -2,14 +2,17 @@ import { KeyboardEvent } from "react";
 import {
 	createScopedKeydownHandler,
 	Group,
+	Stack,
+	Text,
 	useMenuContext,
 } from "@mantine/core";
+import { MarkIcon } from "../../../config/icons";
 import { useRunCommand } from "../../../commands/useRunCommand";
 import {
 	MARK_SLOTS,
 	MarkSlot,
 } from "../../../types/elements/learningAssetMark";
-import { findMark } from "./markLogic";
+import { findMark, MARKS_DESCRIPTION } from "./markLogic";
 import { useMarksContext } from "./marksContext";
 import MarkSplitButton from "./MarkSplitButton";
 
@@ -59,13 +62,32 @@ function MenuMarkButton({ slot }: { slot: MarkSlot }) {
 	);
 }
 
-/** The three mark slots, shown below the read point items in a learning asset's right-click menu. */
+/** The three mark slots under their heading, shown below the read point items in a learning asset's right-click menu. */
 export default function MarksMenuRow() {
 	return (
-		<Group gap="sm" wrap="nowrap" px="sm" py="xs" data-marks-row>
-			{MARK_SLOTS.map(slot => (
-				<MenuMarkButton key={slot} slot={slot} />
-			))}
-		</Group>
+		<Stack gap="xs" px="sm" py="xs">
+			{/* Its icon sits where the items' icons do, level with the label above what marks are for. */}
+			<Group gap="xs" wrap="nowrap" align="flex-start">
+				<Group
+					fz="sm"
+					h="calc(var(--mantine-font-size-sm) * var(--mantine-line-height-sm))"
+					style={{ flexShrink: 0 }}>
+					<MarkIcon />
+				</Group>
+				<Stack gap={0}>
+					<Text size="sm" fw={500}>
+						Marks
+					</Text>
+					<Text size="xs" c="dimmed">
+						{MARKS_DESCRIPTION}
+					</Text>
+				</Stack>
+			</Group>
+			<Group gap="sm" wrap="nowrap" data-marks-row>
+				{MARK_SLOTS.map(slot => (
+					<MenuMarkButton key={slot} slot={slot} />
+				))}
+			</Group>
+		</Stack>
 	);
 }
