@@ -275,6 +275,72 @@ describe("RecallCheckpointCard", () => {
 		expect(blurText).toHaveBeenLastCalledWith(SECTION.key, false);
 	});
 
+	it("Should ask for AI feedback when the reader presses mod+Enter while writing", async () => {
+		// Arrange
+
+		vi.mocked(getRecallFeedback).mockResolvedValue(FEEDBACK);
+		renderCard(setDraft(emptyCheckpointState(), "Memory fades fast."));
+		const box = screen.getByLabelText(
+			"What you remember of The forgetting curve",
+		);
+		fireEvent.focus(box);
+
+		// Act
+
+		await act(async () =>
+			fireEvent.keyDown(box, { key: "Enter", ctrlKey: true }),
+		);
+
+		// Assert
+
+		expect(getRecallFeedback).toHaveBeenCalledWith(
+			expect.objectContaining({ answer: "Memory fades fast." }),
+		);
+	});
+
+	it("Should finish the try when the reader presses mod+Enter with AI off", () => {
+		// Arrange
+
+		const { blurText } = renderCard(
+			setDraft(emptyCheckpointState(), "Memory fades fast."),
+			{ aiAvailable: false },
+		);
+		const box = screen.getByLabelText(
+			"What you remember of The forgetting curve",
+		);
+		fireEvent.focus(box);
+
+		// Act
+
+		fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+
+		// Assert
+
+		expect(blurText).toHaveBeenLastCalledWith(SECTION.key, false);
+		expect(
+			screen.getByRole("button", { name: "Try again" }),
+		).toBeInTheDocument();
+	});
+
+	it("Should do nothing when the reader presses mod+Enter with an empty draft", () => {
+		// Arrange
+
+		renderCard();
+		const box = screen.getByLabelText(
+			"What you remember of The forgetting curve",
+		);
+		fireEvent.focus(box);
+
+		// Act
+
+		fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+
+		// Assert
+
+		expect(getRecallFeedback).not.toHaveBeenCalled();
+		expect(box).not.toHaveAttribute("readonly");
+	});
+
 	it("Should keep the text hidden when the reader clicks inside the card", () => {
 		// Arrange
 
@@ -357,7 +423,7 @@ describe("RecallCheckpointCard", () => {
 		expect(getRecallFeedback).toHaveBeenCalledWith(
 			expect.objectContaining({
 				answer: "Memory fades fast.",
-				earlierAnswers: [],
+				earlierTries: [],
 			}),
 		);
 		expect(await screen.findByText(FEEDBACK.summary)).toBeInTheDocument();
@@ -548,6 +614,61 @@ describe("RecallCheckpointCard", () => {
 		expect(
 			screen.getByLabelText(`What you remember of ${SECTION.heading}`),
 		).toHaveFocus();
+	});
+
+	it("Should send earlier tries with their feedback when the reader asks for feedback on a retry", async () => {
+		// Arrange
+
+		vi.mocked(getRecallFeedback).mockResolvedValue(FEEDBACK);
+		const first = setFeedback(
+			finishAttempt(setDraft(emptyCheckpointState(), "Memory fades.")),
+			0,
+			FEEDBACK,
+		);
+		renderCard(setDraft(startAttempt(first), "Memory fades fast."));
+
+		// Act
+
+		await act(async () =>
+			fireEvent.click(
+				screen.getByRole("button", { name: "Next: AI feedback" }),
+			),
+		);
+
+		// Assert
+
+		expect(getRecallFeedback).toHaveBeenCalledWith(
+			expect.objectContaining({
+				answer: "Memory fades fast.",
+				earlierTries: [{ answer: "Memory fades.", feedback: FEEDBACK }],
+			}),
+		);
+	});
+
+	it("Should show the finishing buttons disabled when the draft is under three words", () => {
+		// Arrange
+
+		renderCard(setDraft(emptyCheckpointState(), "k"));
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "I'm done" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Next: AI feedback" }),
+		);
+
+		// Assert
+
+		expect(
+			screen.getByRole("button", { name: "I'm done" }),
+		).toHaveAttribute("aria-disabled", "true");
+		expect(
+			screen.getByRole("button", { name: "Next: AI feedback" }),
+		).toHaveAttribute("aria-disabled", "true");
+		expect(getRecallFeedback).not.toHaveBeenCalled();
+		expect(
+			screen.getByLabelText("What you remember of The forgetting curve"),
+		).not.toHaveAttribute("readonly");
 	});
 
 	it("Should not scroll when the reader picks an earlier try that has feedback", async () => {

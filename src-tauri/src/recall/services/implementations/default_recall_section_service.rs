@@ -266,7 +266,7 @@ mod tests {
         format!(r#"{{"type":"paragraph","children":[{{"type":"text","text":"{text}"}}]}}"#)
     }
 
-    /// A paragraph long enough for a section under the default profile's 600 words.
+    /// A paragraph long enough for a section under the default profile's 400 words.
     fn long_paragraph() -> String {
         paragraph(&"word ".repeat(700))
     }

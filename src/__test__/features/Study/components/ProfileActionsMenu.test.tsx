@@ -49,7 +49,7 @@ function makeProfile(
 		buryReviewSiblings: false,
 		recallEnabled: true,
 		recallHeadingLevel: 2,
-		recallMinWords: 600,
+		recallMinWords: 400,
 		priorityInheritancePolicy: {
 			placement: { type: "aboveParent" },
 			ceilingPercentile: null,

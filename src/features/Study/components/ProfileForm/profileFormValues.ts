@@ -50,7 +50,7 @@ const DEFAULT_BURY_NEW_SIBLINGS = true;
 // Mirror the DEFAULT_RECALL_ and MAX_RECALL_ constants in study_profile.rs (src-tauri).
 const DEFAULT_RECALL_ENABLED = true;
 const DEFAULT_RECALL_HEADING_LEVEL = 2;
-const DEFAULT_RECALL_MIN_WORDS = 600;
+const DEFAULT_RECALL_MIN_WORDS = 400;
 export const MAX_RECALL_MIN_WORDS = 10000;
 const MAX_RECALL_HEADING_LEVEL = 6;
 

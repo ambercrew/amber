@@ -4,6 +4,7 @@ import {
 	checkpointChanges,
 	emptyCheckpointState,
 	finishAttempt,
+	isRecallWritten,
 	setDraft,
 	startAttempt,
 } from "../../../../../../features/ElementViewer/LearningAssetView/plugins/recallCheckpoints/recallState";
@@ -114,5 +115,35 @@ describe("checkpointChanges", () => {
 		expect(actual.changedAttempts).toEqual([
 			{ number: 0, text: "Draft", finished: false, feedback: null },
 		]);
+	});
+});
+
+describe("isRecallWritten", () => {
+	it("Should be false when the draft is a stray key", () => {
+		// Arrange
+
+		const draft = " k ";
+
+		// Act
+
+		const actual = isRecallWritten(draft);
+
+		// Assert
+
+		expect(actual).toBe(false);
+	});
+
+	it("Should be true when the draft has a few words", () => {
+		// Arrange
+
+		const draft = "Memory fades\nfast.";
+
+		// Act
+
+		const actual = isRecallWritten(draft);
+
+		// Assert
+
+		expect(actual).toBe(true);
 	});
 });

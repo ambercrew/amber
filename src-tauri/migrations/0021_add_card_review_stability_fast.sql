@@ -6,7 +6,7 @@ ALTER TABLE card_reviews ADD COLUMN stability_fast REAL NOT NULL DEFAULT 0;
 -- The defaults mirror the DEFAULT_RECALL_ constants in study_profile.rs.
 ALTER TABLE study_profiles ADD COLUMN recall_enabled INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE study_profiles ADD COLUMN recall_heading_level INTEGER NOT NULL DEFAULT 2;
-ALTER TABLE study_profiles ADD COLUMN recall_min_words INTEGER NOT NULL DEFAULT 600;
+ALTER TABLE study_profiles ADD COLUMN recall_min_words INTEGER NOT NULL DEFAULT 400;
 
 -- Extracts' incremental-reading settings, split from learning assets'; each profile keeps what it had.
 -- Every device copies the same synced values, so the copy isn't staged.

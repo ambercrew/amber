@@ -52,10 +52,13 @@ export function useRecallCheckpoint(section: RecallSectionDto) {
 			getRecallFeedback({
 				section: sectionRequest,
 				answer: attempt.text,
-				earlierAnswers: attempts
+				earlierTries: attempts
 					.slice(0, attemptIndex)
-					.map(earlier => earlier.text)
-					.filter(text => text.trim()),
+					.filter(earlier => earlier.text.trim())
+					.map(earlier => ({
+						answer: earlier.text,
+						feedback: earlier.feedback,
+					})),
 			}),
 		);
 		setFeedbackPending(section.key, false);

@@ -66,6 +66,9 @@ export const INSERT_AI_PROMPT_SHORTCUT = "/";
 export const NEXT_PROMPT_PLACEHOLDER_SHORTCUT = "Tab";
 export const PREVIOUS_PROMPT_PLACEHOLDER_SHORTCUT = "shift+Tab";
 
+// Recall checkpoints
+export const SUBMIT_RECALL_SHORTCUT = "mod+Enter";
+
 // Editor
 export const CREATE_EXTRACT_SHORTCUT = "mod+shift+X";
 export const CREATE_CLOZE_SHORTCUT = "mod+shift+C";

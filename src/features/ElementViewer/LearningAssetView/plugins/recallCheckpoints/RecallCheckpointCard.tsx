@@ -11,7 +11,7 @@ import {
 	Textarea,
 	ThemeIcon,
 } from "@mantine/core";
-import { useClickOutside } from "@mantine/hooks";
+import { getHotkeyHandler, useClickOutside } from "@mantine/hooks";
 import {
 	ArrowCounterClockwiseIcon,
 	ArrowRightIcon,
@@ -21,6 +21,7 @@ import {
 import { RecallSectionDto } from "../../../../../api/recall/dto/recallSectionDto";
 import AppTooltip from "../../../../../components/AppTooltip/AppTooltip";
 import { RecallIcon } from "../../../../../config/icons";
+import { SUBMIT_RECALL_SHORTCUT } from "../../../../../config/shortcuts";
 import {
 	RECALL_COLOR,
 	RECALL_ICON_TINT,
@@ -36,6 +37,8 @@ import {
 	cancelAttempt,
 	currentAttempt,
 	finishAttempt,
+	isRecallWritten,
+	MIN_RECALL_WORDS,
 	RecallCheckpointState,
 	setDraft,
 	setStatus,
@@ -276,7 +279,17 @@ export default function RecallCheckpointCard({
 		setStep(initialStep(cancelAttempt(state), aiAvailable));
 	}
 
-	const hasDraft = current.text.trim().length > 0;
+	const hasDraft = isRecallWritten(current.text);
+	// Too short a draft, even an empty one, shows its buttons disabled, saying why.
+	const tooShort = `Write at least ${MIN_RECALL_WORDS} words first`;
+	const canSendFeedback = current.finished || hasDraft;
+	// The shortcut runs the forward button: feedback when the AI is on, else "I'm done".
+	const submitsToAi = aiAvailable && !current.feedback;
+	function submit() {
+		if (viewed.finished || !hasDraft) return;
+		if (submitsToAi) askFeedback();
+		else finish();
+	}
 	const feedbackOpenable = !hidden && (!!viewed.feedback || pending);
 	const recallSummary = writing
 		? "Writing, text hidden"
@@ -416,9 +429,10 @@ export default function RecallCheckpointCard({
 								onFocus={() => {
 									if (!viewed.finished) setWriting(true);
 								}}
-								onKeyDown={event => {
-									if (event.key === "Escape") stopWriting();
-								}}
+								onKeyDown={getHotkeyHandler([
+									["Escape", stopWriting],
+									[SUBMIT_RECALL_SHORTCUT, submit],
+								])}
 								onChange={event => {
 									const text = event.currentTarget.value;
 									update(
@@ -473,13 +487,24 @@ export default function RecallCheckpointCard({
 							Cancel try
 						</Button>
 					)}
-					{!viewed.finished && hasDraft && (
-						<Button
-							variant="default"
-							leftSection={<CheckIcon size="1em" />}
-							onClick={finish}>
-							I&apos;m done
-						</Button>
+					{!viewed.finished && (
+						<AppTooltip
+							label={hasDraft ? "Finish this try" : tooShort}
+							shortcut={
+								hasDraft && !submitsToAi
+									? SUBMIT_RECALL_SHORTCUT
+									: undefined
+							}>
+							{/* data-disabled rather than disabled, so the tooltip still shows its reason */}
+							<Button
+								variant="default"
+								leftSection={<CheckIcon size="1em" />}
+								data-disabled={!hasDraft || undefined}
+								aria-disabled={!hasDraft}
+								onClick={() => hasDraft && finish()}>
+								I&apos;m done
+							</Button>
+						</AppTooltip>
 					)}
 					{current.finished && !hidden && (
 						<Button
@@ -491,16 +516,32 @@ export default function RecallCheckpointCard({
 							Try again
 						</Button>
 					)}
-					{aiAvailable &&
-						(hasDraft || current.finished) &&
-						!current.feedback && (
+					{aiAvailable && !current.feedback && (
+						<AppTooltip
+							label={
+								current.finished
+									? "Get AI feedback on this try"
+									: hasDraft
+										? "Finish this try and get AI feedback on it"
+										: tooShort
+							}
+							shortcut={
+								!current.finished && hasDraft
+									? SUBMIT_RECALL_SHORTCUT
+									: undefined
+							}>
 							<Button
 								rightSection={<ArrowRightIcon size="1em" />}
 								loading={pending}
-								onClick={askFeedback}>
+								data-disabled={!canSendFeedback || undefined}
+								aria-disabled={!canSendFeedback}
+								onClick={() =>
+									canSendFeedback && askFeedback()
+								}>
 								Next: AI feedback
 							</Button>
-						)}
+						</AppTooltip>
+					)}
 				</Group>
 			</Stack>
 		</Paper>

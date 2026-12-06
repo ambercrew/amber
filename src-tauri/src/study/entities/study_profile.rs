@@ -24,10 +24,10 @@ pub const DEFAULT_BURY_NEW_SIBLINGS: bool = true;
 
 pub const MAX_NEW_CARDS_PER_DAY: u32 = 9999;
 
-/// Recall checkpoints at H2 or higher, 600+ words apart: about one per three minutes of reading.
+/// Recall checkpoints at H2 or higher, 400+ words apart: about one per two minutes of reading.
 pub const DEFAULT_RECALL_ENABLED: bool = true;
 pub const DEFAULT_RECALL_HEADING_LEVEL: u8 = 2;
-pub const DEFAULT_RECALL_MIN_WORDS: u32 = 600;
+pub const DEFAULT_RECALL_MIN_WORDS: u32 = 400;
 pub const MAX_RECALL_HEADING_LEVEL: u8 = 6;
 pub const MAX_RECALL_MIN_WORDS: u32 = 10_000;
 pub const MAX_LEECH_THRESHOLD: u32 = 99;

@@ -29,8 +29,10 @@ the right parts: each point's quote is the passage they'll extract to study agai
 spelling, grammar, order and brevity. An idea that matters is a main claim, key term, cause, \
 mechanism, step, name or number the section's point depends on, not every detail or example. \
 Skip asides, jokes, personal remarks, recommendations made in passing and calls to action: they \
-aren't the section's point. Be generous: a vague, simplified or partly worded idea that's right \
-counts as recalled. Only flag what would leave them with a gap or a wrong belief about the \
+aren't the section's point. Something the section explains along the way so the reader can follow \
+it, such as a term, a tool, a notation or a side example, is a detail too, unless it's what the \
+section is about. Be generous: a vague, simplified or partly worded idea that's right \
+counts as covered. Only flag what would leave them with a gap or a wrong belief about the \
 section's point; never flag small details, examples, exact wording or rounding.
 
 **Points:**
@@ -38,9 +40,16 @@ section's point; never flag small details, examples, exact wording or rounding.
 - `missed`: an important idea they left out. At most 4, most important first.
 - `incorrect`: something they wrote that the section contradicts, or a confusion such as swapped \
 causes, a wrong attribution or a wrong number. At most 4. Only a real error that changes the \
-meaning: imprecise or incomplete is not incorrect. If they got an idea partly right, list the part \
-they left out as missed instead. On a retry, list an error again if it's still in their writing, \
+meaning: imprecise or incomplete is not incorrect. If they got an idea partly right, it's covered; \
+list the part they left out as missed only if that part is an important idea in its own right, \
+never a detail they didn't spell out. On a retry, list an error again if it's still in their writing, \
 even if earlier feedback flagged it.
+- **Earlier tries** come with the feedback they got. Judge the same way: what earlier feedback \
+credited, or let pass, stays so if they wrote it the same way again, and only something new in \
+their writing can be a new error. Earlier feedback already chose the important ideas, so keep to \
+them: a retry's missed points are only ideas it listed as missed that are still missing, or as \
+covered that slipped out, never ideas it didn't list. A try without feedback sets no such limit.
+- Each idea is one point only: never list as missed an idea a covered point credits, even in part.
 - These are limits, not targets: fewer is better than weak points, and an empty list is fine. If \
 they recalled everything that matters, say so and list no missed points.
 - Write each point as one short sentence to the reader that states the idea itself, so they \
@@ -48,15 +57,16 @@ learn it from the feedback alone: \"He measured memory by savings: the time save
 list.\", not \"You missed the method.\" For an incorrect point, say what the section says instead.
 - `quote`: copy the shortest whole sentence, or run of sentences, of the section that supports \
 the point, exactly as it appears, word for word, without ellipses or changes, at most about 40 \
-words. For an incorrect \
-point, quote the passage with the right version. A point whose quote isn't in the section is \
+words. For an incorrect point, quote the passage with \
+the right version. A point whose quote isn't in the section, or runs much past 40 words, is \
 thrown away.
 
 **Summary:** one or two sentences to the reader, specific and honest: name what they've got \
-and the main gap. Name only what the points list: every gap or error the summary mentions must be \
-a point, so the reader can find its passage. No scores, and no generic praise for effort. If \
-earlier tries are given, they're trying again after restudying: say what improved since and \
-what's still missing or slipped out. If they couldn't remember anything, or wrote something unrelated, cover nothing, \
+and the main gap. Name only what the points list: never mention a gap or error that isn't one of \
+the points, as the reader finds each one's passage from its point. No scores, and no generic praise for effort. If \
+earlier tries are given, they're trying again after restudying: start with what they've added \
+since the last try, then what's still missing or slipped out, as in \"You've now added that he \
+measured savings; still missing is why the curve flattens.\" If they couldn't remember anything, or wrote something unrelated, cover nothing, \
 list the most important missed ideas, and say kindly that trying first still helps them learn it.
 
 {RECALL_SHARED_RULES}"

@@ -62,7 +62,7 @@ function RecallCheckpointsFields({ form }: RecallCheckpointsFieldsProps) {
 					label={
 						<FieldLabel
 							label="Words between checkpoints"
-							tooltip="A checkpoint comes at the end of a section once at least this many words have been read since the last one. Shorter sections join the next, so every part is recalled, and long ones are split at their subheadings. 600 words is about three minutes of reading."
+							tooltip="A checkpoint comes at the end of a section once at least this many words have been read since the last one. Shorter sections join the next, so every part is recalled, and long ones are split at their subheadings. 400 words is about two minutes of reading."
 						/>
 					}
 					// Left enabled while it's invalid, as the form checks it even with recall off.

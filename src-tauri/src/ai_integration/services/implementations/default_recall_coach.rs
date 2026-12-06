@@ -6,7 +6,7 @@ use rig::completion::{PromptError, StructuredOutputError};
 use rig::extractor::ExtractorBuilder;
 
 use crate::ai_integration::dto::recall_coach_dto::{
-    RecallFeedbackRequestDto, RecallSectionRequestDto,
+    EarlierRecallTryDto, RecallFeedbackRequestDto, RecallSectionRequestDto,
 };
 use crate::ai_integration::json_schemas::recall_feedback as schema;
 use crate::ai_integration::prompts::preamble_recall_feedback;
@@ -29,6 +29,8 @@ const MAX_SECTION_CHARS: usize = 36_000;
 const MAX_COVERED_POINTS: usize = 3;
 const MAX_MISSED_POINTS: usize = 4;
 const MAX_INCORRECT_POINTS: usize = 4;
+/// The prompt asks for about 40; longer is a whole passage, too much to restudy as one extract.
+const MAX_QUOTE_WORDS: usize = 60;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultRecallCoach {
@@ -60,17 +62,7 @@ impl RecallCoach for DefaultRecallCoach {
     ) -> Result<RecallFeedbackJob, RecallCoachError> {
         let blocks = self.section_blocks(&request.section).await?;
         let mut prompt = section_prompt(&request.section.heading, &blocks);
-        if !request.earlier_answers.is_empty() {
-            prompt.push_str("<earlier_tries>\n");
-            for (index, answer) in request.earlier_answers.iter().enumerate() {
-                prompt.push_str(&format!(
-                    "<try number=\"{}\">\n{}\n</try>\n",
-                    index + 1,
-                    recall_text(answer)
-                ));
-            }
-            prompt.push_str("</earlier_tries>\n\n");
-        }
+        prompt.push_str(&earlier_tries_prompt(&request.earlier_tries));
         prompt.push_str(&format!(
             "<recall>\n{}\n</recall>",
             recall_text(&request.answer)
@@ -130,6 +122,36 @@ fn section_prompt(heading: &str, blocks: &[LearningAssetBlock]) -> String {
     )
 }
 
+/// The earlier tries with the points their feedback made, without quotes, which the model needn't repeat.
+fn earlier_tries_prompt(tries: &[EarlierRecallTryDto]) -> String {
+    if tries.is_empty() {
+        return String::new();
+    }
+    let mut prompt = String::from("<earlier_tries>\n");
+    for (index, earlier) in tries.iter().enumerate() {
+        prompt.push_str(&format!(
+            "<try number=\"{}\">\n<recall>\n{}\n</recall>\n",
+            index + 1,
+            recall_text(&earlier.answer)
+        ));
+        if let Some(feedback) = &earlier.feedback {
+            prompt.push_str("<feedback>\n");
+            for point in &feedback.points {
+                let kind = match point.kind {
+                    RecallPointKind::Covered => "covered",
+                    RecallPointKind::Missed => "missed",
+                    RecallPointKind::Incorrect => "incorrect",
+                };
+                prompt.push_str(&format!("- {kind}: {}\n", point.point));
+            }
+            prompt.push_str("</feedback>\n");
+        }
+        prompt.push_str("</try>\n");
+    }
+    prompt.push_str("</earlier_tries>\n\n");
+    prompt
+}
+
 /// Keeps the points whose quote is in the section, pointing each at its block, within the caps per kind.
 fn checked_feedback(
     blocks: &[LearningAssetBlock],
@@ -146,7 +168,8 @@ fn checked_feedback(
                 RecallPointKind::Incorrect => (2, MAX_INCORRECT_POINTS),
             };
             let text = point.point.trim();
-            if text.is_empty() || counts[index] == cap {
+            let too_long = point.quote.split_whitespace().count() > MAX_QUOTE_WORDS;
+            if text.is_empty() || too_long || counts[index] == cap {
                 return None;
             }
             let position = locate_quote(blocks, &point.quote)?;
@@ -238,6 +261,70 @@ mod tests {
         // Assert
 
         assert_eq!(MAX_COVERED_POINTS, actual.points.len());
+    }
+
+    #[test]
+    fn checked_feedback_quote_longer_than_cap_drops_point() {
+        // Arrange
+
+        let mut blocks = blocks();
+        let long_text = "word ".repeat(MAX_QUOTE_WORDS + 1);
+        blocks[1].text = long_text.clone();
+        let feedback = schema::RecallFeedback {
+            summary: String::new(),
+            points: vec![point(RecallPointKind::Missed, &long_text)],
+        };
+
+        // Act
+
+        let actual = checked_feedback(&blocks, feedback);
+
+        // Assert
+
+        assert!(actual.points.is_empty());
+    }
+
+    #[test]
+    fn earlier_tries_prompt_try_with_feedback_lists_its_points() {
+        // Arrange
+
+        let tries = vec![EarlierRecallTryDto {
+            answer: "He tested himself.".to_string(),
+            feedback: Some(RecallFeedback {
+                summary: "Good start.".to_string(),
+                points: vec![RecallFeedbackPoint {
+                    kind: RecallPointKind::Missed,
+                    point: "He measured memory by savings.".to_string(),
+                    quote: "he measured savings".to_string(),
+                    position: ReadingPosition { split: 1, block: 1 },
+                }],
+            }),
+        }];
+
+        // Act
+
+        let actual = earlier_tries_prompt(&tries);
+
+        // Assert
+
+        assert!(actual.contains("<recall>\nHe tested himself.\n</recall>"));
+        assert!(actual.contains("- missed: He measured memory by savings.\n"));
+        assert!(!actual.contains("he measured savings"));
+    }
+
+    #[test]
+    fn earlier_tries_prompt_no_tries_returns_empty() {
+        // Arrange
+
+        let tries: Vec<EarlierRecallTryDto> = Vec::new();
+
+        // Act
+
+        let actual = earlier_tries_prompt(&tries);
+
+        // Assert
+
+        assert!(actual.is_empty());
     }
 
     #[test]

@@ -153,6 +153,8 @@ after typing for drafts. Only the attempts that aren't the objects last saved ar
     - Writing ends on Esc, or on a click outside the card (`useClickOutside` on `mousedown`/`click`, as
       a `touchstart` also starts a scroll). It doesn't end on blur, which the card's own buttons cause.
     - "Try again" focuses the box a frame later, as the accordion panel shows only then.
+    - `SUBMIT_RECALL_SHORTCUT` (mod+Enter) in the box runs the forward button: AI feedback, or "I'm done"
+      with AI off; it does nothing on a draft under three words. Plain Enter stays a new line.
 - **Scrolling:** the card scrolls itself into view (`revealRange` through `navigate`) only:
     - when writing starts, and again as an on-screen keyboard opens;
     - when the reader opens a step;
@@ -167,6 +169,10 @@ after typing for drafts. Only the attempts that aren't the objects last saved ar
 
 - **When it's sent:** feedback is offered whenever AI is on and sent only when the reader asks, so it
   has no switch of its own.
+- **What it's sent:** the try, and each earlier non-empty try with its feedback, so a retry is judged
+  consistently. A draft under three words (`isRecallWritten`) can't be finished or sent, so a stray
+  key never costs an AI call: its buttons, shown even on an empty draft, are `data-disabled` (not `disabled`), so their tooltip
+  still says why.
 - **Locating quotes:** the backend locates each quote in the section and drops points whose quote
   isn't there. Positions are hints: blocks move once the text is edited. So both "Select in text" and
   the gutter find the block again with `quoteBlock(root, quote, from)`, where `from` is

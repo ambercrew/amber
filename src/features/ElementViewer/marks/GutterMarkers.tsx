@@ -24,7 +24,7 @@ import {
 } from "./markLogic";
 import { useMarksContext } from "./marksContext";
 import { useDisplayedReadPoint } from "../readPoint/readPointContext";
-import { BLURRED_TEXT_STYLE } from "../utils/blurredTextStyle";
+import { textBlurStyle } from "../utils/blurredTextStyle";
 
 /** "You'll resume here next time", with how far through it is once that's known, as a mark's tooltip shows. */
 function readPointLabel(progress: number | null): string {
@@ -149,7 +149,7 @@ export default function GutterMarkers({
 			// Reversed in a row so the read point sits nearest the text.
 			direction={layout === "row" ? "row-reverse" : "column"}
 			gap={compact ? COMPACT_MARKER_GAP_IN_PX : GUTTER_MARKER_GAP_IN_PX}
-			style={{ zIndex: 1, ...(blurred && BLURRED_TEXT_STYLE) }}>
+			style={{ zIndex: 1, ...textBlurStyle(blurred) }}>
 			{readPoint && <ReadPointMarker compact={compact} />}
 			{slots.map(slot => (
 				<MarkFlag key={slot} slot={slot} compact={compact} />

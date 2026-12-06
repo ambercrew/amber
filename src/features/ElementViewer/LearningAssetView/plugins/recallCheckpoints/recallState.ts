@@ -6,6 +6,13 @@ import {
 } from "../../../../../api/recall/dto/recallCheckpointDto";
 import { RecallFeedbackDto } from "../../../../../api/aiIntegration/dto/recallCoachDto";
 
+/** Fewer words than this is no recall to finish or check, such as a stray key. */
+export const MIN_RECALL_WORDS = 3;
+
+export function isRecallWritten(text: string): boolean {
+	return text.trim().split(/\s+/).length >= MIN_RECALL_WORDS;
+}
+
 /** A checkpoint as the reader left it, without the section it's for. */
 export type RecallCheckpointState = Omit<RecallCheckpointDto, "sectionKey">;
 

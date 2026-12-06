@@ -21,8 +21,14 @@ export interface RecallFeedbackPointDto {
 export interface RecallFeedbackRequestDto {
 	section: RecallSectionRequestDto;
 	answer: string;
-	/** What the reader wrote in their earlier tries, oldest first. */
-	earlierAnswers: string[];
+	/** The reader's earlier tries, oldest first. */
+	earlierTries: EarlierRecallTryDto[];
+}
+
+/** An earlier try, with the feedback it got, so feedback on the next stays consistent with it. */
+export interface EarlierRecallTryDto {
+	answer: string;
+	feedback: RecallFeedbackDto | null;
 }
 
 export interface RecallFeedbackDto {
