@@ -7,5 +7,6 @@ pub mod chat_creator;
 pub mod document_search_service;
 pub mod document_uploader;
 pub mod implementations;
+pub mod recall_coach;
 pub mod tool_approval_resolver;
 pub mod tools_provider;

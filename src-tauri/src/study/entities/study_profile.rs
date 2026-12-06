@@ -1,8 +1,10 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::elements::value_objects::element_id::ElementId;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 use crate::study::value_objects::step_unit::StepUnit;
 
 /// Anki's and ts-fsrs's default maximum interval: 100 years, so FSRS alone decides.
@@ -21,7 +23,18 @@ pub const DEFAULT_LEECH_THRESHOLD: u32 = 8;
 pub const DEFAULT_BURY_NEW_SIBLINGS: bool = true;
 
 pub const MAX_NEW_CARDS_PER_DAY: u32 = 9999;
+
+/// Recall checkpoints at H2 or higher, 400+ words apart: about one per two minutes of reading.
+pub const DEFAULT_RECALL_ENABLED: bool = true;
+pub const DEFAULT_RECALL_HEADING_LEVEL: u8 = 2;
+pub const DEFAULT_RECALL_MIN_WORDS: u32 = 400;
+pub const MAX_RECALL_HEADING_LEVEL: u8 = 6;
+pub const MAX_RECALL_MIN_WORDS: u32 = 10_000;
 pub const MAX_LEECH_THRESHOLD: u32 = 99;
+
+/// Bounds a reading schedule's multiplier so one pass can't overflow chrono's date range.
+/// The frontend's `profileFormValues.ts` mirrors it.
+pub const MAX_INTERVAL_MULTIPLIER: f32 = 100.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StudyProfile {
@@ -46,19 +59,101 @@ pub struct StudyProfile {
     /// Lapses at which a card becomes a leech, flagged again every half of it after; 0 turns it off.
     pub leech_threshold: u32,
     pub leech_action: LeechAction,
-    /// Days added to "today" to compute a new card's first due date, as `initial_interval_days` does
+    /// Days added to "today" to compute a new card's first due date, as `ReadingSchedule` does
     /// for learning assets and extracts.
     pub card_initial_interval_days: f32,
     /// Whether a new or review card waits for tomorrow once a sibling (same image occlusion or
     /// parent extract) was reviewed today or is ahead of it in the queue, as Anki's bury siblings.
     pub bury_new_siblings: bool,
     pub bury_review_siblings: bool,
-    // Incremental reading (learning_assets/extracts)
-    pub initial_interval_multiplier: f32,
-    /// Days added to "today" to compute the due date the first time an element is
-    /// scheduled: when it's created, and for its first incremental-reading pass.
-    pub initial_interval_days: f32,
-    pub min_interval_days: f32,
+    // Incremental reading
+    pub learning_asset_schedule: ReadingSchedule,
+    pub extract_schedule: ReadingSchedule,
     /// Where elements created under this profile land in the priority queue.
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    // Recall checkpoints (learning assets)
+    /// Whether the reader is asked to recall each section of a learning asset after reading it.
+    pub recall_enabled: bool,
+    /// The heading level that starts a section: a heading at this level or above ends the one before.
+    pub recall_heading_level: u8,
+    /// The fewest words between checkpoints; shorter sections join the next.
+    pub recall_min_words: u32,
+}
+
+impl StudyProfile {
+    /// The extract schedule for an extract, the learning asset one for anything else.
+    pub fn reading_schedule(&self, element_id: ElementId) -> ReadingSchedule {
+        match element_id {
+            ElementId::Extract(_) => self.extract_schedule,
+            _ => self.learning_asset_schedule,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn make_profile() -> StudyProfile {
+        StudyProfile {
+            id: Uuid::new_v4(),
+            created_at: Utc::now(),
+            modified_at: Utc::now(),
+            name: "test".into(),
+            is_default: false,
+            desired_retention: 0.9,
+            fsrs_params: None,
+            learning_steps: None,
+            relearning_steps: None,
+            maximum_interval_days: DEFAULT_MAXIMUM_INTERVAL_DAYS,
+            new_cards_per_day: DEFAULT_NEW_CARDS_PER_DAY,
+            leech_threshold: DEFAULT_LEECH_THRESHOLD,
+            leech_action: LeechAction::TagOnly,
+            card_initial_interval_days: 1.0,
+            bury_new_siblings: DEFAULT_BURY_NEW_SIBLINGS,
+            bury_review_siblings: false,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule {
+                initial_interval_days: 5.0,
+                ..ReadingSchedule::EXTRACT_DEFAULT
+            },
+            priority_inheritance_policy: PriorityInheritancePolicy::default(),
+            recall_enabled: DEFAULT_RECALL_ENABLED,
+            recall_heading_level: DEFAULT_RECALL_HEADING_LEVEL,
+            recall_min_words: DEFAULT_RECALL_MIN_WORDS,
+        }
+    }
+
+    #[test]
+    fn reading_schedule_extract_returns_extract_schedule() {
+        // Arrange
+
+        let profile = make_profile();
+
+        // Act
+
+        let actual = profile.reading_schedule(ElementId::Extract(Uuid::new_v4()));
+
+        // Assert
+
+        assert_eq!(profile.extract_schedule, actual);
+    }
+
+    #[test]
+    fn reading_schedule_learning_asset_returns_learning_asset_schedule() {
+        // Arrange
+
+        let profile = make_profile();
+
+        // Act
+
+        let actual = profile.reading_schedule(ElementId::LearningAsset(Uuid::new_v4()));
+
+        // Assert
+
+        assert_eq!(profile.learning_asset_schedule, actual);
+    }
 }

@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
-use rig::AgentBuilder;
 use uuid::Uuid;
 
 use crate::ai_integration::entities::message::Message;
@@ -18,7 +17,6 @@ use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::search::services::content_search_service::ContentSearchService;
 
-const DEFAULT_TEMPERATURE: f64 = 0.5;
 const DEFAULT_MAX_TURN: usize = 16;
 
 #[derive(ScopeInjectable)]
@@ -96,11 +94,8 @@ impl AgentProvider for DefaultAgentProvider {
         let completion_model_name = self.ai_client_provider.get_completion_model_name().await?;
         let context = self.build_context(element_id).await?;
 
-        let mut builder = AgentBuilder::new(client.completion(&completion_model_name));
-        if client.supports_temperature() {
-            builder = builder.temperature(DEFAULT_TEMPERATURE);
-        }
-        let builder = builder
+        let builder = client
+            .agent(&completion_model_name)
             .name("Amber Tutor")
             .default_max_turns(DEFAULT_MAX_TURN)
             .preamble(preamble(context.as_deref()).as_str());

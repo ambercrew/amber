@@ -1,9 +1,12 @@
 pub mod card_state;
+pub mod card_weights;
 pub mod due_element;
 pub mod element_status;
+pub mod fsrs_version;
 pub mod fuzz_factor_configuration;
 pub mod learning_asset_action;
 pub mod leech_action;
 pub mod priority_inheritance_policy;
 pub mod rating;
+pub mod reading_schedule;
 pub mod step_unit;

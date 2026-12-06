@@ -109,11 +109,22 @@ pub fn anki_due_date(due: DateTime<Utc>) -> NaiveDate {
     }
 }
 
-/// The day an Amber card is due on, for cards scheduled at least a day ahead.
+/// The day an Amber card is due on, for review cards and others scheduled at least a day ahead; FSRS-7
+/// can give a review card less than a day, which is saved as 0 days.
 pub fn amber_due_day(review: Option<&CardReview>) -> Option<NaiveDate> {
     review
-        .filter(|review| review.state != CardState::New && review.scheduled_days >= 1)
-        .map(|review| local_date(review.due))
+        .filter(|review| {
+            review.state == CardState::Review
+                || (review.state != CardState::New && review.scheduled_days >= 1)
+        })
+        .map(|review| {
+            // A sub-day review is due at a time of day, which Anki counts by its own day.
+            if review.scheduled_days >= 1 {
+                local_date(review.due)
+            } else {
+                anki_due_date(review.due)
+            }
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,5 +319,73 @@ mod tests {
         // Assert
 
         assert_eq!(date(9), day);
+    }
+
+    fn review_scheduled(state: CardState, scheduled_days: u32) -> CardReview {
+        CardReview {
+            card_id: uuid::Uuid::new_v4(),
+            due: Utc.with_ymd_and_hms(2026, 3, 11, 12, 0, 0).unwrap(),
+            stability: 0.6,
+            stability_fast: 0.6,
+            difficulty: 5.0,
+            reps: 3,
+            lapses: 0,
+            state,
+            last_reviewed: None,
+            scheduled_days,
+            learning_steps: 0,
+        }
+    }
+
+    #[test]
+    fn amber_due_day_review_card_due_within_a_day_returns_its_day() {
+        // Arrange
+
+        let review = review_scheduled(CardState::Review, 0);
+
+        // Act
+
+        let day = amber_due_day(Some(&review));
+
+        // Assert
+
+        assert_eq!(Some(anki_due_date(review.due)), day);
+    }
+
+    #[test]
+    fn amber_due_day_day_scheduled_card_due_before_rollover_returns_its_local_date() {
+        // Arrange
+
+        let day = NaiveDate::from_ymd_opt(2026, 3, 11).unwrap();
+        let due = Local
+            .from_local_datetime(&day.and_hms_opt(3, 0, 0).unwrap())
+            .unwrap();
+        let review = CardReview {
+            due: due.with_timezone(&Utc),
+            ..review_scheduled(CardState::Review, 4)
+        };
+
+        // Act
+
+        let actual = amber_due_day(Some(&review));
+
+        // Assert
+
+        assert_eq!(Some(day), actual);
+    }
+
+    #[test]
+    fn amber_due_day_learning_card_due_within_a_day_returns_none() {
+        // Arrange
+
+        let review = review_scheduled(CardState::Learning, 0);
+
+        // Act
+
+        let day = amber_due_day(Some(&review));
+
+        // Assert
+
+        assert_eq!(None, day);
     }
 }

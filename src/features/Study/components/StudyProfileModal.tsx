@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { ActionIcon, Group, Select, Stack } from "@mantine/core";
-import { PencilSimpleIcon } from "@phosphor-icons/react";
+import { Combobox, Group, Select, Stack, Text } from "@mantine/core";
 import AppModal from "../../../components/AppModal/AppModal";
-import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useIsSmallScreen } from "../../../hooks/useIsSmallScreen";
 import {
+	createStudyProfile,
 	getEffectiveStudyProfile,
 	listStudyProfiles,
 	renameStudyProfile,
@@ -15,6 +14,9 @@ import useAppSelector from "../../../hooks/useAppSelector";
 import { closeStudyProfileModal } from "../../../stores/app/appReducer";
 import { selectIsStudyProfileModalOpened } from "../../../stores/app/appSelectors";
 import { selectCurrentElement } from "../../../stores/elements/elementsSelectors";
+import DefaultProfileBadge from "./DefaultProfileBadge";
+import ProfileActionsMenu from "./ProfileActionsMenu";
+import { initialValues, toRequestDto } from "./ProfileForm/profileFormValues";
 import ProfileForm from "./ProfileForm/ProfileForm";
 import ProfileNameModal from "./ProfileNameModal";
 import StudyProfileOption from "./StudyProfileOption";
@@ -31,7 +33,9 @@ function StudyProfileModal() {
 	const isSmallScreen = useIsSmallScreen();
 	const [profiles, setProfiles] = useState<StudyProfileDto[]>([]);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
-	const [isRenaming, setIsRenaming] = useState(false);
+	const [nameDialog, setNameDialog] = useState<"rename" | "create" | null>(
+		null,
+	);
 
 	function refresh(
 		pickInitialId?: (list: StudyProfileDto[]) => string | null,
@@ -73,13 +77,23 @@ function StudyProfileModal() {
 		profiles.find(profile => profile.id === selectedId) ?? null;
 
 	function handleProfileChange(value: string | null) {
-		setSelectedId(value);
+		// Creating asks for the name first, keeping the current profile selected until it exists.
+		if (value === CREATE_PROFILE_VALUE) setNameDialog("create");
+		else setSelectedId(value);
 	}
 
 	async function handleRename(name: string) {
 		if (!selected) return;
 		await renameStudyProfile(selected.id, name);
 		refresh();
+	}
+
+	// Saved at once with the default settings, so it's an ordinary profile to edit, rename or make default.
+	async function handleCreate(name: string) {
+		const created = await createStudyProfile(
+			toRequestDto(initialValues(null), name),
+		);
+		refresh(() => created.id);
 	}
 
 	return (
@@ -122,35 +136,57 @@ function StudyProfileModal() {
 								/>
 							);
 						}}
+						// The badge sits before the chevron, as in the options; clicks pass through to open the list.
+						rightSection={
+							selected?.isDefault ? (
+								<Group gap={6} wrap="nowrap">
+									<DefaultProfileBadge />
+									<Combobox.Chevron />
+								</Group>
+							) : undefined
+						}
+						rightSectionWidth={selected?.isDefault ? 84 : undefined}
+						rightSectionPointerEvents="none"
 						nothingFoundMessage="Nothing found..."
 						onChange={handleProfileChange}
 					/>
-					<AppTooltip label="Rename profile">
-						<ActionIcon
-							variant="default"
-							size="input-sm"
-							aria-label="Rename profile"
-							disabled={!selected}
-							onClick={() => setIsRenaming(true)}>
-							<PencilSimpleIcon />
-						</ActionIcon>
-					</AppTooltip>
+					<ProfileActionsMenu
+						profile={selected}
+						onRename={() => setNameDialog("rename")}
+						onChanged={selectId => refresh(() => selectId ?? null)}
+					/>
 				</Group>
 
-				<ProfileForm
-					key={selectedId ?? "new"}
-					profile={selected}
-					onSaved={selectId => refresh(() => selectId ?? null)}
-					onSubmitted={() => dispatch(closeStudyProfileModal())}
-				/>
+				{selected ? (
+					<ProfileForm
+						key={selected.id}
+						profile={selected}
+						onSaved={() => refresh()}
+						onSubmitted={() => dispatch(closeStudyProfileModal())}
+					/>
+				) : (
+					<Text size="sm" c="dimmed">
+						No profiles yet. Choose &quot;Create new profile…&quot;
+						above to make one.
+					</Text>
+				)}
 			</Stack>
-			{isRenaming && selected && (
+			{nameDialog === "rename" && selected && (
 				<ProfileNameModal
 					title="Rename profile"
 					confirmLabel="Rename"
 					initialName={selected.name}
-					onClose={() => setIsRenaming(false)}
+					onClose={() => setNameDialog(null)}
 					onConfirm={handleRename}
+				/>
+			)}
+			{nameDialog === "create" && (
+				<ProfileNameModal
+					title="Name the new profile"
+					confirmLabel="Create"
+					initialName="New profile"
+					onClose={() => setNameDialog(null)}
+					onConfirm={handleCreate}
 				/>
 			)}
 		</AppModal>

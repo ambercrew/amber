@@ -7,8 +7,10 @@ use crate::study::entities::study_profile::StudyProfile;
 use crate::study::services::fsrs_optimization_service::FsrsOptimization;
 use crate::study::services::profile_resolution_service::{EffectiveProfile, ProfileSource};
 use crate::study::services::study_profile_service::StudyProfileFields;
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 use crate::study::value_objects::step_unit::StepUnit;
 
 #[derive(Serialize, Clone)]
@@ -23,9 +25,8 @@ pub struct StudyProfileResponseDto {
     pub fsrs_params: Vec<f32>,
     pub learning_steps: Vec<StepUnit>,
     pub relearning_steps: Vec<StepUnit>,
-    pub initial_interval_multiplier: f32,
-    pub initial_interval_days: f32,
-    pub min_interval_days: f32,
+    pub learning_asset_schedule: ReadingSchedule,
+    pub extract_schedule: ReadingSchedule,
     pub maximum_interval_days: u32,
     pub new_cards_per_day: u32,
     pub leech_threshold: u32,
@@ -34,6 +35,9 @@ pub struct StudyProfileResponseDto {
     pub bury_new_siblings: bool,
     pub bury_review_siblings: bool,
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    pub recall_enabled: bool,
+    pub recall_heading_level: u8,
+    pub recall_min_words: u32,
 }
 
 /// ts-fsrs's own default steps, so a profile without its own reports what the scheduler
@@ -61,18 +65,18 @@ impl From<StudyProfile> for StudyProfileResponseDto {
             name: profile.name,
             is_default: profile.is_default,
             desired_retention: profile.desired_retention,
+            // A profile saved without weights predates FSRS-7, so it keeps scheduling with FSRS-6.
             fsrs_params: profile
                 .fsrs_params
-                .unwrap_or_else(|| fsrs::DEFAULT_PARAMETERS.to_vec()),
+                .unwrap_or_else(|| FsrsVersion::Fsrs6.default_params()),
             learning_steps: profile
                 .learning_steps
                 .unwrap_or_else(default_learning_steps),
             relearning_steps: profile
                 .relearning_steps
                 .unwrap_or_else(default_relearning_steps),
-            initial_interval_multiplier: profile.initial_interval_multiplier,
-            initial_interval_days: profile.initial_interval_days,
-            min_interval_days: profile.min_interval_days,
+            learning_asset_schedule: profile.learning_asset_schedule,
+            extract_schedule: profile.extract_schedule,
             maximum_interval_days: profile.maximum_interval_days,
             new_cards_per_day: profile.new_cards_per_day,
             leech_threshold: profile.leech_threshold,
@@ -81,6 +85,9 @@ impl From<StudyProfile> for StudyProfileResponseDto {
             bury_new_siblings: profile.bury_new_siblings,
             bury_review_siblings: profile.bury_review_siblings,
             priority_inheritance_policy: profile.priority_inheritance_policy,
+            recall_enabled: profile.recall_enabled,
+            recall_heading_level: profile.recall_heading_level,
+            recall_min_words: profile.recall_min_words,
         }
     }
 }
@@ -95,9 +102,8 @@ pub struct StudyProfileRequestDto {
     pub learning_steps: Vec<StepUnit>,
     /// Empty means no steps: lapsed cards go straight back to FSRS's long-term schedule.
     pub relearning_steps: Vec<StepUnit>,
-    pub initial_interval_multiplier: f32,
-    pub initial_interval_days: f32,
-    pub min_interval_days: f32,
+    pub learning_asset_schedule: ReadingSchedule,
+    pub extract_schedule: ReadingSchedule,
     pub maximum_interval_days: u32,
     pub new_cards_per_day: u32,
     pub leech_threshold: u32,
@@ -106,6 +112,9 @@ pub struct StudyProfileRequestDto {
     pub bury_new_siblings: bool,
     pub bury_review_siblings: bool,
     pub priority_inheritance_policy: PriorityInheritancePolicy,
+    pub recall_enabled: bool,
+    pub recall_heading_level: u8,
+    pub recall_min_words: u32,
 }
 
 impl From<StudyProfileRequestDto> for StudyProfileFields {
@@ -116,9 +125,8 @@ impl From<StudyProfileRequestDto> for StudyProfileFields {
             fsrs_params: Some(dto.fsrs_params),
             learning_steps: Some(dto.learning_steps),
             relearning_steps: Some(dto.relearning_steps),
-            initial_interval_multiplier: dto.initial_interval_multiplier,
-            initial_interval_days: dto.initial_interval_days,
-            min_interval_days: dto.min_interval_days,
+            learning_asset_schedule: dto.learning_asset_schedule,
+            extract_schedule: dto.extract_schedule,
             maximum_interval_days: dto.maximum_interval_days,
             new_cards_per_day: dto.new_cards_per_day,
             leech_threshold: dto.leech_threshold,
@@ -127,6 +135,9 @@ impl From<StudyProfileRequestDto> for StudyProfileFields {
             bury_new_siblings: dto.bury_new_siblings,
             bury_review_siblings: dto.bury_review_siblings,
             priority_inheritance_policy: dto.priority_inheritance_policy,
+            recall_enabled: dto.recall_enabled,
+            recall_heading_level: dto.recall_heading_level,
+            recall_min_words: dto.recall_min_words,
         }
     }
 }

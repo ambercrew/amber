@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -6,6 +8,7 @@ use crate::elements::entities::learning_asset::LearningAsset;
 use crate::elements::entities::learning_asset_split::LearningAssetSplit;
 use crate::elements::value_objects::learning_asset_content::LearningAssetContent;
 use crate::elements::value_objects::learning_asset_heading::LearningAssetHeading;
+use crate::elements::value_objects::learning_asset_split_content::LearningAssetSplitContent;
 use crate::elements::value_objects::learning_asset_split_id::LearningAssetSplitId;
 use crate::elements::value_objects::learning_asset_split_meta::LearningAssetSplitMeta;
 use crate::elements::value_objects::learning_asset_split_text::LearningAssetSplitText;
@@ -44,6 +47,17 @@ pub trait LearningAssetRepository: Send + Sync {
         &self,
         learning_asset_id: Uuid,
     ) -> Result<Vec<LearningAssetHeading>, RepositoryError>;
+    /// Each split's `(seq, block_count)`, ordered by `seq`, without reading its content.
+    async fn get_block_counts(
+        &self,
+        learning_asset_id: Uuid,
+    ) -> Result<Vec<(u32, u32)>, RepositoryError>;
+    /// Content of the splits in `seqs`, ordered by `seq`.
+    async fn get_split_contents(
+        &self,
+        learning_asset_id: Uuid,
+        seqs: RangeInclusive<u32>,
+    ) -> Result<Vec<LearningAssetSplitContent>, RepositoryError>;
     /// Where the highlight of `element_id`, an extract or card made from this learning asset, is.
     async fn find_highlight(
         &self,

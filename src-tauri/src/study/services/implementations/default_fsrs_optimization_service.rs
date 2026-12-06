@@ -2,8 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::NaiveDate;
-use fsrs::{FSRSItem, FSRSReview};
+use fsrs::FSRSItem;
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
@@ -13,7 +12,8 @@ use crate::study::services::fsrs_optimization_service::{
     FsrsOptimizationError, FsrsOptimizationService, FsrsTrainingSet,
 };
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
-use crate::study::value_objects::rating::Rating;
+use crate::study::utils::fsrs_reviews::to_fsrs_reviews;
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultFsrsOptimizationService {
@@ -26,6 +26,7 @@ impl FsrsOptimizationService for DefaultFsrsOptimizationService {
     async fn prepare_training_set(
         &self,
         profile_id: Uuid,
+        version: FsrsVersion,
         num_relearning_steps: usize,
     ) -> Result<FsrsTrainingSet, FsrsOptimizationError> {
         let mut logs = self.card_review_log_repository.get_card_histories().await?;
@@ -39,30 +40,33 @@ impl FsrsOptimizationService for DefaultFsrsOptimizationService {
             .await?;
         logs.retain(|log| log.card_id.is_some_and(|id| profile_cards.contains(&id)));
 
-        let items = build_training_items(&logs);
+        let items = build_training_items(&logs, version);
         log::info!(
             "Number of relevant reviews for training is {}.",
             items.len()
         );
 
-        if items.is_empty() {
+        // Same-day reviews alone say nothing about long-term memory, which both versions are fitted to.
+        if !items.iter().any(ends_in_long_term_review) {
             return Err(FsrsOptimizationError::NotEnoughReviews);
         }
         Ok(FsrsTrainingSet {
             items,
+            version,
             num_relearning_steps,
         })
     }
 }
 
-/// One item per review on a later day than the card's previous one, holding the card's history
-/// up to that review, as the FSRS optimizer expects. `logs` must be ordered by card then time.
-fn build_training_items(logs: &[CardReviewLog]) -> Vec<FSRSItem> {
+/// One item per review after a card's first, holding its history up to that review, as the FSRS
+/// optimizer expects. `logs` must be ordered by card then time.
+fn build_training_items(logs: &[CardReviewLog], version: FsrsVersion) -> Vec<FSRSItem> {
     logs.chunk_by(|a, b| a.card_id == b.card_id)
         .flat_map(|card_logs| {
-            let reviews = to_fsrs_reviews(card_logs);
+            let reviews = to_fsrs_reviews(card_logs, version);
             (2..=reviews.len())
-                .filter(|&len| reviews[len - 1].delta_t > 0)
+                // FSRS-6 doesn't model same-day reviews, so it skips them.
+                .filter(|&len| version == FsrsVersion::Fsrs7 || reviews[len - 1].delta_t > 0.0)
                 .map(|len| FSRSItem {
                     reviews: reviews[..len].to_vec(),
                 })
@@ -71,36 +75,16 @@ fn build_training_items(logs: &[CardReviewLog]) -> Vec<FSRSItem> {
         .collect()
 }
 
-/// `delta_t` counts UTC calendar days since the previous review (0 for the first), matching
-/// how ts-fsrs's scheduler counts elapsed days.
-fn to_fsrs_reviews(card_logs: &[CardReviewLog]) -> Vec<FSRSReview> {
-    let mut previous_day: Option<NaiveDate> = None;
-    card_logs
-        .iter()
-        .map(|log| {
-            let day = log.reviewed_at.date_naive();
-            let delta_t = previous_day.map_or(0, |previous| (day - previous).num_days().max(0));
-            previous_day = Some(day);
-            FSRSReview {
-                rating: fsrs_rating(log.rating),
-                delta_t: delta_t as u32,
-            }
-        })
-        .collect()
-}
-
-fn fsrs_rating(rating: Rating) -> u32 {
-    match rating {
-        Rating::Again => 1,
-        Rating::Hard => 2,
-        Rating::Good => 3,
-        Rating::Easy => 4,
-    }
+fn ends_in_long_term_review(item: &FSRSItem) -> bool {
+    item.reviews
+        .last()
+        .is_some_and(|review| review.delta_t >= 1.0)
 }
 
 #[cfg(test)]
 mod tests {
     use chrono::{DateTime, Duration, TimeZone, Utc};
+    use fsrs::FSRSReview;
     use injector::{injector::Injector, register_scope};
 
     use crate::{
@@ -118,6 +102,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::study::value_objects::rating::Rating;
 
     fn noon(day: i64) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap() + Duration::days(day)
@@ -133,7 +118,7 @@ mod tests {
         }
     }
 
-    fn review(rating: u32, delta_t: u32) -> FSRSReview {
+    fn review(rating: u32, delta_t: f32) -> FSRSReview {
         FSRSReview { rating, delta_t }
     }
 
@@ -150,17 +135,17 @@ mod tests {
 
         // Act
 
-        let items = build_training_items(&logs);
+        let items = build_training_items(&logs, FsrsVersion::Fsrs6);
 
         // Assert
 
         assert_eq!(
             vec![
                 FSRSItem {
-                    reviews: vec![review(1, 0), review(3, 1)],
+                    reviews: vec![review(1, 0.0), review(3, 1.0)],
                 },
                 FSRSItem {
-                    reviews: vec![review(1, 0), review(3, 1), review(4, 3)],
+                    reviews: vec![review(1, 0.0), review(3, 1.0), review(4, 3.0)],
                 },
             ],
             items
@@ -176,7 +161,7 @@ mod tests {
 
         // Act
 
-        let items = build_training_items(&logs);
+        let items = build_training_items(&logs, FsrsVersion::Fsrs6);
 
         // Assert
 
@@ -198,13 +183,13 @@ mod tests {
 
         // Act
 
-        let items = build_training_items(&logs);
+        let items = build_training_items(&logs, FsrsVersion::Fsrs6);
 
         // Assert
 
         assert_eq!(
             vec![FSRSItem {
-                reviews: vec![review(3, 0), review(1, 5)],
+                reviews: vec![review(3, 0.0), review(1, 5.0)],
             }],
             items
         );
@@ -229,13 +214,67 @@ mod tests {
 
         // Act
 
-        let items = build_training_items(&logs);
+        let items = build_training_items(&logs, FsrsVersion::Fsrs6);
 
         // Assert
 
         assert_eq!(
             vec![FSRSItem {
-                reviews: vec![review(3, 0), review(3, 1)],
+                reviews: vec![review(3, 0.0), review(3, 1.0)],
+            }],
+            items
+        );
+    }
+
+    #[test]
+    fn build_training_items_fsrs7_keeps_same_day_reviews_with_fractional_days() {
+        // Arrange
+
+        let card = Uuid::new_v4();
+        let mut relearned = log(card, 0, Rating::Good);
+        relearned.reviewed_at += Duration::hours(6);
+        let logs = vec![log(card, 0, Rating::Again), relearned];
+
+        // Act
+
+        let items = build_training_items(&logs, FsrsVersion::Fsrs7);
+
+        // Assert
+
+        assert_eq!(
+            vec![FSRSItem {
+                reviews: vec![review(1, 0.0), review(3, 0.25)],
+            }],
+            items
+        );
+    }
+
+    #[test]
+    fn build_training_items_fsrs7_reviews_across_utc_midnight_count_elapsed_time() {
+        // Arrange
+
+        let card = Uuid::new_v4();
+        let before_midnight = Utc.with_ymd_and_hms(2026, 1, 1, 22, 0, 0).unwrap();
+        let logs = vec![
+            CardReviewLog {
+                reviewed_at: before_midnight,
+                ..log(card, 0, Rating::Good)
+            },
+            CardReviewLog {
+                reviewed_at: before_midnight + Duration::hours(3),
+                ..log(card, 0, Rating::Good)
+            },
+        ];
+
+        // Act
+
+        let items = build_training_items(&logs, FsrsVersion::Fsrs7);
+
+        // Assert
+
+        assert_eq!(
+            vec![FSRSItem {
+                reviews: vec![review(3, 0.0), review(3, 0.125)],
             }],
             items
         );
@@ -271,17 +310,17 @@ mod tests {
 
         // Act
 
-        let items = build_training_items(&logs);
+        let items = build_training_items(&logs, FsrsVersion::Fsrs6);
 
         // Assert
 
         assert_eq!(
             vec![
                 FSRSItem {
-                    reviews: vec![review(3, 0), review(3, 2)],
+                    reviews: vec![review(3, 0.0), review(3, 2.0)],
                 },
                 FSRSItem {
-                    reviews: vec![review(2, 0), review(3, 1)],
+                    reviews: vec![review(2, 0.0), review(3, 1.0)],
                 },
             ],
             items
@@ -325,7 +364,9 @@ mod tests {
 
         // Act
 
-        let result = service.prepare_training_set(profile.id, 1).await;
+        let result = service
+            .prepare_training_set(profile.id, FsrsVersion::Fsrs6, 1)
+            .await;
 
         // Assert
 
@@ -333,5 +374,29 @@ mod tests {
             result,
             Err(FsrsOptimizationError::NotEnoughReviews)
         ));
+    }
+
+    #[test]
+    fn ends_in_long_term_review_fsrs7_same_day_items_returns_false() {
+        // Arrange
+
+        let card_id = Uuid::new_v4();
+        let logs = vec![
+            log(card_id, 0, Rating::Again),
+            CardReviewLog {
+                reviewed_at: noon(0) + Duration::minutes(10),
+                ..log(card_id, 0, Rating::Good)
+            },
+        ];
+        let items = build_training_items(&logs, FsrsVersion::Fsrs7);
+
+        // Act
+
+        let has_long_term = items.iter().any(ends_in_long_term_review);
+
+        // Assert
+
+        assert!(!items.is_empty());
+        assert!(!has_long_term);
     }
 }

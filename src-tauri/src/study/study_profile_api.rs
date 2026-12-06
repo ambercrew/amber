@@ -16,6 +16,7 @@ use crate::study::services::fsrs_optimization_service::{
 };
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
 use crate::study::services::study_profile_service::StudyProfileService;
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 use injector::injector::Injector;
 
 #[tauri::command]
@@ -173,6 +174,7 @@ pub async fn get_effective_study_profile(
 pub async fn optimize_study_profile_fsrs_params(
     injector: State<'_, Arc<Injector>>,
     id: Uuid,
+    fsrs_version: FsrsVersion,
     relearning_step_count: usize,
 ) -> Result<OptimizedFsrsParamsResponseDto, ApiError> {
     let training_set = {
@@ -180,7 +182,7 @@ pub async fn optimize_study_profile_fsrs_params(
         scope
             .resolve::<dyn FsrsOptimizationService>()
             .await
-            .prepare_training_set(id, relearning_step_count)
+            .prepare_training_set(id, fsrs_version, relearning_step_count)
             .await?
     }; // Dropping the scope releases its read transaction before the long training run.
     Ok(train_fsrs_params(training_set).await?.into())

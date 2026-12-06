@@ -164,7 +164,7 @@ impl ElementCreationService for DefaultElementCreationService {
                 modified_at: now,
             },
             read_point: ReadingPosition::default(),
-            interval_multiplier: profile.initial_interval_multiplier,
+            interval_multiplier: profile.learning_asset_schedule.initial_interval_multiplier,
         };
         let content = match dto.r#type {
             LearningAssetType::Pdf => {
@@ -236,7 +236,7 @@ impl ElementCreationService for DefaultElementCreationService {
                 modified_at: now,
             },
             content: self.asset_service.ingest_content(dto.content).await?,
-            interval_multiplier: profile.initial_interval_multiplier,
+            interval_multiplier: profile.extract_schedule.initial_interval_multiplier,
         };
         let element = MetaNodeDto::from(extract.meta());
         self.extract_repository.create(extract).await?;
@@ -470,7 +470,7 @@ impl DefaultElementCreationService {
 
         let review = LearningAssetReview {
             element_id,
-            due: due_from_today(profile.initial_interval_days),
+            due: due_from_today(profile.reading_schedule(element_id).initial_interval_days),
             interval_days: 0.0,
             last_reviewed: None,
             finished_at: None,
@@ -519,6 +519,7 @@ mod tests {
     use crate::study::value_objects::priority_inheritance_policy::{
         Placement, PriorityInheritancePolicy,
     };
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
 
@@ -675,9 +676,14 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.2,
-            initial_interval_days,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule {
+                initial_interval_days,
+                ..ReadingSchedule::LEARNING_ASSET_DEFAULT
+            },
+            extract_schedule: ReadingSchedule {
+                initial_interval_days,
+                ..ReadingSchedule::EXTRACT_DEFAULT
+            },
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
@@ -686,6 +692,9 @@ mod tests {
             card_initial_interval_days,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         };
         profile_repo.create(&profile).await.unwrap();
@@ -707,9 +716,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.2,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
@@ -718,6 +726,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy,
         };
         profile_repo.create(&profile).await.unwrap();
@@ -965,9 +976,10 @@ mod tests {
         assert_eq!(NameSource::Manual, meta.name_source);
     }
 
-    async fn create_test_profile_with_interval_multiplier(
+    async fn create_test_profile_with_schedules(
         scope: &injector::injector_scope::InjectorScope<'_>,
-        initial_interval_multiplier: f32,
+        learning_asset_schedule: ReadingSchedule,
+        extract_schedule: ReadingSchedule,
     ) -> Uuid {
         let profile_repo = scope.resolve::<dyn StudyProfileRepository>().await;
         let profile = StudyProfile {
@@ -980,9 +992,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule,
+            extract_schedule,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
@@ -991,6 +1002,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         };
         profile_repo.create(&profile).await.unwrap();
@@ -1003,7 +1017,16 @@ mod tests {
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
-        create_test_profile_with_interval_multiplier(&scope, 1.5).await;
+        let learning_asset_schedule = ReadingSchedule {
+            initial_interval_multiplier: 1.5,
+            ..ReadingSchedule::LEARNING_ASSET_DEFAULT
+        };
+        create_test_profile_with_schedules(
+            &scope,
+            learning_asset_schedule,
+            ReadingSchedule::EXTRACT_DEFAULT,
+        )
+        .await;
         let service = create_service(&scope).await;
         let dto = CreateLearningAssetDto {
             id: Uuid::new_v4(),
@@ -1033,12 +1056,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_extract_valid_dto_seeds_interval_multiplier_from_profile() {
+    async fn create_extract_valid_dto_seeds_interval_multiplier_from_extract_schedule() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
-        create_test_profile_with_interval_multiplier(&scope, 1.5).await;
+        let extract_schedule = ReadingSchedule {
+            initial_interval_multiplier: 1.5,
+            ..ReadingSchedule::EXTRACT_DEFAULT
+        };
+        create_test_profile_with_schedules(
+            &scope,
+            ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule,
+        )
+        .await;
         let service = create_service(&scope).await;
         let dto = CreateExtractDto {
             id: Uuid::new_v4(),
@@ -1060,6 +1092,46 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(1.5, extract.interval_multiplier);
+    }
+
+    #[tokio::test]
+    async fn create_extract_creates_review_due_today_plus_extract_initial_interval() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let extract_schedule = ReadingSchedule {
+            initial_interval_days: 4.0,
+            ..ReadingSchedule::EXTRACT_DEFAULT
+        };
+        create_test_profile_with_schedules(
+            &scope,
+            ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule,
+        )
+        .await;
+        let service = create_service(&scope).await;
+        let dto = CreateExtractDto {
+            id: Uuid::new_v4(),
+            meta: dto_meta(None),
+            content: String::new(),
+        };
+        let element_id = ElementId::Extract(dto.id);
+
+        // Act
+
+        service.create_extract(dto).await.unwrap();
+
+        // Assert
+
+        let review = scope
+            .resolve::<dyn LearningAssetReviewRepository>()
+            .await
+            .get_by_element_id(element_id.id())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(due_from_today(4.0), review.due);
     }
 
     #[tokio::test]

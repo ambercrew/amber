@@ -1,4 +1,5 @@
 use rig::DynModel;
+use rig::agent::AgentBuilder;
 use rig::operation::Completion;
 
 #[cfg(not(test))]
@@ -11,6 +12,9 @@ use rig::providers::{
 
 #[cfg(test)]
 use crate::ai_integration::clients::mock_client::MockClient;
+
+/// Every AI call's temperature: the assistant's, title generation's and the recall coach's.
+const DEFAULT_TEMPERATURE: f64 = 0.5;
 
 /// The client of the provider picked in settings, building its models.
 pub enum MultiClient {
@@ -64,8 +68,18 @@ impl MultiClient {
         }
     }
 
+    /// An agent on `model` with Amber's defaults, the temperature only where the provider takes one.
+    pub fn agent(&self, model: impl Into<String>) -> AgentBuilder {
+        let builder = AgentBuilder::new(self.completion(model));
+        if self.supports_temperature() {
+            builder.temperature(DEFAULT_TEMPERATURE)
+        } else {
+            builder
+        }
+    }
+
     /// OpenAI's reasoning models reject `temperature`, so it's left at the model's default.
-    pub fn supports_temperature(&self) -> bool {
+    fn supports_temperature(&self) -> bool {
         #[cfg(not(test))]
         return !matches!(self, Self::OpenAI(_));
         #[cfg(test)]

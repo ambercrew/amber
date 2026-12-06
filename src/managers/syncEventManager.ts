@@ -1,6 +1,8 @@
+import { ChangedKeys } from "../utils/syncChangedKeys";
+
 /** What `PostSyncComplete` listeners learn: the changed rows' keys, or `null` when unknown (too many, or the sync failed). */
 export interface SyncResult {
-	changedKeys: string[] | null;
+	changedKeys: ChangedKeys | null;
 }
 
 type SyncEventListenerCallback = (result?: SyncResult) => Promise<unknown>;

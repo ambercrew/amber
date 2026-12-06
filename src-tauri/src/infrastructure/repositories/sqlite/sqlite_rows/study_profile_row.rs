@@ -3,12 +3,15 @@ use uuid::fmt::Hyphenated;
 
 use crate::study::entities::study_profile::{
     DEFAULT_LEECH_THRESHOLD, DEFAULT_MAXIMUM_INTERVAL_DAYS, DEFAULT_NEW_CARDS_PER_DAY,
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, StudyProfile,
+    DEFAULT_RECALL_HEADING_LEVEL, DEFAULT_RECALL_MIN_WORDS, MAX_LEECH_THRESHOLD,
+    MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, MAX_RECALL_HEADING_LEVEL,
+    MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::priority_inheritance_policy::{
     Placement, PriorityInheritancePolicy,
 };
+use crate::study::value_objects::reading_schedule::ReadingSchedule;
 
 pub struct StudyProfileRow {
     pub id: Hyphenated,
@@ -23,6 +26,9 @@ pub struct StudyProfileRow {
     pub initial_interval_multiplier: f64,
     pub initial_interval_days: f64,
     pub min_interval_days: f64,
+    pub extract_initial_interval_multiplier: f64,
+    pub extract_initial_interval_days: f64,
+    pub extract_min_interval_days: f64,
     pub maximum_interval_days: i64,
     pub new_cards_per_day: i64,
     pub leech_threshold: i64,
@@ -33,6 +39,9 @@ pub struct StudyProfileRow {
     pub priority_inheritance_placement: Option<String>,
     pub priority_inheritance_percentile: Option<f64>,
     pub priority_inheritance_ceiling_percentile: Option<f64>,
+    pub recall_enabled: bool,
+    pub recall_heading_level: i64,
+    pub recall_min_words: i64,
 }
 
 impl From<StudyProfileRow> for StudyProfile {
@@ -53,9 +62,16 @@ impl From<StudyProfileRow> for StudyProfile {
             relearning_steps: row
                 .relearning_steps
                 .map(|json| serde_json::from_str(&json).expect("Invalid relearning_steps JSON")),
-            initial_interval_multiplier: row.initial_interval_multiplier as f32,
-            initial_interval_days: row.initial_interval_days as f32,
-            min_interval_days: row.min_interval_days as f32,
+            learning_asset_schedule: ReadingSchedule {
+                initial_interval_multiplier: row.initial_interval_multiplier as f32,
+                initial_interval_days: row.initial_interval_days as f32,
+                min_interval_days: row.min_interval_days as f32,
+            },
+            extract_schedule: ReadingSchedule {
+                initial_interval_multiplier: row.extract_initial_interval_multiplier as f32,
+                initial_interval_days: row.extract_initial_interval_days as f32,
+                min_interval_days: row.extract_min_interval_days as f32,
+            },
             maximum_interval_days: maximum_interval_from_column(row.maximum_interval_days),
             new_cards_per_day: count_from_column(
                 row.new_cards_per_day,
@@ -78,6 +94,16 @@ impl From<StudyProfileRow> for StudyProfile {
                 ),
                 ceiling_percentile: row.priority_inheritance_ceiling_percentile,
             },
+            recall_enabled: row.recall_enabled,
+            recall_heading_level: u8::try_from(row.recall_heading_level)
+                .ok()
+                .filter(|level| (1..=MAX_RECALL_HEADING_LEVEL).contains(level))
+                .unwrap_or(DEFAULT_RECALL_HEADING_LEVEL),
+            recall_min_words: count_from_column(
+                row.recall_min_words,
+                MAX_RECALL_MIN_WORDS,
+                DEFAULT_RECALL_MIN_WORDS,
+            ),
         }
     }
 }

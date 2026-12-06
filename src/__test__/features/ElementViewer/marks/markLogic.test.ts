@@ -249,7 +249,7 @@ describe("setMarkLabel", () => {
 
 		// Act
 
-		const actual = setMarkLabel(1, progress);
+		const actual = setMarkLabel(1, false, progress);
 
 		// Assert
 
@@ -263,11 +263,25 @@ describe("setMarkLabel", () => {
 
 		// Act
 
-		const actual = setMarkLabel(2, progress);
+		const actual = setMarkLabel(2, true, progress);
 
 		// Assert
 
 		expect(actual).toBe("Move mark 2 here (now 50% through)");
+	});
+
+	it("Should still offer to move the mark when it's set but its position is unknown", () => {
+		// Arrange
+
+		const progress = null;
+
+		// Act
+
+		const actual = setMarkLabel(3, true, progress);
+
+		// Assert
+
+		expect(actual).toBe("Move mark 3 here");
 	});
 });
 

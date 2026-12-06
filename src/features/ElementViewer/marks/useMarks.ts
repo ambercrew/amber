@@ -18,8 +18,8 @@ import { ReadingPosition } from "../../../types/elements/readingPosition";
 import { useReadingCommand } from "../../../commands/readingCommands";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import {
-	markSlotsChanged,
-	markSlotsCleared,
+	openMarksChanged,
+	openMarksCleared,
 } from "../../../stores/app/appReducer";
 import { findMark, withMark } from "./markLogic";
 import { showMarkUndoNotification } from "./markUndoNotification";
@@ -30,6 +30,8 @@ interface Props {
 	resolveSetAnchor: () => ReadingPosition | null;
 	/** Scrolls to a set mark's anchor. */
 	goTo: (anchor: ReadingPosition, slot: MarkSlot) => void;
+	/** How far through the learning asset `anchor` sits, from 0 to 1, or `null` if unknown. */
+	progressOf: (anchor: ReadingPosition) => number | null;
 }
 
 /** Loads a learning asset's marks and handles the set/go-to mark commands, the only things that move them.
@@ -38,6 +40,7 @@ export function useMarks({
 	learningAssetId,
 	resolveSetAnchor,
 	goTo,
+	progressOf,
 }: Props): LearningAssetMark[] {
 	const [marks, setMarks] = useState<LearningAssetMark[]>([]);
 	const marksRef = useRef(marks);
@@ -45,18 +48,21 @@ export function useMarks({
 		marksRef.current = marks;
 	}, [marks]);
 
-	// Published for the header's quick settings, which offers going to the set ones.
+	// Published for the header's quick settings, which labels them as the right-click menu does.
 	const dispatch = useAppDispatch();
 	useEffect(() => {
 		dispatch(
-			markSlotsChanged({
+			openMarksChanged({
 				learningAssetId,
-				slots: marks.map(mark => mark.slot),
+				marks: marks.map(mark => ({
+					slot: mark.slot,
+					progress: progressOf(mark.anchor),
+				})),
 			}),
 		);
-	}, [dispatch, learningAssetId, marks]);
+	}, [dispatch, learningAssetId, marks, progressOf]);
 	useEffect(
-		() => () => void dispatch(markSlotsCleared(learningAssetId)),
+		() => () => void dispatch(openMarksCleared(learningAssetId)),
 		[dispatch, learningAssetId],
 	);
 

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
+use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::card_review_row::CardReviewRow;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::study::entities::card_review::CardReview;
@@ -32,6 +33,7 @@ impl CardReviewRepository for SqliteCardReviewRepository {
                 card_id as "card_id: _",
                 due as "due: _",
                 stability,
+                stability_fast,
                 difficulty,
                 reps,
                 lapses,
@@ -59,6 +61,7 @@ impl CardReviewRepository for SqliteCardReviewRepository {
                 card_id as "card_id: _",
                 due as "due: _",
                 stability,
+                stability_fast,
                 difficulty,
                 reps,
                 lapses,
@@ -67,6 +70,40 @@ impl CardReviewRepository for SqliteCardReviewRepository {
                 scheduled_days,
                 learning_steps
             FROM card_reviews"#
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn get_under(&self, element_ids: &[Uuid]) -> Result<Vec<CardReview>, RepositoryError> {
+        let ids = ids_json(element_ids.iter().copied());
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let rows = sqlx::query_as!(
+            CardReviewRow,
+            r#"WITH RECURSIVE subtree(id) AS (
+                   SELECT value FROM json_each($1)
+                   UNION
+                   SELECT child.element_id FROM meta child JOIN subtree ON child.parent_id = subtree.id
+               )
+               SELECT
+                card_id as "card_id: _",
+                due as "due: _",
+                stability,
+                stability_fast,
+                difficulty,
+                reps,
+                lapses,
+                state,
+                last_reviewed as "last_reviewed: _",
+                scheduled_days,
+                learning_steps
+            FROM card_reviews
+            WHERE card_id IN (SELECT id FROM subtree)"#,
+            ids
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -151,11 +188,12 @@ impl CardReviewRepository for SqliteCardReviewRepository {
         sqlx::query!(
             r#"INSERT INTO card_reviews
                 (card_id, due, stability, difficulty, reps, lapses, state, last_reviewed,
-                 scheduled_days, learning_steps)
-            VALUES ($1, datetime($2), $3, $4, $5, $6, $7, datetime($8), $9, $10)
+                 scheduled_days, learning_steps, stability_fast)
+            VALUES ($1, datetime($2), $3, $4, $5, $6, $7, datetime($8), $9, $10, $11)
             ON CONFLICT (card_id) DO UPDATE SET
                 due = excluded.due,
                 stability = excluded.stability,
+                stability_fast = excluded.stability_fast,
                 difficulty = excluded.difficulty,
                 reps = excluded.reps,
                 lapses = excluded.lapses,
@@ -173,6 +211,7 @@ impl CardReviewRepository for SqliteCardReviewRepository {
             review.last_reviewed,
             review.scheduled_days,
             review.learning_steps,
+            review.stability_fast,
         )
         .execute(&mut *tx)
         .await?;
@@ -282,6 +321,7 @@ mod tests {
             card_id,
             due: Utc::now(),
             stability: 1.0,
+            stability_fast: 1.0,
             difficulty: 5.0,
             reps: 1,
             lapses: 0,

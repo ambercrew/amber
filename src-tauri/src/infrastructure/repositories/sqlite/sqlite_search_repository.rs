@@ -578,6 +578,7 @@ fn element_type_string(node_type: &ElementNodeType) -> String {
 mod tests {
     use crate::elements::value_objects::name_source::NameSource;
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
@@ -697,9 +698,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.0,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
@@ -708,6 +708,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         };
         study_profile_repository.create(&profile).await.unwrap();
@@ -976,6 +979,7 @@ mod tests {
                 card_id: card_id.id(),
                 due,
                 stability: 1.0,
+                stability_fast: 1.0,
                 difficulty: 1.0,
                 reps: 0,
                 lapses: 0,
@@ -1839,6 +1843,7 @@ mod tests {
                 card_id: due_today_id.id(),
                 due: Utc::now(),
                 stability: 1.0,
+                stability_fast: 1.0,
                 difficulty: 1.0,
                 reps: 0,
                 lapses: 0,
@@ -1854,6 +1859,7 @@ mod tests {
                 card_id: due_later_id.id(),
                 due: Utc::now() + Duration::days(10),
                 stability: 1.0,
+                stability_fast: 1.0,
                 difficulty: 1.0,
                 reps: 0,
                 lapses: 0,
@@ -1911,6 +1917,7 @@ mod tests {
                 card_id: due_soon_id.id(),
                 due: Utc::now() + Duration::days(2),
                 stability: 1.0,
+                stability_fast: 1.0,
                 difficulty: 1.0,
                 reps: 0,
                 lapses: 0,
@@ -1926,6 +1933,7 @@ mod tests {
                 card_id: due_far_id.id(),
                 due: Utc::now() + Duration::days(30),
                 stability: 1.0,
+                stability_fast: 1.0,
                 difficulty: 1.0,
                 reps: 0,
                 lapses: 0,
@@ -2691,6 +2699,7 @@ mod tests {
                         card_id,
                         due: Utc::now() + due_in,
                         stability: 1.0,
+                        stability_fast: 1.0,
                         difficulty: 1.0,
                         reps: 0,
                         lapses: 0,

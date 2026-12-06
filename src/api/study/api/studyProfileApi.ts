@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ElementId } from "../../../types/elements/elementId";
+import { FsrsVersion } from "../dto/fsrsVersion";
 import {
 	EffectiveProfileDto,
 	OptimizedFsrsParamsDto,
@@ -65,10 +66,12 @@ export function getEffectiveStudyProfile(
 
 export function optimizeStudyProfileFsrsParams(
 	id: string,
+	fsrsVersion: FsrsVersion,
 	relearningStepCount: number,
 ): Promise<OptimizedFsrsParamsDto> {
 	return invoke("optimize_study_profile_fsrs_params", {
 		id,
+		fsrsVersion,
 		relearningStepCount,
 	});
 }

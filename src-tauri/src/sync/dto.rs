@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 
 use crate::sync::value_objects::sync_outcome::SyncOutcome;
@@ -5,17 +7,24 @@ use crate::sync::value_objects::sync_outcome::SyncOutcome;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncResponseDto {
-    /// The first primary key value of each row the sync changed (an element's id for its rows), or
-    /// `None` when too many changed to list.
-    pub changed_keys: Option<Vec<String>>,
+    /// Per table, the first primary key value of each row the sync changed (an element's id for its
+    /// rows), or `None` when too many changed to list.
+    pub changed_keys: Option<BTreeMap<String, Vec<String>>>,
 }
 
 impl From<SyncOutcome> for SyncResponseDto {
     fn from(outcome: SyncOutcome) -> Self {
-        let changed_keys = outcome.changed_row_ids.map(|row_ids| {
-            let mut keys: Vec<String> = row_ids.iter().filter_map(|id| first_key(id)).collect();
-            keys.sort_unstable();
-            keys.dedup();
+        let changed_keys = outcome.changed_rows.map(|rows| {
+            let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for row in rows {
+                if let Some(key) = first_key(&row.row_id) {
+                    keys.entry(row.tbl).or_default().push(key);
+                }
+            }
+            for table_keys in keys.values_mut() {
+                table_keys.sort_unstable();
+                table_keys.dedup();
+            }
             keys
         });
         Self { changed_keys }
@@ -36,16 +45,25 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use crate::sync::value_objects::sync_outcome::ChangedRow;
+
+    fn row(tbl: &str, row_id: &str) -> ChangedRow {
+        ChangedRow {
+            tbl: tbl.to_string(),
+            row_id: row_id.to_string(),
+        }
+    }
 
     #[test]
-    fn from_composite_and_single_keys_returns_distinct_first_keys() {
+    fn from_composite_and_single_keys_returns_distinct_first_keys_per_table() {
         // Arrange
 
         let outcome = SyncOutcome {
-            changed_row_ids: Some(HashSet::from([
-                r#"["a"]"#.to_string(),
-                r#"["a","tag"]"#.to_string(),
-                r#"[7]"#.to_string(),
+            changed_rows: Some(HashSet::from([
+                row("meta", r#"["a"]"#),
+                row("element_tags", r#"["a","tag"]"#),
+                row("element_tags", r#"["a","other"]"#),
+                row("meta", r#"[7]"#),
             ])),
         };
 
@@ -56,7 +74,10 @@ mod tests {
         // Assert
 
         assert_eq!(
-            Some(vec!["7".to_string(), "a".to_string()]),
+            Some(BTreeMap::from([
+                ("element_tags".to_string(), vec!["a".to_string()]),
+                ("meta".to_string(), vec!["7".to_string(), "a".to_string()]),
+            ])),
             actual.changed_keys
         );
     }
@@ -65,9 +86,7 @@ mod tests {
     fn from_too_many_rows_returns_none() {
         // Arrange
 
-        let outcome = SyncOutcome {
-            changed_row_ids: None,
-        };
+        let outcome = SyncOutcome { changed_rows: None };
 
         // Act
 

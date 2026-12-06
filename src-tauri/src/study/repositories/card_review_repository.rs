@@ -15,6 +15,9 @@ pub trait CardReviewRepository: Send + Sync {
     /// Every card's review state, in one query.
     async fn get_all(&self) -> Result<Vec<CardReview>, RepositoryError>;
 
+    /// The review states of the cards among `element_ids` or under them in the tree.
+    async fn get_under(&self, element_ids: &[Uuid]) -> Result<Vec<CardReview>, RepositoryError>;
+
     /// When each card's due date was last moved without a review, for the cards ever moved so.
     async fn get_due_moved_times(&self) -> Result<HashMap<Uuid, DateTime<Utc>>, RepositoryError>;
 

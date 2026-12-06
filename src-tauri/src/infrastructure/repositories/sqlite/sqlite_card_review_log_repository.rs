@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::common::repository_error::RepositoryError;
+use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::study::entities::card_review_log::CardReviewLog;
 use crate::study::repositories::card_review_log_repository::CardReviewLogRepository;
@@ -53,6 +54,44 @@ impl CardReviewLogRepository for SqliteCardReviewLogRepository {
             FROM card_review_logs
             WHERE card_id IS NOT NULL
             ORDER BY card_id, reviewed_at, rowid"#,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| CardReviewLog {
+                id: row.id.into_uuid(),
+                card_id: row.card_id.map(|id| id.into_uuid()),
+                reviewed_at: row.reviewed_at,
+                rating: Rating::from(row.rating.as_str()),
+                duration_ms: row.duration_ms,
+            })
+            .collect())
+    }
+
+    async fn get_card_histories_of(
+        &self,
+        card_ids: &[Uuid],
+    ) -> Result<Vec<CardReviewLog>, RepositoryError> {
+        if card_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let ids = ids_json(card_ids.iter().copied());
+        let rows = sqlx::query!(
+            r#"SELECT
+                id AS "id!: uuid::fmt::Hyphenated",
+                card_id AS "card_id: uuid::fmt::Hyphenated",
+                reviewed_at AS "reviewed_at!: DateTime<Utc>",
+                rating AS "rating!: String",
+                duration_ms AS "duration_ms: u32"
+            FROM card_review_logs
+            WHERE card_id IN (SELECT value FROM json_each($1))
+            ORDER BY card_id, reviewed_at, rowid"#,
+            ids,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -290,6 +329,7 @@ mod tests {
                 card_id: reset,
                 due: now,
                 stability: 0.0,
+                stability_fast: 0.0,
                 difficulty: 0.0,
                 reps: 0,
                 lapses: 0,

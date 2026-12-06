@@ -20,6 +20,7 @@ import {
 	GraduationCapIcon,
 	HouseIcon,
 	Icon,
+	LightbulbIcon,
 	ListMagnifyingGlassIcon,
 	MagnifyingGlassIcon,
 	MagicWandIcon,
@@ -72,6 +73,8 @@ export const ELEMENT_STATUS_ICONS: Record<ElementStatus, Icon> = {
 
 // Read point and marks in a learning asset's reading view: a bookmark where you stopped, flags you plant.
 export const ReadPointIcon = BookmarkSimpleIcon;
+/** Recall checkpoints: the card after a section and its markers beside the text. */
+export const RecallIcon = LightbulbIcon;
 export const MarkIcon = FlagIcon;
 /** Going to the read point or a mark; setting one uses its own icon. */
 export const GoToIcon = ArrowRightIcon;

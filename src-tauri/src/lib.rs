@@ -13,6 +13,7 @@ mod import;
 mod infrastructure;
 mod local_configurations;
 mod main_window;
+mod recall;
 mod saved_searches;
 mod search;
 mod secrets;
@@ -40,6 +41,7 @@ use common::common_api::*;
 use elements::elements_api::*;
 use image_occlusion::image_occlusion_api::*;
 use import::import_api::*;
+use recall::recall_api::*;
 use saved_searches::saved_searches_api::*;
 use search::search_api::*;
 use settings::settings_api::*;
@@ -324,6 +326,11 @@ pub async fn run() {
             create_ai_prompt,
             update_ai_prompt,
             delete_ai_prompt,
+            get_recall_feedback,
+            // Recall checkpoints
+            get_recall_sections,
+            get_recall_checkpoints,
+            save_recall_checkpoint,
             // Sync
             sync,
             // Common

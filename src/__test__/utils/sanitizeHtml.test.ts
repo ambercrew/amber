@@ -167,20 +167,27 @@ describe("sanitizeHtml", () => {
 });
 
 describe("sanitizeBody", () => {
-	it("Should keep every block when the body has more blocks than a call takes arguments", () => {
-		// Arrange
+	// Needs more blocks than V8's ~125k argument limit, which takes jsdom seconds, more under a full parallel run.
+	it(
+		"Should keep every block when the body has more blocks than a call takes arguments",
+		{
+			timeout: 60_000,
+		},
+		() => {
+			// Arrange
 
-		const doc = document.implementation.createHTMLDocument();
-		doc.body.innerHTML = "<p>a</p>".repeat(200_000);
+			const doc = document.implementation.createHTMLDocument();
+			doc.body.innerHTML = "<p>a</p>".repeat(200_000);
 
-		// Act
+			// Act
 
-		const actual = sanitizeBody(doc.body);
+			const actual = sanitizeBody(doc.body);
 
-		// Assert
+			// Assert
 
-		expect(actual.childElementCount).toBe(200_000);
-	});
+			expect(actual.childElementCount).toBe(200_000);
+		},
+	);
 
 	it("Should drop disallowed tags and keep their content", () => {
 		// Arrange

@@ -68,6 +68,20 @@ settings tab. Tests only compile the mock client, so build with `cargo build --f
 it in `npm run tauri dev`. There are no embeddings: uploaded files and the open element are searched
 by text (`search_documents`, `search_open_element`), so a provider only needs chat completions.
 
+## Recall checkpoints
+
+The reader's recall checkpoints (`recall` skill) use `RecallCoach`, not the chat: one
+structured call (rig's `ExtractorBuilder`, as chat titles do) to check a recall against its section,
+with its schema in `json_schemas/recall_feedback.rs` and preamble in `prompts.rs`. It returns
+points only, no cards or quiz: each point's quote, whole sentences, is the passage the reader selects
+and extracts themselves. The section's text comes from the saved splits (`RecallSectionService`),
+never from the request. Every quote the model gives is located in the section (`recall/utils/quote_locator.rs`):
+a feedback point whose quote isn't there is dropped, so feedback never points at text that doesn't
+exist. The model's answer (`json_schemas`' `RecallFeedback`) becomes `recall`'s `RecallFeedback`, each
+point with the block its quote starts in, which is what a checkpoint's attempts save. The prompt judges generously, as a nitpicking coach discourages recalling: it flags only what would leave a gap or a wrong belief, counts a vague but right idea as recalled, treats its caps as limits rather than targets (small models fill them), and lists a half-right idea's missing part as missed, not incorrect. It skips asides and calls to action, the summary names only what the points list (a gap or error mentioned only there gets no marker or link), and a retry lists an error still in the writing again, as models otherwise treat one flagged before as known. It counts something explained along the way (a term, tool, notation or side example) as a detail unless the section is about it, and gives each idea one point (never covered and missed at once). Quotes are capped at about 40 words, and `checked_feedback` drops a point whose quote passes `MAX_QUOTE_WORDS`, as a whole passage is too much to extract. Keep its wording field-neutral: readers study anything, not just programming. A partly right idea is covered, and only a left-out part that's an important idea of its own is missed; the two rules once pulled opposite ways and the model flipped between them. Earlier tries are sent with their feedback's points (`EarlierRecallTryDto`, without quotes), so a retry is judged the same way as before: what was credited stays credited, only new writing can be a new error, and its missed points come only from the earlier feedback's list (missed and still missing, or covered and slipped out), so writing more never surfaces new gaps. Its summary leads with what's been added, from an example sentence, which models follow better than an instruction. Keep the caps in `default_recall_coach.rs` in step with the prompts. An empty recall is
+sent as an explicit note (`recall_text`), never an empty tag. `prepare_feedback` does every database read (the section's text, the client) inside the command's scope, which closes before `RecallFeedbackJob::run` asks the model, so no read transaction stays open for a slow local model. It's sent only when the reader asks, so AI being on is its only switch, and it builds its agent with
+`MultiClient::agent`, like every AI call, for the same temperature (left out where OpenAI's reasoning models reject it).
+
 ## Uploaded files
 
 An upload stores its text in `ai_documents` (one row per PDF page, or per file), kept on the

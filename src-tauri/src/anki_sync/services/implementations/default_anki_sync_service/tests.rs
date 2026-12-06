@@ -703,6 +703,7 @@ fn replayed(card_id: Uuid) -> CardReview {
         card_id,
         due: chrono::DateTime::from_timestamp(9_000_000, 0).unwrap(),
         stability: 5.0,
+        stability_fast: 5.0,
         difficulty: 6.0,
         reps: 1,
         lapses: 0,

@@ -16,6 +16,8 @@ import { OPEN_CODE_LANGUAGE_PICKER_COMMAND } from "./codeCommands";
 import { codeLanguageOptions, knownCodeLanguage } from "./codeLanguages";
 
 const INSET_PX = 4;
+// Fits single long names like "reStructuredText"; longer ones wrap in the list, which matches the field.
+const SELECT_WIDTH = 160;
 
 /** The options, plus the block's own language when it isn't one of them. */
 function optionsFor(language: string) {
@@ -153,7 +155,7 @@ export function CodeLanguagePlugin() {
 				ref={inputRef}
 				aria-label="Code language"
 				size="xs"
-				w={120}
+				w={SELECT_WIDTH}
 				maxDropdownHeight={140}
 				searchable
 				allowDeselect={false}

@@ -38,11 +38,13 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
         let placement_percentile = placement.percentile();
         let ceiling_percentile = profile.priority_inheritance_policy.ceiling_percentile;
         let leech_action = profile.leech_action.as_str();
+        let learning_asset_schedule = profile.learning_asset_schedule;
+        let extract_schedule = profile.extract_schedule;
 
         sqlx::query!(
             r#"INSERT INTO study_profiles
-                (id, created_at, modified_at, name, is_default, desired_retention, fsrs_params, learning_steps, relearning_steps, maximum_interval_days, new_cards_per_day, leech_threshold, leech_action, card_initial_interval_days, bury_new_siblings, bury_review_siblings, initial_interval_multiplier, initial_interval_days, min_interval_days, priority_inheritance_placement, priority_inheritance_percentile, priority_inheritance_ceiling_percentile)
-            VALUES ($1, datetime($2), datetime($3), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)"#,
+                (id, created_at, modified_at, name, is_default, desired_retention, fsrs_params, learning_steps, relearning_steps, maximum_interval_days, new_cards_per_day, leech_threshold, leech_action, card_initial_interval_days, bury_new_siblings, bury_review_siblings, initial_interval_multiplier, initial_interval_days, min_interval_days, extract_initial_interval_multiplier, extract_initial_interval_days, extract_min_interval_days, priority_inheritance_placement, priority_inheritance_percentile, priority_inheritance_ceiling_percentile, recall_enabled, recall_heading_level, recall_min_words)
+            VALUES ($1, datetime($2), datetime($3), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)"#,
             profile.id.hyphenated(),
             profile.created_at,
             profile.modified_at,
@@ -59,12 +61,18 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
             profile.card_initial_interval_days,
             profile.bury_new_siblings,
             profile.bury_review_siblings,
-            profile.initial_interval_multiplier,
-            profile.initial_interval_days,
-            profile.min_interval_days,
+            learning_asset_schedule.initial_interval_multiplier,
+            learning_asset_schedule.initial_interval_days,
+            learning_asset_schedule.min_interval_days,
+            extract_schedule.initial_interval_multiplier,
+            extract_schedule.initial_interval_days,
+            extract_schedule.min_interval_days,
             placement_kind,
             placement_percentile,
             ceiling_percentile,
+            profile.recall_enabled,
+            profile.recall_heading_level,
+            profile.recall_min_words,
         )
         .execute(&mut *tx)
         .await?;
@@ -93,6 +101,8 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
         let placement_percentile = placement.percentile();
         let ceiling_percentile = profile.priority_inheritance_policy.ceiling_percentile;
         let leech_action = profile.leech_action.as_str();
+        let learning_asset_schedule = profile.learning_asset_schedule;
+        let extract_schedule = profile.extract_schedule;
 
         sqlx::query!(
             r#"UPDATE study_profiles SET
@@ -112,10 +122,16 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 initial_interval_multiplier = $14,
                 initial_interval_days = $15,
                 min_interval_days = $16,
-                priority_inheritance_placement = $17,
-                priority_inheritance_percentile = $18,
-                priority_inheritance_ceiling_percentile = $19
-            WHERE id = $20"#,
+                extract_initial_interval_multiplier = $17,
+                extract_initial_interval_days = $18,
+                extract_min_interval_days = $19,
+                priority_inheritance_placement = $20,
+                priority_inheritance_percentile = $21,
+                priority_inheritance_ceiling_percentile = $22,
+                recall_enabled = $23,
+                recall_heading_level = $24,
+                recall_min_words = $25
+            WHERE id = $26"#,
             profile.name,
             profile.is_default,
             profile.desired_retention,
@@ -129,12 +145,18 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
             profile.card_initial_interval_days,
             profile.bury_new_siblings,
             profile.bury_review_siblings,
-            profile.initial_interval_multiplier,
-            profile.initial_interval_days,
-            profile.min_interval_days,
+            learning_asset_schedule.initial_interval_multiplier,
+            learning_asset_schedule.initial_interval_days,
+            learning_asset_schedule.min_interval_days,
+            extract_schedule.initial_interval_multiplier,
+            extract_schedule.initial_interval_days,
+            extract_schedule.min_interval_days,
             placement_kind,
             placement_percentile,
             ceiling_percentile,
+            profile.recall_enabled,
+            profile.recall_heading_level,
+            profile.recall_min_words,
             profile.id.hyphenated(),
         )
         .execute(&mut *tx)
@@ -181,9 +203,15 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 initial_interval_multiplier,
                 initial_interval_days,
                 min_interval_days,
+                extract_initial_interval_multiplier,
+                extract_initial_interval_days,
+                extract_min_interval_days,
                 priority_inheritance_placement,
                 priority_inheritance_percentile,
-                priority_inheritance_ceiling_percentile
+                priority_inheritance_ceiling_percentile,
+                recall_enabled as "recall_enabled: bool",
+                recall_heading_level,
+                recall_min_words
             FROM study_profiles
             WHERE id = $1"#,
             id.hyphenated()
@@ -220,9 +248,15 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 initial_interval_multiplier,
                 initial_interval_days,
                 min_interval_days,
+                extract_initial_interval_multiplier,
+                extract_initial_interval_days,
+                extract_min_interval_days,
                 priority_inheritance_placement,
                 priority_inheritance_percentile,
-                priority_inheritance_ceiling_percentile
+                priority_inheritance_ceiling_percentile,
+                recall_enabled as "recall_enabled: bool",
+                recall_heading_level,
+                recall_min_words
             FROM study_profiles
             ORDER BY is_default DESC, created_at ASC"#
         )
@@ -267,9 +301,15 @@ impl StudyProfileRepository for SqliteStudyProfileRepository {
                 initial_interval_multiplier,
                 initial_interval_days,
                 min_interval_days,
+                extract_initial_interval_multiplier,
+                extract_initial_interval_days,
+                extract_min_interval_days,
                 priority_inheritance_placement,
                 priority_inheritance_percentile,
-                priority_inheritance_ceiling_percentile
+                priority_inheritance_ceiling_percentile,
+                recall_enabled as "recall_enabled: bool",
+                recall_heading_level,
+                recall_min_words
             FROM study_profiles
             ORDER BY is_default DESC, created_at ASC
             LIMIT 1"#
@@ -286,6 +326,7 @@ mod tests {
     use crate::study::value_objects::priority_inheritance_policy::{
         Placement, PriorityInheritancePolicy,
     };
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::Utc;
     use injector::{injector::Injector, register_scope};
 
@@ -320,9 +361,12 @@ mod tests {
             fsrs_params: Some(vec![0.1, 0.2]),
             learning_steps: Some(vec![step("1m"), step("10m")]),
             relearning_steps: Some(vec![step("10m")]),
-            initial_interval_multiplier: 1.2,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule {
+                initial_interval_multiplier: 1.5,
+                initial_interval_days: 3.0,
+                min_interval_days: 2.0,
+            },
             maximum_interval_days: 365,
             new_cards_per_day: 5,
             leech_threshold: 4,
@@ -330,6 +374,9 @@ mod tests {
             card_initial_interval_days: 2.5,
             bury_new_siblings: true,
             bury_review_siblings: false,
+            recall_enabled: false,
+            recall_heading_level: 3,
+            recall_min_words: 150,
             priority_inheritance_policy: PriorityInheritancePolicy {
                 placement: Placement::OffsetFromParent {
                     offset_percentile: 15.0,
@@ -359,6 +406,11 @@ mod tests {
         assert_eq!(profile.fsrs_params, actual.fsrs_params);
         assert_eq!(profile.learning_steps, actual.learning_steps);
         assert_eq!(profile.relearning_steps, actual.relearning_steps);
+        assert_eq!(
+            profile.learning_asset_schedule,
+            actual.learning_asset_schedule
+        );
+        assert_eq!(profile.extract_schedule, actual.extract_schedule);
         assert_eq!(profile.maximum_interval_days, actual.maximum_interval_days);
         assert_eq!(profile.new_cards_per_day, actual.new_cards_per_day);
         assert_eq!(profile.leech_threshold, actual.leech_threshold);
@@ -369,6 +421,9 @@ mod tests {
         );
         assert_eq!(profile.bury_new_siblings, actual.bury_new_siblings);
         assert_eq!(profile.bury_review_siblings, actual.bury_review_siblings);
+        assert_eq!(profile.recall_enabled, actual.recall_enabled);
+        assert_eq!(profile.recall_heading_level, actual.recall_heading_level);
+        assert_eq!(profile.recall_min_words, actual.recall_min_words);
         assert_eq!(
             profile.priority_inheritance_policy,
             actual.priority_inheritance_policy

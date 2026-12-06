@@ -31,7 +31,15 @@ export interface ReaderCore {
 	anchors: ReadingAnchors;
 	/** Calls back at most once a frame when what's at the viewport top may have changed: a scroll, or a split mounting after one settles. */
 	onViewportChange: OnViewportChange;
+	/** Calls back with a split's seq each time its edits have been saved; returns the unsubscribe. */
+	onSplitSaved: OnSplitSaved;
+	/** Whether the text is blurred, which the gutter markers follow. */
+	textBlurred: boolean;
+	/** Hides the text while any `owner` asks to; each owner releases its own request. */
+	blurText: (owner: string, blurred: boolean) => void;
 }
+
+export type OnSplitSaved = (listener: (seq: number) => void) => () => void;
 
 export const ReaderCoreContext = createContext<ReaderCore | null>(null);
 

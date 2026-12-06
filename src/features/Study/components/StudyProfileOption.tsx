@@ -1,5 +1,6 @@
-import { Badge, Group, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import { CheckIcon } from "@phosphor-icons/react";
+import DefaultProfileBadge from "./DefaultProfileBadge";
 
 interface StudyProfileOptionProps {
 	label: string;
@@ -23,11 +24,7 @@ function StudyProfileOption({
 					{label}
 				</Text>
 			</Group>
-			{isDefault && (
-				<Badge size="xs" variant="light">
-					Default
-				</Badge>
-			)}
+			{isDefault && <DefaultProfileBadge />}
 		</Group>
 	);
 }

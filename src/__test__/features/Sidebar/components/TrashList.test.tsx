@@ -73,7 +73,7 @@ describe("TrashList", () => {
 
 		// Act
 
-		fireEvent.focus(screen.getByRole("button", { name: "Restore" }));
+		fireEvent.focus(screen.getByRole("button", { name: /^Restore / }));
 
 		// Assert
 

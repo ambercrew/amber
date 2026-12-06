@@ -3,15 +3,20 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
 
+use crate::common::event_manager::EventManager;
 use crate::study::entities::study_profile::StudyProfile;
-use crate::study::services::study_profile_service::StudyProfileService;
+use crate::study::events::element_due_changed_event::emit_element_due_changed;
+use crate::study::events::study_profiles_changed_event::STUDY_PROFILES_CHANGED_EVENT;
+use crate::study::repositories::study_profile_repository::StudyProfileRepository;
 use crate::sync::post_sync_task::{PostSyncTask, PostSyncTaskError};
 
 /// Restores "exactly one default study profile" after a sync, which row-level LWW can break. Picks by
-/// `created_at` and `id`, as `modified_at` is rewritten locally whenever a row is applied.
+/// `created_at` and `id`, as `modified_at` is rewritten locally whenever a row is applied. Doesn't
+/// rebuild memory states: a conflict between two devices' defaults is too rare to be worth it.
 #[derive(ScopeInjectable)]
 pub struct SingleDefaultProfilePostSyncTask {
-    study_profile_service: Arc<dyn StudyProfileService>,
+    study_profile_repository: Arc<dyn StudyProfileRepository>,
+    event_manager: Arc<dyn EventManager>,
 }
 
 #[async_trait]
@@ -21,7 +26,7 @@ impl PostSyncTask for SingleDefaultProfilePostSyncTask {
     }
 
     async fn run(&self) -> Result<(), PostSyncTaskError> {
-        let profiles = self.study_profile_service.list_profiles().await?;
+        let profiles = self.study_profile_repository.get_all().await?;
         let defaults: Vec<&StudyProfile> = profiles
             .iter()
             .filter(|profile| profile.is_default)
@@ -51,9 +56,17 @@ impl PostSyncTask for SingleDefaultProfilePostSyncTask {
             "Post-sync repair: making study profile {} the single default",
             winner.id
         );
-        self.study_profile_service
-            .set_default_profile(winner.id)
+        self.study_profile_repository.clear_default().await?;
+        self.study_profile_repository
+            .update(&StudyProfile {
+                is_default: true,
+                ..winner.clone()
+            })
             .await?;
+        self.event_manager
+            .push(STUDY_PROFILES_CHANGED_EVENT, serde_json::Value::Null)
+            .await;
+        emit_element_due_changed(&self.event_manager).await;
 
         Ok(())
     }
@@ -70,6 +83,7 @@ fn newest<'a>(profiles: impl Iterator<Item = &'a StudyProfile>) -> Option<&'a St
 #[cfg(test)]
 mod tests {
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::{DateTime, TimeZone, Utc};
     use injector::{injector::Injector, register_scope};
     use uuid::Uuid;
@@ -77,8 +91,6 @@ mod tests {
     use crate::elements::repositories::meta_repository::MetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_study_profile_repository::SqliteStudyProfileRepository;
-    use crate::study::repositories::study_profile_repository::StudyProfileRepository;
-    use crate::study::services::implementations::default_study_profile_service::DefaultStudyProfileService;
     use crate::test_utils::create_test_injector;
 
     use super::*;
@@ -90,11 +102,6 @@ mod tests {
             injector,
             dyn StudyProfileRepository,
             SqliteStudyProfileRepository
-        );
-        register_scope!(
-            injector,
-            dyn StudyProfileService,
-            DefaultStudyProfileService
         );
         register_scope!(injector, SingleDefaultProfilePostSyncTask);
         injector
@@ -115,9 +122,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.5,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
@@ -126,6 +132,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         }
     }

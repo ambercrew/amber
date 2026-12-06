@@ -10,19 +10,24 @@ use crate::common::repository_error::RepositoryError;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::entities::study_profile::{
-    MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY, StudyProfile,
+    MAX_INTERVAL_MULTIPLIER, MAX_LEECH_THRESHOLD, MAX_MAXIMUM_INTERVAL_DAYS, MAX_NEW_CARDS_PER_DAY,
+    MAX_RECALL_HEADING_LEVEL, MAX_RECALL_MIN_WORDS, StudyProfile,
 };
 use crate::study::events::element_due_changed_event::emit_element_due_changed;
 use crate::study::events::study_profiles_changed_event::STUDY_PROFILES_CHANGED_EVENT;
 use crate::study::repositories::study_profile_repository::StudyProfileRepository;
+use crate::study::services::card_memory_state_service::CardMemoryStateService;
 use crate::study::services::study_profile_service::{
-    FSRS_PARAM_COUNT, StudyProfileFields, StudyProfileService, StudyProfileServiceError,
+    StudyProfileFields, StudyProfileService, StudyProfileServiceError,
 };
+use crate::study::value_objects::card_weights::CardScope;
+use crate::study::value_objects::fsrs_version::FsrsVersion;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultStudyProfileService {
     study_profile_repository: Arc<dyn StudyProfileRepository>,
     meta_repository: Arc<dyn MetaRepository>,
+    card_memory_state_service: Arc<dyn CardMemoryStateService>,
     event_manager: Arc<dyn EventManager>,
 }
 
@@ -38,7 +43,7 @@ impl StudyProfileService for DefaultStudyProfileService {
     ) -> Result<StudyProfile, StudyProfileServiceError> {
         validate_limits(&fields)?;
         let fsrs_params = validate_fsrs_params(fields.fsrs_params)?
-            .unwrap_or_else(|| fsrs::DEFAULT_PARAMETERS.to_vec());
+            .unwrap_or_else(|| FsrsVersion::Fsrs7.default_params());
         let now = Utc::now();
         let profile = StudyProfile {
             id: Uuid::new_v4(),
@@ -50,9 +55,8 @@ impl StudyProfileService for DefaultStudyProfileService {
             fsrs_params: Some(fsrs_params),
             learning_steps: fields.learning_steps,
             relearning_steps: fields.relearning_steps,
-            initial_interval_multiplier: fields.initial_interval_multiplier,
-            initial_interval_days: fields.initial_interval_days,
-            min_interval_days: fields.min_interval_days,
+            learning_asset_schedule: fields.learning_asset_schedule,
+            extract_schedule: fields.extract_schedule,
             maximum_interval_days: fields.maximum_interval_days,
             new_cards_per_day: fields.new_cards_per_day,
             leech_threshold: fields.leech_threshold,
@@ -61,6 +65,9 @@ impl StudyProfileService for DefaultStudyProfileService {
             bury_new_siblings: fields.bury_new_siblings,
             bury_review_siblings: fields.bury_review_siblings,
             priority_inheritance_policy: fields.priority_inheritance_policy,
+            recall_enabled: fields.recall_enabled,
+            recall_heading_level: fields.recall_heading_level,
+            recall_min_words: fields.recall_min_words,
         };
         self.study_profile_repository.create(&profile).await?;
         self.emit_profiles_changed().await;
@@ -82,14 +89,23 @@ impl StudyProfileService for DefaultStudyProfileService {
         );
         let fsrs_params =
             validate_fsrs_params(fields.fsrs_params)?.or_else(|| existing.fsrs_params.clone());
+        // Only new weights can change memory states, so only they need the cards' weights read first.
+        let weights_before = if fsrs_params != existing.fsrs_params {
+            Some(
+                self.card_memory_state_service
+                    .card_weights(CardScope::All)
+                    .await?,
+            )
+        } else {
+            None
+        };
         let profile = StudyProfile {
             desired_retention: fields.desired_retention,
             fsrs_params,
             learning_steps: fields.learning_steps,
             relearning_steps: fields.relearning_steps,
-            initial_interval_multiplier: fields.initial_interval_multiplier,
-            initial_interval_days: fields.initial_interval_days,
-            min_interval_days: fields.min_interval_days,
+            learning_asset_schedule: fields.learning_asset_schedule,
+            extract_schedule: fields.extract_schedule,
             maximum_interval_days: fields.maximum_interval_days,
             new_cards_per_day: fields.new_cards_per_day,
             leech_threshold: fields.leech_threshold,
@@ -98,9 +114,17 @@ impl StudyProfileService for DefaultStudyProfileService {
             bury_new_siblings: fields.bury_new_siblings,
             bury_review_siblings: fields.bury_review_siblings,
             priority_inheritance_policy: fields.priority_inheritance_policy,
+            recall_enabled: fields.recall_enabled,
+            recall_heading_level: fields.recall_heading_level,
+            recall_min_words: fields.recall_min_words,
             ..existing
         };
         self.study_profile_repository.update(&profile).await?;
+        if let Some(weights_before) = weights_before {
+            self.card_memory_state_service
+                .rebuild_changed(weights_before)
+                .await?;
+        }
         self.emit_profiles_changed().await;
         let queue_settings = (
             profile.new_cards_per_day,
@@ -125,8 +149,16 @@ impl StudyProfileService for DefaultStudyProfileService {
         Ok(profile)
     }
 
-    async fn delete_profile(&self, id: Uuid) -> Result<(), RepositoryError> {
+    async fn delete_profile(&self, id: Uuid) -> Result<(), StudyProfileServiceError> {
+        let weights_before = self
+            .card_memory_state_service
+            .card_weights(CardScope::All)
+            .await?;
         self.study_profile_repository.delete(id).await?;
+        // Its cards now use the default profile's weights.
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
+            .await?;
         self.emit_profiles_changed().await;
         // Its cards now use the default profile's new card allowance.
         emit_element_due_changed(&self.event_manager).await;
@@ -149,13 +181,23 @@ impl StudyProfileService for DefaultStudyProfileService {
         Ok(clone)
     }
 
-    async fn set_default_profile(&self, id: Uuid) -> Result<StudyProfile, RepositoryError> {
+    async fn set_default_profile(
+        &self,
+        id: Uuid,
+    ) -> Result<StudyProfile, StudyProfileServiceError> {
+        let weights_before = self
+            .card_memory_state_service
+            .card_weights(CardScope::All)
+            .await?;
         self.study_profile_repository.clear_default().await?;
         let profile = StudyProfile {
             is_default: true,
             ..self.study_profile_repository.get_by_id(id).await?
         };
         self.study_profile_repository.update(&profile).await?;
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
+            .await?;
         self.emit_profiles_changed().await;
         emit_element_due_changed(&self.event_manager).await;
         Ok(profile)
@@ -165,9 +207,16 @@ impl StudyProfileService for DefaultStudyProfileService {
         &self,
         element_id: ElementId,
         profile_id: Option<Uuid>,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<(), StudyProfileServiceError> {
+        let weights_before = self
+            .card_memory_state_service
+            .card_weights(CardScope::Under(vec![element_id.id()]))
+            .await?;
         self.meta_repository
             .set_study_profile(element_id, profile_id)
+            .await?;
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
             .await?;
         emit_element_due_changed(&self.event_manager).await;
         Ok(())
@@ -177,12 +226,17 @@ impl StudyProfileService for DefaultStudyProfileService {
         &self,
         element_ids: Vec<ElementId>,
         profile_id: Option<Uuid>,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<(), StudyProfileServiceError> {
+        let scope = CardScope::Under(element_ids.iter().map(ElementId::id).collect());
+        let weights_before = self.card_memory_state_service.card_weights(scope).await?;
         for element_id in element_ids {
             self.meta_repository
                 .set_study_profile(element_id, profile_id)
                 .await?;
         }
+        self.card_memory_state_service
+            .rebuild_changed(weights_before)
+            .await?;
         emit_element_due_changed(&self.event_manager).await;
         Ok(())
     }
@@ -200,7 +254,7 @@ fn validate_fsrs_params(
     params: Option<Vec<f32>>,
 ) -> Result<Option<Vec<f32>>, StudyProfileServiceError> {
     match params {
-        Some(params) if params.len() != FSRS_PARAM_COUNT => {
+        Some(params) if FsrsVersion::from_param_count(params.len()).is_none() => {
             Err(StudyProfileServiceError::InvalidFsrsParamCount {
                 actual: params.len(),
             })
@@ -218,11 +272,24 @@ fn validate_limits(fields: &StudyProfileFields) -> Result<(), StudyProfileServic
     // Bounded so adding it to today can't overflow chrono's date range.
     let interval_range = 0.0..=MAX_MAXIMUM_INTERVAL_DAYS as f32;
     for days in [
-        fields.initial_interval_days,
+        fields.learning_asset_schedule.initial_interval_days,
+        fields.extract_schedule.initial_interval_days,
         fields.card_initial_interval_days,
     ] {
         if !interval_range.contains(&days) {
             return Err(StudyProfileServiceError::InvalidInitialInterval { actual: days });
+        }
+    }
+    for schedule in [fields.learning_asset_schedule, fields.extract_schedule] {
+        if !interval_range.contains(&schedule.min_interval_days) {
+            return Err(StudyProfileServiceError::InvalidMinInterval {
+                actual: schedule.min_interval_days,
+            });
+        }
+        if !(0.0..=MAX_INTERVAL_MULTIPLIER).contains(&schedule.initial_interval_multiplier) {
+            return Err(StudyProfileServiceError::InvalidIntervalMultiplier {
+                actual: schedule.initial_interval_multiplier,
+            });
         }
     }
     if fields.new_cards_per_day > MAX_NEW_CARDS_PER_DAY {
@@ -235,6 +302,16 @@ fn validate_limits(fields: &StudyProfileFields) -> Result<(), StudyProfileServic
             actual: fields.leech_threshold,
         });
     }
+    if !(1..=MAX_RECALL_HEADING_LEVEL).contains(&fields.recall_heading_level) {
+        return Err(StudyProfileServiceError::InvalidRecallHeadingLevel {
+            actual: fields.recall_heading_level,
+        });
+    }
+    if fields.recall_min_words > MAX_RECALL_MIN_WORDS {
+        return Err(StudyProfileServiceError::InvalidRecallMinWords {
+            actual: fields.recall_min_words,
+        });
+    }
     Ok(())
 }
 
@@ -242,6 +319,7 @@ fn validate_limits(fields: &StudyProfileFields) -> Result<(), StudyProfileServic
 mod tests {
     use crate::elements::value_objects::name_source::NameSource;
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
 
@@ -249,8 +327,23 @@ mod tests {
         common::event_manager::{EventManager, MockEventManager},
         elements::value_objects::meta::Meta,
         infrastructure::repositories::sqlite::{
+            sqlite_card_review_log_repository::SqliteCardReviewLogRepository,
+            sqlite_card_review_repository::SqliteCardReviewRepository,
             sqlite_meta_repository::SqliteMetaRepository,
             sqlite_study_profile_repository::SqliteStudyProfileRepository,
+        },
+        study::{
+            repositories::{
+                card_review_log_repository::CardReviewLogRepository,
+                card_review_repository::CardReviewRepository,
+            },
+            services::{
+                implementations::{
+                    default_card_memory_state_service::DefaultCardMemoryStateService,
+                    default_profile_resolution_service::DefaultProfileResolutionService,
+                },
+                profile_resolution_service::ProfileResolutionService,
+            },
         },
         test_utils::create_test_injector,
     };
@@ -276,6 +369,26 @@ mod tests {
         );
         register_scope!(
             injector,
+            dyn CardReviewRepository,
+            SqliteCardReviewRepository
+        );
+        register_scope!(
+            injector,
+            dyn CardReviewLogRepository,
+            SqliteCardReviewLogRepository
+        );
+        register_scope!(
+            injector,
+            dyn ProfileResolutionService,
+            DefaultProfileResolutionService
+        );
+        register_scope!(
+            injector,
+            dyn CardMemoryStateService,
+            DefaultCardMemoryStateService
+        );
+        register_scope!(
+            injector,
             dyn StudyProfileService,
             DefaultStudyProfileService
         );
@@ -289,9 +402,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.2,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days: DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
             leech_threshold: crate::study::entities::study_profile::DEFAULT_LEECH_THRESHOLD,
@@ -299,6 +411,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         }
     }
@@ -361,6 +476,7 @@ mod tests {
         let service = DefaultStudyProfileService {
             study_profile_repository: scope.resolve::<dyn StudyProfileRepository>().await,
             meta_repository: scope.resolve::<dyn MetaRepository>().await,
+            card_memory_state_service: scope.resolve::<dyn CardMemoryStateService>().await,
             event_manager: Arc::new(event_manager),
         };
         (service, events)
@@ -467,7 +583,9 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn StudyProfileService>().await;
         let profile = service.create_profile(make_fields("Custom")).await.unwrap();
-        let weights: Vec<f32> = (0..FSRS_PARAM_COUNT).map(|i| i as f32 * 0.1).collect();
+        let weights: Vec<f32> = (0..FsrsVersion::Fsrs6.param_count())
+            .map(|i| i as f32 * 0.1)
+            .collect();
         let mut fields = make_fields("Custom");
         fields.fsrs_params = Some(weights.clone());
 
@@ -478,6 +596,31 @@ mod tests {
         // Assert
 
         assert_eq!(Some(weights), updated.fsrs_params);
+    }
+
+    #[tokio::test]
+    async fn update_profile_with_fsrs7_params_switches_to_fsrs7() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.fsrs_params = Some(FsrsVersion::Fsrs6.default_params());
+        let profile = service.create_profile(fields).await.unwrap();
+        let mut fields = make_fields("Custom");
+        fields.fsrs_params = Some(FsrsVersion::Fsrs7.default_params());
+
+        // Act
+
+        let updated = service.update_profile(profile.id, fields).await.unwrap();
+
+        // Assert
+
+        assert_eq!(
+            Some(FsrsVersion::Fsrs7.default_params()),
+            updated.fsrs_params
+        );
     }
 
     #[tokio::test]
@@ -579,7 +722,7 @@ mod tests {
         let service = scope.resolve::<dyn StudyProfileService>().await;
         let profile = service.create_profile(make_fields("Custom")).await.unwrap();
         let mut fields = make_fields("Custom");
-        fields.initial_interval_days = -1.0;
+        fields.learning_asset_schedule.initial_interval_days = -1.0;
 
         // Act
 
@@ -590,6 +733,95 @@ mod tests {
         assert!(matches!(
             result,
             Err(StudyProfileServiceError::InvalidInitialInterval { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn update_profile_negative_extract_initial_interval_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let profile = service.create_profile(make_fields("Custom")).await.unwrap();
+        let mut fields = make_fields("Custom");
+        fields.extract_schedule.initial_interval_days = -1.0;
+
+        // Act
+
+        let result = service.update_profile(profile.id, fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidInitialInterval { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_profile_extract_min_interval_too_large_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.extract_schedule.min_interval_days = 1e9;
+
+        // Act
+
+        let result = service.create_profile(fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidMinInterval { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_profile_interval_multiplier_too_large_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.learning_asset_schedule.initial_interval_multiplier = MAX_INTERVAL_MULTIPLIER + 1.0;
+
+        // Act
+
+        let result = service.create_profile(fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidIntervalMultiplier { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn create_profile_nan_interval_multiplier_returns_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn StudyProfileService>().await;
+        let mut fields = make_fields("Custom");
+        fields.extract_schedule.initial_interval_multiplier = f32::NAN;
+
+        // Act
+
+        let result = service.create_profile(fields).await;
+
+        // Assert
+
+        assert!(matches!(
+            result,
+            Err(StudyProfileServiceError::InvalidIntervalMultiplier { .. })
         ));
     }
 

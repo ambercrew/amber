@@ -6,6 +6,7 @@ import {
 	ListenerType,
 	SyncResult,
 } from "../managers/syncEventManager";
+import { syncChangedKey } from "../utils/syncChangedKeys";
 import useAppDispatch from "./useAppDispatch";
 import { useElementParams } from "./useElementParams";
 
@@ -32,7 +33,15 @@ export function useElementSyncRefresh() {
 			if (!params) return;
 			// Remounting interrupts typing, so an element the sync didn't change keeps its editors.
 			const changedKeys = result?.changedKeys ?? null;
-			if (changedKeys && !changedKeys.includes(params.id)) return;
+			if (
+				!syncChangedKey(
+					changedKeys,
+					params.id,
+					// Recall tables are keyed by the asset too, but its viewer reloads them itself.
+					table => !table.startsWith("recall_"),
+				)
+			)
+				return;
 			for (let attempt = 1; ; attempt++) {
 				if (!(await dispatch(loadCurrentElementAction(params)))) return;
 				// What was typed while it loaded is saved now and loaded again, so the remount keeps it.

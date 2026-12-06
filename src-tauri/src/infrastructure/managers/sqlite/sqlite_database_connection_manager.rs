@@ -34,6 +34,12 @@ impl DatabaseConnectionManager for SqliteDatabaseConnectionManager {
                 Ok(pool) => pool,
             };
 
+        // Register the new database's tables for change tracking before any scope can reach it, so no
+        // write races this one into SQLITE_BUSY and callers needn't remember.
+        register_sync_tables_on_pool(&new_pool)
+            .await
+            .map_err(|err| DatabaseConnectionManagerError::ErrorChangingDatabase(Box::new(err)))?;
+
         // Commit this scope's transaction on the old pool and reopen it on the new one, as `save_changes` does,
         // so the old pool's connection is released and it can close before its file is moved or deleted.
         {
@@ -54,13 +60,6 @@ impl DatabaseConnectionManager for SqliteDatabaseConnectionManager {
             .set_pool(new_pool, database_location, new_sync_clock)
             .await;
         old_pool.close().await;
-
-        // Register the new database's tables for change tracking here, on the new pool directly, as in-flight
-        // scopes are still bound to the old one and callers shouldn't have to remember.
-        let pool_guard = self.pool.pool().await;
-        register_sync_tables_on_pool(&pool_guard)
-            .await
-            .map_err(|err| DatabaseConnectionManagerError::ErrorChangingDatabase(Box::new(err)))?;
 
         Ok(())
     }
@@ -130,5 +129,52 @@ impl DatabaseConnectionManager for SqliteDatabaseConnectionManager {
         log::info!("Foreign key constraint has been enabled");
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::common::utils::create_sqlite_pool::create_sqlite_pool;
+    use crate::database::database_connection_manager::DatabaseConnectionManager;
+    use crate::test_utils::create_file_backed_test_injector;
+
+    #[tokio::test]
+    async fn connect_to_database_another_connection_writes_meanwhile_connects() {
+        // Arrange
+
+        let injector = create_file_backed_test_injector().await;
+        let db_pool = injector.singleton::<DbPool>().unwrap();
+        let path = db_pool.location().await.get_path().join("other.db");
+        let (other_pool, _) = create_sqlite_pool(&format!("sqlite:///{}", path.to_string_lossy()))
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE t (id INTEGER)")
+            .execute(&other_pool)
+            .await
+            .unwrap();
+        let mut holder = other_pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        sqlx::query("INSERT INTO t (id) VALUES (1)")
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+        let scope = injector.start_scope();
+        let manager = scope.resolve::<dyn DatabaseConnectionManager>().await;
+
+        // Act
+
+        let (actual, _) = tokio::join!(
+            manager.connect_to_database(DatabaseLocation::new_unchecked(path.clone())),
+            async {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                holder.commit().await.unwrap();
+            }
+        );
+
+        // Assert
+
+        assert_eq!(Ok(()), actual);
     }
 }

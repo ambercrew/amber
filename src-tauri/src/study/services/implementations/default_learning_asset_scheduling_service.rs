@@ -189,19 +189,20 @@ impl DefaultLearningAssetSchedulingService {
         element_id: ElementId,
         existing: &Option<LearningAssetReview>,
     ) -> Result<f32, LearningAssetSchedulingError> {
-        let profile = self
+        let schedule = self
             .profile_resolution_service
             .resolve_profile(Some(element_id))
-            .await?;
+            .await?
+            .reading_schedule(element_id);
 
         Ok(match existing {
             Some(review) if review.interval_days > 0.0 => {
                 let interval_multiplier = self.interval_multiplier_for(element_id).await?;
                 review.interval_days * interval_multiplier
             }
-            _ => profile.initial_interval_days,
+            _ => schedule.initial_interval_days,
         }
-        .max(profile.min_interval_days))
+        .max(schedule.min_interval_days))
     }
 
     async fn interval_multiplier_for(

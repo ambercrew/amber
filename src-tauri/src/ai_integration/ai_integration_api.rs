@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::recall::value_objects::recall_feedback::RecallFeedback;
 use crate::{
     ai_integration::{
         ai_state::AiState,
         dto::{
             ai_prompt_request_dto::AiPromptRequestDto, ai_prompt_response_dto::AiPromptResponseDto,
             chat_response_dto::ChatResponseDto, message_response_dto::MessageResponseDto,
-            stream_ai_request_dto::StreamAiRequestDto,
+            recall_coach_dto::RecallFeedbackRequestDto, stream_ai_request_dto::StreamAiRequestDto,
         },
         entities::{
             chat::Chat, context_snippet::group_snippets_by_message, message::MessageContent,
@@ -18,6 +19,7 @@ use crate::{
             ai_streamer::{AiStreamer, StreamLlmResponseEvent},
             chat_brancher::ChatBrancher,
             document_uploader::{DocumentUploader, UploadOutcome},
+            recall_coach::RecallCoach,
             tool_approval_resolver::ToolApprovalResolver,
         },
         tools::app_tools::ToolCallDescription,
@@ -257,4 +259,21 @@ pub async fn delete_ai_prompt(
         .await?;
     scope.save_changes().await?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn get_recall_feedback(
+    injector: State<'_, Arc<Injector>>,
+    dto: RecallFeedbackRequestDto,
+) -> Result<RecallFeedback, ApiError> {
+    // The scope closes before the model is asked, so no read stays open while it answers.
+    let job = {
+        let scope = injector.start_scope();
+        scope
+            .resolve::<dyn RecallCoach>()
+            .await
+            .prepare_feedback(dto)
+            .await?
+    };
+    Ok(job.run().await?)
 }

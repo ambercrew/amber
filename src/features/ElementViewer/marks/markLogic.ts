@@ -8,6 +8,9 @@ import { ReadingPosition } from "../../../types/elements/readingPosition";
 import { estimateOffsetBeforeSplit } from "../LearningAssetView/core/heights/estimateCumulativeOffset";
 
 /** The read point's color. */
+/** What marks are for, under their heading in quick settings and the right-click menu. */
+export const MARKS_DESCRIPTION = "Spots to jump back to";
+
 export const READ_POINT_COLOR: MantineColor = "amber";
 
 /** Each slot's fixed color. Never amber or yellow, which belong to the read point. */
@@ -129,9 +132,14 @@ export function formatProgress(progress: number): string {
 }
 
 /** Label for placing a mark, e.g. "Set mark 2 here" or "Move mark 2 here (now 43% through)". */
-export function setMarkLabel(slot: MarkSlot, progress: number | null): string {
+export function setMarkLabel(
+	slot: MarkSlot,
+	isSet: boolean,
+	progress: number | null,
+): string {
+	if (!isSet) return `Set mark ${slot} here`;
 	return progress === null
-		? `Set mark ${slot} here`
+		? `Move mark ${slot} here`
 		: `Move mark ${slot} here (now ${formatProgress(progress)})`;
 }
 

@@ -11,7 +11,8 @@ import {
 import { useIsSmallScreen } from "../../../../hooks/useIsSmallScreen";
 import {
 	mainScrollPinnedChanged,
-	markSlotsChanged,
+	openMarksChanged,
+	PublishedMark,
 	readPointSourceChanged,
 	setVirtualKeyboardSuppressed,
 } from "../../../../stores/app/appReducer";
@@ -21,7 +22,6 @@ import { runReadingCommand } from "../../../../commands/readingCommands";
 import { isCoarsePointer } from "../../../../utils/pointer";
 import { isMobile } from "../../../../utils/tauriUtils";
 import { ReadPointSource } from "../../../../types/elements/readPointSource";
-import { MarkSlot } from "../../../../types/elements/learningAssetMark";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import { setupStore } from "../../../../stores/store";
 import { AnyElementDto } from "../../../../api/elements/dto/anyElementDto";
@@ -50,7 +50,7 @@ function renderPanel({
 	mobile = false,
 	smallScreen = false,
 	source = null,
-	markSlots = null,
+	openMarks = null,
 	keyboardSuppressed = true,
 	touchScreen = true,
 }: {
@@ -58,7 +58,7 @@ function renderPanel({
 	mobile?: boolean;
 	smallScreen?: boolean;
 	source?: ReadPointSource | null;
-	markSlots?: MarkSlot[] | null;
+	openMarks?: PublishedMark[] | null;
 	keyboardSuppressed?: boolean;
 	touchScreen?: boolean;
 } = {}) {
@@ -98,48 +98,27 @@ function renderPanel({
 			rendered.store.dispatch(
 				readPointSourceChanged({ learningAssetId: "la-1", source }),
 			);
-		if (markSlots)
+		if (openMarks)
 			rendered.store.dispatch(
-				markSlotsChanged({ learningAssetId: "la-1", slots: markSlots }),
+				openMarksChanged({ learningAssetId: "la-1", marks: openMarks }),
 			);
 	});
 	return { ...rendered, dispatch, onClose };
 }
 
 describe("QuickSettingsPanel", () => {
-	it("Should disable the read point actions when no learning asset is open", () => {
+	it("Should hide the read point and marks when no learning asset is open", () => {
 		// Arrange & Act
 
 		renderPanel();
 
 		// Assert
 
-		for (const name of [
-			"Set the read point here",
-			"Go to the read point",
-			"Clear the read point",
-		])
-			expect(screen.getByRole("button", { name })).toBeDisabled();
-		expect(screen.queryByText(/Open a learning asset/)).toBeNull();
-	});
-
-	it("Should explain the disabled read point in a tooltip when it's hovered", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		renderPanel();
-
-		// Act
-
-		await user.hover(screen.getByText("Read point"));
-
-		// Assert
-
+		expect(screen.queryByText("Read point")).toBeNull();
 		expect(
-			await screen.findByText(
-				"Open a learning asset to use its read point.",
-			),
-		).toBeInTheDocument();
+			screen.queryByRole("button", { name: "Set the read point here" }),
+		).toBeNull();
+		expect(screen.queryByRole("button", { name: /Set mark 1/ })).toBeNull();
 	});
 
 	it("Should show the read point's source when a learning asset is open", () => {
@@ -149,7 +128,7 @@ describe("QuickSettingsPanel", () => {
 
 		// Assert
 
-		expect(screen.getByText("Kept")).toBeInTheDocument();
+		expect(screen.getByText("Kept in place")).toBeInTheDocument();
 		expect(
 			screen.queryByText(
 				"Opened at a spot, so it moves only when you set it.",
@@ -252,68 +231,39 @@ describe("QuickSettingsPanel", () => {
 		);
 	});
 
-	it("Should disable going to a mark when no learning asset is open", () => {
+	it("Should offer going to only the set marks when a learning asset has some", () => {
 		// Arrange & Act
 
-		renderPanel();
+		renderPanel({
+			source: "automatic",
+			openMarks: [{ slot: 2, progress: 0.4 }],
+		});
 
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: "Go to a mark" }),
-		).toBeDisabled();
-	});
-
-	it("Should disable going to a mark when none is set", () => {
-		// Arrange & Act
-
-		renderPanel({ source: "automatic", markSlots: [] });
-
-		// Assert
-
-		expect(
-			screen.getByRole("button", { name: "No marks set yet" }),
-		).toBeDisabled();
-	});
-
-	it("Should offer only the set marks when the go-to menu is opened", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		renderPanel({ source: "automatic", markSlots: [2] });
-
-		// Act
-
-		await user.click(screen.getByRole("button", { name: "Go to a mark" }));
-
-		// Assert
-
-		expect(
-			await screen.findByRole("menuitem", { name: /Go to mark 1/ }),
-		).toBeDisabled();
-		expect(
-			screen.getByRole("menuitem", { name: /Go to mark 2/ }),
+			screen.getByRole("button", { name: "Go to mark 2 (40% through)" }),
 		).toBeEnabled();
 		expect(
-			screen.getByRole("menuitem", { name: /Go to mark 3/ }),
-		).toBeDisabled();
+			screen.queryByRole("button", { name: "Go to mark 1" }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Go to mark 3" }),
+		).toBeNull();
 	});
 
-	it("Should send the go-to-mark reading command when a set mark is picked", async () => {
+	it("Should send the go-to-mark reading command when a set mark's number is clicked", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
 		const { dispatch } = renderPanel({
 			source: "automatic",
-			markSlots: [2],
+			openMarks: [{ slot: 2, progress: null }],
 		});
-		await user.click(screen.getByRole("button", { name: "Go to a mark" }));
 
 		// Act
 
-		await user.click(
-			await screen.findByRole("menuitem", { name: /Go to mark 2/ }),
-		);
+		await user.click(screen.getByRole("button", { name: "Go to mark 2" }));
 
 		// Assert
 
@@ -322,42 +272,35 @@ describe("QuickSettingsPanel", () => {
 		);
 	});
 
-	it("Should disable setting a mark when no learning asset is open", () => {
-		// Arrange & Act
+	it.each([
+		["an unset mark", [], "Set mark 3 here"],
+		[
+			"a set mark's flag",
+			[{ slot: 3, progress: 0.4 }],
+			"Move mark 3 here (now 40% through)",
+		],
+	] as const)(
+		"Should send the set-mark reading command when %s is clicked",
+		async (_, openMarks, name) => {
+			// Arrange
 
-		renderPanel();
+			const user = userEvent.setup();
+			const { dispatch } = renderPanel({
+				source: "automatic",
+				openMarks: [...openMarks],
+			});
 
-		// Assert
+			// Act
 
-		expect(
-			screen.getByRole("button", { name: "Set a mark here" }),
-		).toBeDisabled();
-	});
+			await user.click(screen.getByRole("button", { name }));
 
-	it("Should send the set-mark reading command when a mark is picked from the set menu", async () => {
-		// Arrange
+			// Assert
 
-		const user = userEvent.setup();
-		const { dispatch } = renderPanel({
-			source: "automatic",
-			markSlots: [],
-		});
-		await user.click(
-			screen.getByRole("button", { name: "Set a mark here" }),
-		);
-
-		// Act
-
-		await user.click(
-			await screen.findByRole("menuitem", { name: /Set mark 3 here/ }),
-		);
-
-		// Assert
-
-		expect(dispatch).toHaveBeenCalledWith(
-			runReadingCommand({ type: "set-mark", slot: 3 }),
-		);
-	});
+			expect(dispatch).toHaveBeenCalledWith(
+				runReadingCommand({ type: "set-mark", slot: 3 }),
+			);
+		},
+	);
 
 	it("Should hide the keyboard when the device has no touch screen", () => {
 		// Arrange & Act
@@ -511,7 +454,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Read point")).not.toBeInTheDocument();
+		expect(screen.queryByText("Commands")).not.toBeInTheDocument();
 	});
 
 	it("Should open the card when the button is clicked", async () => {
@@ -526,7 +469,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.getByText("Read point")).toBeInTheDocument();
+		expect(screen.getByText("Commands")).toBeInTheDocument();
 	});
 
 	it("Should close the card when the button is clicked again", async () => {
@@ -542,7 +485,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Read point")).toBeNull();
+		expect(screen.queryByText("Commands")).toBeNull();
 	});
 
 	it("Should not open the card when the button is only hovered", async () => {
@@ -557,6 +500,6 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Read point")).toBeNull();
+		expect(screen.queryByText("Commands")).toBeNull();
 	});
 });

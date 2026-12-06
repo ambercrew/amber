@@ -30,13 +30,27 @@ export interface ImportItemError {
 	rawPage?: { rawHtml: string; sourceUrl: string };
 }
 
+/** Where a staged item stands in the modal's import; one not tried yet has none. */
+export type ImportItemStatus =
+	| { kind: "queued" }
+	| { kind: "importing"; progress?: PdfProgress }
+	| { kind: "imported" }
+	| { kind: "failed"; error: ImportItemError };
+
 /** Identifies a file by name, size and modification time, since `File` has no stable id. */
 export function fileKey(file: File): string {
 	return `${file.name}|${file.size}|${file.lastModified}`;
 }
 
-/** Appends files to the staged items, skipping any already staged; PDFs get their text extracted by default. */
-export function addFiles(items: ImportItem[], files: File[]): ImportItem[] {
+/**
+ * Appends files to the staged items, skipping any already staged unless their key is `replaceable`
+ * (one already imported, staged again fresh); PDFs get their text extracted by default.
+ */
+export function addFiles(
+	items: ImportItem[],
+	files: File[],
+	replaceable?: ReadonlySet<string>,
+): ImportItem[] {
 	return addItems(
 		items,
 		files.map(file => ({
@@ -46,11 +60,20 @@ export function addFiles(items: ImportItem[], files: File[]): ImportItem[] {
 			format: detectFileFormatByName(file),
 			extractPdf: true,
 		})),
+		replaceable,
 	);
 }
 
-export function addUrl(items: ImportItem[], url: string): ImportItem[] {
-	return addItems(items, [{ kind: "url", key: `url:${url}`, url }]);
+export function addUrl(
+	items: ImportItem[],
+	url: string,
+	replaceable?: ReadonlySet<string>,
+): ImportItem[] {
+	return addItems(
+		items,
+		[{ kind: "url", key: `url:${url}`, url }],
+		replaceable,
+	);
 }
 
 export function addContent(
@@ -63,14 +86,25 @@ export function addContent(
 	]);
 }
 
-function addItems(items: ImportItem[], added: ImportItem[]): ImportItem[] {
-	const keys = new Set(items.map(item => item.key));
+function addItems(
+	items: ImportItem[],
+	added: ImportItem[],
+	replaceable: ReadonlySet<string> = new Set(),
+): ImportItem[] {
+	const replaced = new Set(
+		added.map(item => item.key).filter(key => replaceable.has(key)),
+	);
+	const kept =
+		replaced.size > 0
+			? items.filter(item => !replaced.has(item.key))
+			: items;
+	const keys = new Set(kept.map(item => item.key));
 	const fresh = added.filter(item => {
 		if (keys.has(item.key)) return false;
 		keys.add(item.key);
 		return true;
 	});
-	return fresh.length > 0 ? [...items, ...fresh] : items;
+	return fresh.length > 0 ? [...kept, ...fresh] : items;
 }
 
 export function isPdfItem(item: ImportItem): boolean {

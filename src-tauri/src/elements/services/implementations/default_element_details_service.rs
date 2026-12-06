@@ -125,6 +125,7 @@ impl ElementDetailsService for DefaultElementDetailsService {
 mod tests {
     use crate::elements::value_objects::name_source::NameSource;
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
+    use crate::study::value_objects::reading_schedule::ReadingSchedule;
     use chrono::{Duration, Utc};
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
@@ -146,6 +147,7 @@ mod tests {
         infrastructure::repositories::sqlite::{
             sqlite_bibliographical_source_repository::SqliteBibliographicalSourceRepository,
             sqlite_card_repository::SqliteCardRepository,
+            sqlite_card_review_log_repository::SqliteCardReviewLogRepository,
             sqlite_card_review_repository::SqliteCardReviewRepository,
             sqlite_learning_asset_review_repository::SqliteLearningAssetReviewRepository,
             sqlite_meta_repository::SqliteMetaRepository,
@@ -156,7 +158,10 @@ mod tests {
                 card_review::CardReview, learning_asset_review::LearningAssetReview,
                 study_profile::StudyProfile,
             },
+            repositories::card_review_log_repository::CardReviewLogRepository,
             repositories::study_profile_repository::StudyProfileRepository,
+            services::card_memory_state_service::CardMemoryStateService,
+            services::implementations::default_card_memory_state_service::DefaultCardMemoryStateService,
             services::implementations::default_profile_resolution_service::DefaultProfileResolutionService,
             services::implementations::default_study_profile_service::DefaultStudyProfileService,
             value_objects::card_state::CardState,
@@ -202,6 +207,16 @@ mod tests {
         );
         register_scope!(
             injector,
+            dyn CardReviewLogRepository,
+            SqliteCardReviewLogRepository
+        );
+        register_scope!(
+            injector,
+            dyn CardMemoryStateService,
+            DefaultCardMemoryStateService
+        );
+        register_scope!(
+            injector,
             dyn StudyProfileService,
             DefaultStudyProfileService
         );
@@ -243,9 +258,8 @@ mod tests {
             fsrs_params: None,
             learning_steps: None,
             relearning_steps: None,
-            initial_interval_multiplier: 1.2,
-            initial_interval_days: 1.0,
-            min_interval_days: 1.0,
+            learning_asset_schedule: ReadingSchedule::LEARNING_ASSET_DEFAULT,
+            extract_schedule: ReadingSchedule::EXTRACT_DEFAULT,
             maximum_interval_days:
                 crate::study::entities::study_profile::DEFAULT_MAXIMUM_INTERVAL_DAYS,
             new_cards_per_day: crate::study::entities::study_profile::DEFAULT_NEW_CARDS_PER_DAY,
@@ -254,6 +268,9 @@ mod tests {
             card_initial_interval_days: 1.0,
             bury_new_siblings: false,
             bury_review_siblings: false,
+            recall_enabled: true,
+            recall_heading_level: 2,
+            recall_min_words: 200,
             priority_inheritance_policy: PriorityInheritancePolicy::default(),
         }
     }
@@ -411,6 +428,7 @@ mod tests {
                 card_id: card_id.id(),
                 due: Utc::now() + Duration::days(1),
                 stability: 2.0,
+                stability_fast: 2.0,
                 difficulty: 3.0,
                 reps: 1,
                 lapses: 0,

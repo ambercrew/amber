@@ -9,19 +9,26 @@ import {
 	type StepUnit,
 } from "ts-fsrs";
 import { CardReviewDto } from "../../../api/study/dto/cardReviewDto";
+import { FsrsVersion } from "../../../api/study/dto/fsrsVersion";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
 import { CardState } from "../../../types/study/cardState";
 import { Rating } from "../../../types/study/rating";
 import { startOfLocalDay } from "../../../utils/startOfLocalDay";
+import { fsrsVersionOf } from "./fsrsVersion";
 
 // Scheduled here, not in the backend, because ts-fsrs implements the whole scheduler (states, steps,
 // rounding, the maximum interval), while the `fsrs` crate only offers the memory model.
 
-// FSRS-6 matches the weights the Rust `fsrs` crate optimizes and the stored memory states.
-export type CardScheduler = DefaultScheduler<"FSRS-6">;
-type FsrsCard = DefaultSchedulerCard<"FSRS-6">;
-type FsrsCardInput = DefaultSchedulerCardInput<"FSRS-6">;
+// FSRS-7's card, a superset of FSRS-6's, so one shape serves both versions.
+type FsrsCard = DefaultSchedulerCard<"FSRS-7">;
+type FsrsCardInput = DefaultSchedulerCardInput<"FSRS-7">;
 type FsrsStateValue = (typeof FsrsState)[keyof typeof FsrsState];
+
+export interface CardScheduler {
+	version: FsrsVersion;
+	newCard: (cardId: string, now: Date) => FsrsCard;
+	review: (card: FsrsCardInput, now: Date, grade: Grade) => FsrsCard;
+}
 
 const GRADES: Record<Rating, Grade> = {
 	again: FsrsRating.Again,
@@ -52,18 +59,43 @@ const SCHEDULE_STATUSES: Record<CardState, ScheduleStatus> = {
 	relearning: "learning",
 };
 
-export function createScheduler(
+export async function createScheduler(
 	profile: StudyProfileDto,
 ): Promise<CardScheduler> {
-	return DefaultScheduler({
-		version: "FSRS-6",
+	const options = {
 		weights: profile.fsrsParams.length > 0 ? profile.fsrsParams : undefined,
 		desiredRetention: profile.desiredRetention,
 		// An empty list means no steps, not ts-fsrs's defaults.
 		learningSteps: profile.learningSteps as StepUnit[],
 		relearningSteps: profile.relearningSteps as StepUnit[],
 		maximumInterval: profile.maximumIntervalDays,
+	};
+	if (fsrsVersionOf(profile.fsrsParams) === "fsrs7") {
+		const scheduler = await DefaultScheduler({
+			...options,
+			version: "FSRS-7",
+		});
+		return {
+			version: "fsrs7",
+			newCard: (cardId, now) => scheduler.newCard({ cardId, now }),
+			review: (card, now, grade) =>
+				scheduler.review({ card, now, grade }).card,
+		};
+	}
+	const scheduler = await DefaultScheduler({ ...options, version: "FSRS-6" });
+	// FSRS-6 has one trace, stored as the fast one too, as the `fsrs` crate does. A switch of version
+	// doesn't carry states over: the backend rebuilds them from the review logs.
+	const withFastTrace = <T extends { stability: number }>(card: T) => ({
+		...card,
+		stabilityFast: card.stability,
 	});
+	return {
+		version: "fsrs6",
+		newCard: (cardId, now) =>
+			withFastTrace(scheduler.newCard({ cardId, now })),
+		review: (card, now, grade) =>
+			withFastTrace(scheduler.review({ card, now, grade }).card),
+	};
 }
 
 function toFsrsCard(review: CardReviewDto): FsrsCardInput {
@@ -71,6 +103,9 @@ function toFsrsCard(review: CardReviewDto): FsrsCardInput {
 		cardId: review.cardId,
 		dueAt: new Date(review.due),
 		stability: review.stability,
+		// FSRS-7 needs both traces; a state saved without the fast one starts it at the slow one.
+		stabilityFast:
+			review.stabilityFast > 0 ? review.stabilityFast : review.stability,
 		difficulty: review.difficulty,
 		scheduledDays: review.scheduledDays,
 		learningStep: review.learningSteps,
@@ -94,6 +129,7 @@ function toCardReview(cardId: string, card: FsrsCard): CardReviewDto {
 		cardId,
 		due: dueDate(card).toISOString(),
 		stability: card.stability,
+		stabilityFast: card.stabilityFast,
 		difficulty: card.difficulty,
 		reps: card.reps,
 		lapses: card.lapses,
@@ -101,7 +137,9 @@ function toCardReview(cardId: string, card: FsrsCard): CardReviewDto {
 		lastReviewed: card.lastReviewAt
 			? card.lastReviewAt.toISOString()
 			: null,
-		scheduledDays: card.scheduledDays,
+		// FSRS-7 schedules in fractional days; the backend and Anki keep whole ones, and under a day
+		// becomes 0, due at its time of day like a learning step (see `dueDate`).
+		scheduledDays: Math.floor(card.scheduledDays),
 		learningSteps: card.learningStep,
 	};
 }
@@ -119,7 +157,7 @@ export function scheduleAllRatings(
 	const scheduled = (rating: Rating) =>
 		toCardReview(
 			review.cardId,
-			scheduler.review({ card, now, grade: GRADES[rating] }).card,
+			scheduler.review(card, now, GRADES[rating]),
 		);
 
 	return {
@@ -142,16 +180,16 @@ export function replayReviews(
 ): CardReviewDto {
 	let card: FsrsCardInput = start
 		? toFsrsCard(start)
-		: scheduler.newCard({
+		: scheduler.newCard(
 				cardId,
-				now: new Date(reviews[0]?.reviewedAt ?? Date.now()),
-			});
+				new Date(reviews[0]?.reviewedAt ?? Date.now()),
+			);
 	for (const review of reviews) {
-		card = scheduler.review({
+		card = scheduler.review(
 			card,
-			now: new Date(review.reviewedAt),
-			grade: GRADES[review.rating],
-		}).card;
+			new Date(review.reviewedAt),
+			GRADES[review.rating],
+		);
 	}
 	return toCardReview(cardId, card as FsrsCard);
 }

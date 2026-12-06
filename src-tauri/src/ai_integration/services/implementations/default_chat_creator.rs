@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
-use rig::AgentBuilder;
 use rig::completion::{PromptError, StructuredOutputError};
 use rig::extractor::ExtractorBuilder;
 
@@ -23,13 +22,13 @@ pub struct DefaultChatCreator {
 #[async_trait]
 impl ChatCreator for DefaultChatCreator {
     async fn create_chat(&self, prompt: &str) -> Result<Chat, ChatCreatorError> {
-        let model = self
+        let builder = self
             .ai_client_provider
             .get_client()
             .await?
-            .completion(self.ai_client_provider.get_completion_model_name().await?);
+            .agent(self.ai_client_provider.get_completion_model_name().await?);
         let extractor = ExtractorBuilder::<GenerateTitle>::from_agent_builder(
-            AgentBuilder::new(model)
+            builder
                 .preamble(PREAMBLE_GENERATE_TITLE)
                 .add_hook(StateCancellationHook::new(self.state.clone())),
         )

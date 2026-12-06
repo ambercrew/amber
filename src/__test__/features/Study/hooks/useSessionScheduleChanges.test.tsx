@@ -59,6 +59,7 @@ function cardReview(due: string): CardReviewDto {
 		cardId: "1",
 		due,
 		stability: 1,
+		stabilityFast: 1,
 		difficulty: 1,
 		reps: 1,
 		lapses: 0,

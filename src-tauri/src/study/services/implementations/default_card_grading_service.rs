@@ -21,6 +21,7 @@ use crate::study::services::card_grading_service::{
 };
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
 use crate::study::utils::day_boundary::start_of_due_day;
+use crate::study::value_objects::card_state::CardState;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::rating::Rating;
 
@@ -104,8 +105,8 @@ impl CardGradingService for DefaultCardGradingService {
         due: DateTime<Utc>,
     ) -> Result<CardReview, GradeCardError> {
         let (mut review, _) = self.scheduling_inputs(card_id).await?;
-        // Day-scheduled cards are due from the start of their day, as the scheduler puts them.
-        review.due = if review.scheduled_days >= 1 {
+        // Review and day-scheduled cards are due from the start of their day, as the scheduler puts them.
+        review.due = if review.state == CardState::Review || review.scheduled_days >= 1 {
             start_of_due_day(due)
         } else {
             due
@@ -200,7 +201,6 @@ mod tests {
         study::entities::study_profile::StudyProfile,
         study::repositories::study_profile_repository::StudyProfileRepository,
         study::services::implementations::default_profile_resolution_service::DefaultProfileResolutionService,
-        study::value_objects::card_state::CardState,
         test_utils::create_test_injector,
     };
 
@@ -271,6 +271,7 @@ mod tests {
             card_id,
             due: Utc::now() + Duration::minutes(10),
             stability: 2.31,
+            stability_fast: 2.31,
             difficulty: 5.12,
             reps: 1,
             lapses: 0,
@@ -412,6 +413,35 @@ mod tests {
             .await
             .unwrap();
         let due = Utc::now() + Duration::days(7);
+
+        // Act
+
+        let actual = service.set_due(card_id, due).await.unwrap();
+
+        // Assert
+
+        assert_eq!(start_of_due_day(due), actual.due);
+    }
+
+    #[tokio::test]
+    async fn set_due_review_card_due_within_a_day_moves_it_to_the_start_of_that_day() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let card_id = create_test_card(&scope).await;
+        let service = scope.resolve::<dyn CardGradingService>().await;
+        let review = CardReview {
+            state: CardState::Review,
+            scheduled_days: 0,
+            learning_steps: 0,
+            ..scheduled_review(card_id)
+        };
+        service
+            .register_review(review, Rating::Good, None)
+            .await
+            .unwrap();
+        let due = Utc::now() + Duration::days(3);
 
         // Act
 

@@ -1,24 +1,15 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ProfileForm from "../../../../../features/Study/components/ProfileForm/ProfileForm";
 import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 import {
-	cloneStudyProfile,
-	createStudyProfile,
-	deleteStudyProfile,
 	optimizeStudyProfileFsrsParams,
-	setDefaultStudyProfile,
 	updateStudyProfile,
 } from "../../../../../api/study/api/studyProfileApi";
 import { StudyProfileDto } from "../../../../../api/study/dto/studyProfileDto";
+import { FSRS_DEFAULT_PARAMS } from "../../../../../features/Study/utils/fsrsVersion";
 
 vi.mock(import("../../../../../api/study/api/studyProfileApi.ts"));
-
-const { openConfirmModal } = vi.hoisted(() => ({ openConfirmModal: vi.fn() }));
-vi.mock(import("@mantine/modals"), async importOriginal => {
-	const actual = await importOriginal();
-	return { ...actual, modals: { ...actual.modals, openConfirmModal } };
-});
 
 function makeProfile(
 	overrides: Partial<StudyProfileDto> = {},
@@ -33,9 +24,16 @@ function makeProfile(
 		fsrsParams: Array.from({ length: 21 }, (_, index) => index * 0.1),
 		learningSteps: [],
 		relearningSteps: [],
-		initialIntervalMultiplier: 1.2,
-		initialIntervalDays: 1,
-		minIntervalDays: 1,
+		learningAssetSchedule: {
+			initialIntervalMultiplier: 1.2,
+			initialIntervalDays: 1,
+			minIntervalDays: 1,
+		},
+		extractSchedule: {
+			initialIntervalMultiplier: 1.2,
+			initialIntervalDays: 1,
+			minIntervalDays: 1,
+		},
 		maximumIntervalDays: 36500,
 		newCardsPerDay: 20,
 		leechThreshold: 8,
@@ -43,12 +41,25 @@ function makeProfile(
 		cardInitialIntervalDays: 1,
 		buryNewSiblings: false,
 		buryReviewSiblings: false,
+		recallEnabled: true,
+		recallHeadingLevel: 2,
+		recallMinWords: 200,
 		priorityInheritancePolicy: {
 			placement: { type: "aboveParent" },
 			ceilingPercentile: null,
 		},
 		...overrides,
 	};
+}
+
+async function selectFsrsVersion(
+	user: ReturnType<typeof userEvent.setup>,
+	label: string,
+) {
+	await user.click(
+		screen.getByLabelText("FSRS version", { selector: "input" }),
+	);
+	await user.click(await screen.findByRole("option", { name: label }));
 }
 
 /** Each group of fields lives behind its own tab, so reveal it before querying. */
@@ -62,12 +73,9 @@ async function openTab(name: string) {
 
 const openCardsTab = () => openTab("Cards");
 const openQueueTab = () => openTab("Queue");
+const openExtractsTab = () => openTab("Extracts");
 
 describe("ProfileForm", () => {
-	beforeEach(() => {
-		openConfirmModal.mockReset();
-	});
-
 	it("Should offer Save when editing an existing profile", () => {
 		// Arrange
 
@@ -86,100 +94,6 @@ describe("ProfileForm", () => {
 		// Assert
 
 		expect(screen.getByRole("button", { name: "Save" })).toBeVisible();
-	});
-
-	it("Should offer Create when profile is null", () => {
-		// Arrange
-
-		// Act
-
-		renderWithProviders(
-			<ProfileForm
-				profile={null}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-
-		// Assert
-
-		expect(screen.getByRole("button", { name: "Create" })).toBeVisible();
-	});
-
-	it("Should prefill the default learning and relearning steps when profile is null", async () => {
-		// Arrange
-
-		// Act
-
-		renderWithProviders(
-			<ProfileForm
-				profile={null}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-		await openCardsTab();
-
-		// Assert
-
-		expect(
-			screen.getByRole("textbox", { name: "Learning steps" }),
-		).toHaveValue("1m 10m");
-		expect(
-			screen.getByRole("textbox", { name: "Relearning steps" }),
-		).toHaveValue("10m");
-	});
-
-	it("Should not render Clone, Delete or Make default for a new profile", () => {
-		// Arrange
-
-		// Act
-
-		renderWithProviders(
-			<ProfileForm
-				profile={null}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-
-		// Assert
-
-		expect(
-			screen.queryByRole("button", { name: "Clone" }),
-		).not.toBeInTheDocument();
-		expect(
-			screen.queryByRole("button", { name: "Delete" }),
-		).not.toBeInTheDocument();
-		expect(
-			screen.queryByRole("button", { name: "Make default" }),
-		).not.toBeInTheDocument();
-	});
-
-	it("Should not render Delete or Make default for the default profile", () => {
-		// Arrange
-
-		const profile = makeProfile({ isDefault: true });
-
-		// Act
-
-		renderWithProviders(
-			<ProfileForm
-				profile={profile}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-
-		// Assert
-
-		expect(screen.getByRole("button", { name: "Clone" })).toBeVisible();
-		expect(
-			screen.queryByRole("button", { name: "Delete" }),
-		).not.toBeInTheDocument();
-		expect(
-			screen.queryByRole("button", { name: "Make default" }),
-		).not.toBeInTheDocument();
 	});
 
 	it("Should call updateStudyProfile and both callbacks when saving an existing profile", async () => {
@@ -214,74 +128,6 @@ describe("ProfileForm", () => {
 		expect(onSubmitted).toHaveBeenCalledTimes(1);
 	});
 
-	it("Should create the profile with the entered name when a new profile is submitted and named", async () => {
-		// Arrange
-
-		vi.mocked(createStudyProfile).mockResolvedValue(makeProfile());
-		const onSaved = vi.fn();
-		const onSubmitted = vi.fn();
-		const user = userEvent.setup();
-		renderWithProviders(
-			<ProfileForm
-				profile={null}
-				onSaved={onSaved}
-				onSubmitted={onSubmitted}
-			/>,
-		);
-
-		// Act
-
-		await user.click(screen.getByRole("button", { name: "Create" }));
-		const dialog = await screen.findByRole("dialog", {
-			name: "Name the new profile",
-		});
-		const nameInput = within(dialog).getByRole("textbox", {
-			name: "Profile name",
-		});
-		await user.clear(nameInput);
-		await user.type(nameInput, "Languages");
-		await user.click(
-			within(dialog).getByRole("button", { name: "Create" }),
-		);
-
-		// Assert
-
-		await waitFor(() => {
-			expect(createStudyProfile).toHaveBeenCalledWith(
-				expect.objectContaining({ name: "Languages" }),
-			);
-		});
-		expect(onSaved).toHaveBeenCalledTimes(1);
-		expect(onSubmitted).toHaveBeenCalledTimes(1);
-	});
-
-	it("Should not create the profile when naming it is cancelled", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		renderWithProviders(
-			<ProfileForm
-				profile={null}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-		await user.click(screen.getByRole("button", { name: "Create" }));
-		const dialog = await screen.findByRole("dialog", {
-			name: "Name the new profile",
-		});
-
-		// Act
-
-		await user.click(
-			within(dialog).getByRole("button", { name: "Cancel" }),
-		);
-
-		// Assert
-
-		expect(createStudyProfile).not.toHaveBeenCalled();
-	});
-
 	it("Should show a validation error and not submit when FSRS weights don't have exactly 21 values", async () => {
 		// Arrange
 
@@ -311,6 +157,90 @@ describe("ProfileForm", () => {
 			await screen.findByText("Enter exactly 21 comma-separated numbers"),
 		).toBeVisible();
 		expect(updateStudyProfile).not.toHaveBeenCalled();
+	});
+
+	it("Should replace the weights with FSRS-7's defaults when FSRS-7 is chosen", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={makeProfile()}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+
+		// Act
+
+		await selectFsrsVersion(user, "FSRS-7");
+
+		// Assert
+
+		expect(
+			screen.getByRole("textbox", { name: "FSRS weights" }),
+		).toHaveValue(FSRS_DEFAULT_PARAMS.fsrs7.join(", "));
+	});
+
+	it("Should restore the saved weights when switching back to the saved FSRS version", async () => {
+		// Arrange
+
+		const profile = makeProfile();
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={profile}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+		await selectFsrsVersion(user, "FSRS-7");
+
+		// Act
+
+		await selectFsrsVersion(user, "FSRS-6");
+
+		// Assert
+
+		expect(
+			screen.getByRole("textbox", { name: "FSRS weights" }),
+		).toHaveValue(profile.fsrsParams.join(", "));
+	});
+
+	it("Should save FSRS-7 weights when FSRS-7 is chosen", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(updateStudyProfile).mockResolvedValue(makeProfile());
+		renderWithProviders(
+			<ProfileForm
+				profile={makeProfile()}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openCardsTab();
+		await selectFsrsVersion(user, "FSRS-7");
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		await waitFor(() => {
+			expect(updateStudyProfile).toHaveBeenCalledWith(
+				"profile-1",
+				expect.objectContaining({
+					fsrsParams: [...FSRS_DEFAULT_PARAMS.fsrs7],
+				}),
+			);
+		});
+		expect(
+			vi.mocked(updateStudyProfile).mock.calls[0][1],
+		).not.toHaveProperty("fsrsVersion");
 	});
 
 	it("Should render an empty learning steps input when the profile has no steps", async () => {
@@ -427,7 +357,10 @@ describe("ProfileForm", () => {
 					cardInitialIntervalDays: 4,
 					buryNewSiblings: false,
 					buryReviewSiblings: false,
-					initialIntervalDays: profile.initialIntervalDays,
+					recallEnabled: true,
+					recallHeadingLevel: 2,
+					recallMinWords: 200,
+					learningAssetSchedule: profile.learningAssetSchedule,
 				}),
 			);
 		});
@@ -463,6 +396,9 @@ describe("ProfileForm", () => {
 				expect.objectContaining({
 					buryNewSiblings: false,
 					buryReviewSiblings: true,
+					recallEnabled: true,
+					recallHeadingLevel: 2,
+					recallMinWords: 200,
 				}),
 			);
 		});
@@ -493,6 +429,145 @@ describe("ProfileForm", () => {
 
 		expect(
 			await screen.findByText("Enter a number of days from 0 to 36500"),
+		).toBeInTheDocument();
+		expect(updateStudyProfile).not.toHaveBeenCalled();
+	});
+
+	it("Should submit the extract schedule apart from the learning assets' one when it is edited on the Extracts tab", async () => {
+		// Arrange
+
+		const profile = makeProfile();
+		vi.mocked(updateStudyProfile).mockResolvedValue(profile);
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={profile}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openExtractsTab();
+
+		// Act
+
+		const input = screen.getByRole("textbox", {
+			name: "Initial interval (days)",
+		});
+		await user.clear(input);
+		await user.type(input, "3");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		await waitFor(() => {
+			expect(updateStudyProfile).toHaveBeenCalledWith(
+				profile.id,
+				expect.objectContaining({
+					learningAssetSchedule: profile.learningAssetSchedule,
+					extractSchedule: {
+						...profile.extractSchedule,
+						initialIntervalDays: 3,
+					},
+				}),
+			);
+		});
+	});
+
+	it("Should reveal the Extracts tab when its initial interval is invalid and another tab is open", async () => {
+		// Arrange
+
+		const profile = makeProfile();
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={profile}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openExtractsTab();
+		await user.clear(
+			screen.getByRole("textbox", { name: "Initial interval (days)" }),
+		);
+		await openCardsTab();
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		expect(
+			await screen.findByRole("tab", {
+				name: "Extracts",
+				selected: true,
+			}),
+		).toBeInTheDocument();
+		expect(updateStudyProfile).not.toHaveBeenCalled();
+	});
+
+	it("Should show an error and not save when the extracts' min interval is cleared", async () => {
+		// Arrange
+
+		const profile = makeProfile();
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={profile}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await openExtractsTab();
+		await user.clear(
+			screen.getByRole("textbox", { name: "Min interval (days)" }),
+		);
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		expect(
+			await screen.findByText("Enter a number of days from 0 to 36500"),
+		).toBeInTheDocument();
+		expect(updateStudyProfile).not.toHaveBeenCalled();
+	});
+
+	it("Should reveal the Learning assets tab when its interval multiplier is cleared and another tab is open", async () => {
+		// Arrange
+
+		const profile = makeProfile();
+		const user = userEvent.setup();
+		renderWithProviders(
+			<ProfileForm
+				profile={profile}
+				onSaved={vi.fn()}
+				onSubmitted={vi.fn()}
+			/>,
+		);
+		await user.clear(
+			screen.getByRole("textbox", {
+				name: "Initial interval multiplier",
+			}),
+		);
+		await openCardsTab();
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		expect(
+			await screen.findByRole("tab", {
+				name: "Learning assets",
+				selected: true,
+			}),
+		).toBeInTheDocument();
+		expect(
+			screen.getByText("Enter a number from 0 to 100"),
 		).toBeInTheDocument();
 		expect(updateStudyProfile).not.toHaveBeenCalled();
 	});
@@ -771,116 +846,6 @@ describe("ProfileForm", () => {
 		expect(updateStudyProfile).not.toHaveBeenCalled();
 	});
 
-	it("Should call cloneStudyProfile and only onSaved when Clone is clicked", async () => {
-		// Arrange
-
-		const profile = makeProfile();
-		vi.mocked(cloneStudyProfile).mockResolvedValue(profile);
-		const onSaved = vi.fn();
-		const onSubmitted = vi.fn();
-		const user = userEvent.setup();
-		renderWithProviders(
-			<ProfileForm
-				profile={profile}
-				onSaved={onSaved}
-				onSubmitted={onSubmitted}
-			/>,
-		);
-
-		// Act
-
-		await user.click(screen.getByRole("button", { name: "Clone" }));
-
-		// Assert
-
-		await waitFor(() => {
-			expect(cloneStudyProfile).toHaveBeenCalledWith(profile.id);
-		});
-		expect(onSaved).toHaveBeenCalledTimes(1);
-		expect(onSubmitted).not.toHaveBeenCalled();
-	});
-
-	it("Should call setDefaultStudyProfile and onSaved when Make default is clicked", async () => {
-		// Arrange
-
-		const profile = makeProfile();
-		vi.mocked(setDefaultStudyProfile).mockResolvedValue(profile);
-		const onSaved = vi.fn();
-		const user = userEvent.setup();
-		renderWithProviders(
-			<ProfileForm
-				profile={profile}
-				onSaved={onSaved}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-
-		// Act
-
-		await user.click(screen.getByRole("button", { name: "Make default" }));
-
-		// Assert
-
-		await waitFor(() => {
-			expect(setDefaultStudyProfile).toHaveBeenCalledWith(profile.id);
-		});
-		expect(onSaved).toHaveBeenCalledTimes(1);
-	});
-
-	it("Should ask for confirmation before deleting a profile", async () => {
-		// Arrange
-
-		const profile = makeProfile();
-		const user = userEvent.setup();
-		renderWithProviders(
-			<ProfileForm
-				profile={profile}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-
-		// Act
-
-		await user.click(screen.getByRole("button", { name: "Delete" }));
-
-		// Assert
-
-		expect(openConfirmModal).toHaveBeenCalledTimes(1);
-		expect(deleteStudyProfile).not.toHaveBeenCalled();
-	});
-
-	it("Should call deleteStudyProfile and onSaved when the deletion is confirmed", async () => {
-		// Arrange
-
-		const profile = makeProfile();
-		vi.mocked(deleteStudyProfile).mockResolvedValue(undefined);
-		const onSaved = vi.fn();
-		const user = userEvent.setup();
-		renderWithProviders(
-			<ProfileForm
-				profile={profile}
-				onSaved={onSaved}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-		await user.click(screen.getByRole("button", { name: "Delete" }));
-		const { onConfirm } = openConfirmModal.mock.calls[0][0] as {
-			onConfirm: () => void;
-		};
-
-		// Act
-
-		onConfirm();
-
-		// Assert
-
-		await waitFor(() => {
-			expect(deleteStudyProfile).toHaveBeenCalledWith(profile.id);
-		});
-		expect(onSaved).toHaveBeenCalledTimes(1);
-	});
-
 	it("Should fill the FSRS weights with the optimized ones when Optimize succeeds", async () => {
 		// Arrange
 
@@ -914,6 +879,7 @@ describe("ProfileForm", () => {
 		).toHaveValue(Array.from({ length: 21 }, () => "0.1235").join(", "));
 		expect(optimizeStudyProfileFsrsParams).toHaveBeenCalledWith(
 			profile.id,
+			"fsrs6",
 			2,
 		);
 	});
@@ -945,28 +911,6 @@ describe("ProfileForm", () => {
 		expect(
 			await screen.findByText("Not enough review history"),
 		).toBeVisible();
-	});
-
-	it("Should not offer Optimize when creating a new profile", async () => {
-		// Arrange
-
-		renderWithProviders(
-			<ProfileForm
-				profile={null}
-				onSaved={vi.fn()}
-				onSubmitted={vi.fn()}
-			/>,
-		);
-
-		// Act
-
-		await openCardsTab();
-
-		// Assert
-
-		expect(
-			screen.queryByRole("button", { name: "Optimize" }),
-		).not.toBeInTheDocument();
 	});
 
 	it("Should hide the trained notice when the optimized weights are edited by hand", async () => {

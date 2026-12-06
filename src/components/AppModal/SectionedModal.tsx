@@ -1,13 +1,14 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import {
 	Box,
 	Burger,
 	FloatingIndicator,
 	Group,
-	NavLink,
 	ScrollArea,
+	Tabs,
+	TabsProps,
 } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { useDisclosure, useId } from "@mantine/hooks";
 import AppModal, { AppModalProps } from "./AppModal";
 import AppDrawer from "../AppDrawer/AppDrawer";
 import { useIsSmallScreen } from "../../hooks/useIsSmallScreen";
@@ -35,7 +36,7 @@ interface SectionedModalProps {
 const MODAL_CONTENT_HEIGHT = 500;
 
 /**
- * An {@link AppModal} split into sections with a side list of links (a drawer on small screens),
+ * An {@link AppModal} split into sections with a side list of vertical tabs (in a drawer on small screens),
  * for modals too long for one scroll, e.g. Settings.
  */
 function SectionedModal({
@@ -50,57 +51,83 @@ function SectionedModal({
 	const [active, setActive] = useState(sections[0].value);
 	const [navOpened, { open: openNav, close: closeNav }] =
 		useDisclosure(false);
-	const [navRef, setNavRef] = useState<HTMLDivElement | null>(null);
-	const [activeLink, setActiveLink] = useState<HTMLAnchorElement | null>(
-		null,
-	);
+	const [listRef, setListRef] = useState<HTMLDivElement | null>(null);
+	const [activeTab, setActiveTab] = useState<HTMLButtonElement | null>(null);
+	const viewportRef = useRef<HTMLDivElement>(null);
+	const tabsRef = useRef<HTMLDivElement>(null);
 	const motionDuration = useMotionDuration();
+	const tabsId = useId();
 
 	const activeSection =
 		sections.find(section => section.value === active) ?? sections[0];
 
 	const contentStyle = useViewReveal(activeSection.value);
 
-	function renderNavLinks(onSelect?: () => void) {
+	function renderTabList(onSelect?: () => void) {
 		return (
-			<Box ref={setNavRef} style={{ position: "relative" }}>
-				{/* Slides between links in place of the active link's own background. */}
+			<Tabs.List
+				ref={setListRef}
+				aria-label={`${title} sections`}
+				style={{ position: "relative" }}>
+				{/* Slides between tabs in place of the active tab's own background. */}
 				<FloatingIndicator
-					target={activeLink}
-					parent={navRef}
+					target={activeTab}
+					parent={listRef}
 					transitionDuration={motionDuration}
 					style={{
 						backgroundColor: "var(--mantine-primary-color-light)",
+						borderRadius: "var(--mantine-radius-default)",
 					}}
 				/>
-				{sections.map(section => (
-					<NavLink
-						key={section.value}
-						ref={
-							section.value === activeSection.value
-								? setActiveLink
-								: undefined
-						}
-						active={section.value === activeSection.value}
-						label={section.label}
-						leftSection={section.icon}
-						onClick={() => {
-							setActive(section.value);
-							onSelect?.();
-						}}
-						style={{
-							position: "relative",
-							zIndex: 1,
-							...(section.value === activeSection.value && {
-								"--nl-bg": "transparent",
-								"--nl-hover": "transparent",
-							}),
-						}}
-					/>
-				))}
-			</Box>
+				{sections.map(section => {
+					const isActive = section.value === activeSection.value;
+					return (
+						<Tabs.Tab
+							key={section.value}
+							ref={isActive ? setActiveTab : undefined}
+							value={section.value}
+							leftSection={section.icon}
+							onClick={onSelect}
+							style={{
+								zIndex: 1,
+								...(isActive && {
+									"--tab-bg": "transparent",
+									"--tab-color":
+										"var(--mantine-primary-color-light-color)",
+								}),
+							}}>
+							{section.label}
+						</Tabs.Tab>
+					);
+				})}
+			</Tabs.List>
 		);
 	}
+
+	// Only the active panel renders its section; the others stay empty, there for the tabs' `aria-controls`.
+	const panels = sections.map(section => (
+		<Tabs.Panel key={section.value} value={section.value}>
+			<Box style={contentStyle}>{section.render()}</Box>
+		</Tabs.Panel>
+	));
+
+	const tabsProps = {
+		id: tabsId,
+		value: activeSection.value,
+		onChange: (value: string | null) => {
+			if (!value) return;
+			setActive(value);
+			// Each section starts at its top; on a small screen the modal's body is what scrolls.
+			const scroller = isSmallScreen
+				? tabsRef.current?.closest(".mantine-Modal-body")
+				: viewportRef.current;
+			if (scroller) scroller.scrollTop = 0;
+		},
+		orientation: "vertical",
+		variant: "pills",
+		keepMounted: false,
+		styles: { tabLabel: { textAlign: "start" } },
+	} satisfies TabsProps;
 
 	return (
 		<AppModal
@@ -123,31 +150,42 @@ function SectionedModal({
 			size={size}>
 			{isSmallScreen ? (
 				<>
+					{/* The drawer is portalled out of the panels' root, whose CSS variables lay its tabs out, so it gets
+					    its own root; the shared id keeps tabs and panels linked. */}
 					<AppDrawer
 						opened={navOpened}
 						onClose={closeNav}
 						title={title}
-						size="70%">
-						{renderNavLinks(closeNav)}
+						size="60%">
+						<Tabs
+							{...tabsProps}
+							// Arrow keys only move focus here, as selecting a tab closes the drawer.
+							activateTabWithKeyboard={false}>
+							{/* A vertical root is a flex row, which would shrink the list to its labels. */}
+							<Box flex={1}>{renderTabList(closeNav)}</Box>
+						</Tabs>
 					</AppDrawer>
-					<Box style={contentStyle}>{activeSection.render()}</Box>
+					<Tabs {...tabsProps} ref={tabsRef}>
+						{panels}
+					</Tabs>
 				</>
 			) : (
-				<Group
-					align="stretch"
-					gap="lg"
-					wrap="nowrap"
-					h={MODAL_CONTENT_HEIGHT}>
-					<Box w={180}>{renderNavLinks()}</Box>
+				<Tabs
+					{...tabsProps}
+					ref={tabsRef}
+					h={MODAL_CONTENT_HEIGHT}
+					style={{ gap: "var(--mantine-spacing-lg)" }}>
+					<Box w={180}>{renderTabList()}</Box>
 					{/* Always offset, so the content keeps its gap and doesn't shift when the bar appears on hover. */}
 					<ScrollArea
 						type="hover"
 						scrollbars="y"
 						offsetScrollbars="y"
+						viewportRef={viewportRef}
 						style={{ flex: 1, minWidth: 0 }}>
-						<Box style={contentStyle}>{activeSection.render()}</Box>
+						{panels}
 					</ScrollArea>
-				</Group>
+				</Tabs>
 			)}
 		</AppModal>
 	);

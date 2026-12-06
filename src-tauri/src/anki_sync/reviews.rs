@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::clients::anki_connect::{
     AGAIN_EASE, AnkiCardValues, AnkiReview, AnkiReviewRow, free_id_in_second,
 };
-use super::schedules::{AnkiCardSchedule, AnkiToday, anki_date};
+use super::schedules::{AnkiCardSchedule, AnkiToday, amber_due_day, anki_date};
 use crate::import::anki::value_objects::anki_card_id::AnkiCardId;
 use crate::study::entities::card_review::CardReview;
 use crate::study::entities::card_review_log::CardReviewLog;
@@ -240,7 +240,10 @@ pub fn anki_schedule(review: &CardReview, anki_today: NaiveDate) -> AnkiSchedule
         ..anki_counts(review)
     });
     AnkiSchedule {
-        due_in_days: (local_date(review.due) - anki_today).num_days().max(0),
+        due_in_days: (amber_due_day(Some(review)).unwrap_or_else(|| local_date(review.due))
+            - anki_today)
+            .num_days()
+            .max(0),
         values,
     }
 }
@@ -517,6 +520,7 @@ mod tests {
             card_id: Uuid::new_v4(),
             due: due.with_timezone(&Utc),
             stability: 5.0,
+            stability_fast: 5.0,
             difficulty: 5.0,
             reps: 3,
             lapses: 1,
@@ -593,6 +597,33 @@ mod tests {
             }),
         };
         assert_eq!(expected, schedule);
+    }
+
+    #[test]
+    fn anki_schedule_review_card_due_within_a_day_before_rollover_due_on_anki_today() {
+        // Arrange
+
+        let anki_today = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
+        let due = chrono::Local
+            .from_local_datetime(
+                &(anki_today + Duration::days(1))
+                    .and_hms_opt(1, 0, 0)
+                    .unwrap(),
+            )
+            .unwrap();
+        let review = CardReview {
+            due: due.with_timezone(&Utc),
+            scheduled_days: 0,
+            ..review(CardState::Review, 0, anki_today)
+        };
+
+        // Act
+
+        let schedule = anki_schedule(&review, anki_today);
+
+        // Assert
+
+        assert_eq!(0, schedule.due_in_days);
     }
 
     #[test]

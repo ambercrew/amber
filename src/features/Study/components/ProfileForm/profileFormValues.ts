@@ -1,18 +1,16 @@
+import { FsrsVersion } from "../../../../api/study/dto/fsrsVersion";
 import {
 	LeechAction,
 	Placement,
 	PlacementType,
+	ReadingSchedule,
 	StudyProfileDto,
 	StudyProfileRequestDto,
 } from "../../../../api/study/dto/studyProfileDto";
+import { FSRS_DEFAULT_PARAMS, fsrsVersionOf } from "../../utils/fsrsVersion";
 
-// Mirrors fsrs::DEFAULT_PARAMETERS (src-tauri) so a new profile starts with
-// the same weights the backend would otherwise fall back to.
-const DEFAULT_FSRS_PARAMS = [
-	0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722,
-	0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425,
-	0.0912, 0.0658, 0.1542,
-];
+// A new profile starts on FSRS-7, as the backend's own default profile does.
+const DEFAULT_FSRS_VERSION: FsrsVersion = "fsrs7";
 
 // Mirrors ts-fsrs's default steps, so a new profile starts with them.
 const DEFAULT_LEARNING_STEPS = ["1m", "10m"];
@@ -22,8 +20,23 @@ const DEFAULT_RELEARNING_STEPS = ["10m"];
 export const DEFAULT_MAXIMUM_INTERVAL_DAYS = 36500;
 export const MAX_MAXIMUM_INTERVAL_DAYS = 36500;
 
-// Mirrors DEFAULT_INITIAL_INTERVAL_DAYS (src-tauri), which cards, learning assets and extracts share.
+// Mirrors DEFAULT_INITIAL_INTERVAL_DAYS (src-tauri), the card one.
 const DEFAULT_INITIAL_INTERVAL_DAYS = 1;
+
+// Mirror ReadingSchedule's LEARNING_ASSET_DEFAULT and EXTRACT_DEFAULT in reading_schedule.rs (src-tauri).
+const DEFAULT_LEARNING_ASSET_SCHEDULE: ReadingSchedule = {
+	initialIntervalMultiplier: 1.2,
+	initialIntervalDays: 0,
+	minIntervalDays: 1,
+};
+const DEFAULT_EXTRACT_SCHEDULE: ReadingSchedule = {
+	initialIntervalMultiplier: 1.2,
+	initialIntervalDays: 1,
+	minIntervalDays: 1,
+};
+
+/** The form's two reading schedules, one per tab. */
+export type ReadingScheduleField = "learningAssetSchedule" | "extractSchedule";
 
 // Mirror the DEFAULT_ and MAX_ new-card and leech constants in study_profile.rs (src-tauri).
 export const DEFAULT_NEW_CARDS_PER_DAY = 20;
@@ -34,7 +47,17 @@ export const MAX_LEECH_THRESHOLD = 99;
 // Mirrors DEFAULT_BURY_NEW_SIBLINGS in study_profile.rs (src-tauri).
 const DEFAULT_BURY_NEW_SIBLINGS = true;
 
-export const FSRS_PARAM_COUNT = 21;
+// Mirror the DEFAULT_RECALL_ and MAX_RECALL_ constants in study_profile.rs (src-tauri).
+const DEFAULT_RECALL_ENABLED = true;
+const DEFAULT_RECALL_HEADING_LEVEL = 2;
+const DEFAULT_RECALL_MIN_WORDS = 400;
+export const MAX_RECALL_MIN_WORDS = 10000;
+const MAX_RECALL_HEADING_LEVEL = 6;
+
+export const RECALL_HEADING_LEVEL_OPTIONS = Array.from(
+	{ length: MAX_RECALL_HEADING_LEVEL },
+	(_, index) => ({ value: String(index + 1), label: `H${index + 1}` }),
+);
 
 export interface ProfileFormValues extends Omit<
 	StudyProfileRequestDto,
@@ -45,6 +68,8 @@ export interface ProfileFormValues extends Omit<
 	| "priorityInheritancePolicy"
 > {
 	fsrsParams: string;
+	// Form-only: the profile stores none, its weight count decides.
+	fsrsVersion: FsrsVersion;
 	learningSteps: string;
 	relearningSteps: string;
 	placementType: PlacementType;
@@ -110,10 +135,18 @@ export function parseFsrsParams(raw: string): number[] {
 		.map(Number);
 }
 
-export function isValidFsrsParams(raw: string): boolean {
+export function fsrsParamCount(version: FsrsVersion): number {
+	return FSRS_DEFAULT_PARAMS[version].length;
+}
+
+export function formatFsrsParams(params: readonly number[]): string {
+	return params.join(", ");
+}
+
+export function isValidFsrsParams(raw: string, version: FsrsVersion): boolean {
 	const parts = parseFsrsParams(raw);
 	return (
-		parts.length === FSRS_PARAM_COUNT &&
+		parts.length === fsrsParamCount(version) &&
 		parts.every(value => !Number.isNaN(value))
 	);
 }
@@ -148,6 +181,19 @@ export function isValidInitialInterval(value: number | string): boolean {
 	);
 }
 
+// Mirrors MAX_INTERVAL_MULTIPLIER in study_profile.rs (src-tauri).
+export const MAX_INTERVAL_MULTIPLIER = 100;
+
+/** A multiplier from 0 to MAX_INTERVAL_MULTIPLIER; a cleared input gives "". */
+export function isValidIntervalMultiplier(value: number | string): boolean {
+	return (
+		typeof value === "number" &&
+		Number.isFinite(value) &&
+		value >= 0 &&
+		value <= MAX_INTERVAL_MULTIPLIER
+	);
+}
+
 /** A whole number from 0 to `max`. */
 export function isValidCount(value: number, max: number): boolean {
 	return Number.isInteger(value) && value >= 0 && value <= max;
@@ -161,9 +207,15 @@ export const LEECH_ACTION_OPTIONS: { value: LeechAction; label: string }[] = [
 export function initialValues(
 	profile: StudyProfileDto | null,
 ): ProfileFormValues {
+	const fsrsVersion = profile
+		? fsrsVersionOf(profile.fsrsParams)
+		: DEFAULT_FSRS_VERSION;
 	return {
 		desiredRetention: profile?.desiredRetention ?? 0.9,
-		fsrsParams: (profile?.fsrsParams ?? DEFAULT_FSRS_PARAMS).join(", "),
+		fsrsParams: formatFsrsParams(
+			profile?.fsrsParams ?? FSRS_DEFAULT_PARAMS[fsrsVersion],
+		),
+		fsrsVersion,
 		learningSteps: (profile?.learningSteps ?? DEFAULT_LEARNING_STEPS).join(
 			" ",
 		),
@@ -179,10 +231,13 @@ export function initialValues(
 			profile?.cardInitialIntervalDays ?? DEFAULT_INITIAL_INTERVAL_DAYS,
 		buryNewSiblings: profile?.buryNewSiblings ?? DEFAULT_BURY_NEW_SIBLINGS,
 		buryReviewSiblings: profile?.buryReviewSiblings ?? false,
-		initialIntervalMultiplier: profile?.initialIntervalMultiplier ?? 1.2,
-		initialIntervalDays:
-			profile?.initialIntervalDays ?? DEFAULT_INITIAL_INTERVAL_DAYS,
-		minIntervalDays: profile?.minIntervalDays ?? 1,
+		recallEnabled: profile?.recallEnabled ?? DEFAULT_RECALL_ENABLED,
+		recallHeadingLevel:
+			profile?.recallHeadingLevel ?? DEFAULT_RECALL_HEADING_LEVEL,
+		recallMinWords: profile?.recallMinWords ?? DEFAULT_RECALL_MIN_WORDS,
+		learningAssetSchedule:
+			profile?.learningAssetSchedule ?? DEFAULT_LEARNING_ASSET_SCHEDULE,
+		extractSchedule: profile?.extractSchedule ?? DEFAULT_EXTRACT_SCHEDULE,
 		placementType:
 			profile?.priorityInheritancePolicy.placement.type ?? "aboveParent",
 		placementPercentile: placementPercentileOf(
@@ -201,6 +256,7 @@ export function toRequestDto(
 	name: string,
 ): StudyProfileRequestDto {
 	const {
+		fsrsVersion: _fsrsVersion,
 		placementType,
 		placementPercentile,
 		capPriority,

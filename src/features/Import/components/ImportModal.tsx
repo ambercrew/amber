@@ -11,7 +11,7 @@ import { useNavigate } from "react-router";
 import { addListener } from "@reduxjs/toolkit";
 import { useStore } from "react-redux";
 import { notifications } from "@mantine/notifications";
-import { Button, Loader, Progress, Stack, Text } from "@mantine/core";
+import { Button, Fieldset, Stack, Text } from "@mantine/core";
 import { Dropzone } from "@mantine/dropzone";
 import { ArrowsInSimpleIcon } from "@phosphor-icons/react";
 import AppModal from "../../../components/AppModal/AppModal";
@@ -44,7 +44,7 @@ import {
 	addFiles,
 	addUrl,
 	ImportItem,
-	ImportItemError,
+	ImportItemStatus,
 	runImportItem,
 } from "../utils/importItems";
 import ImportPrioritySection from "./ImportPrioritySection";
@@ -84,15 +84,11 @@ const PARENT_TYPES: ElementNodeType[] = ["folder", "learningAsset", "extract"];
 
 const PROGRESS_NOTIFICATION_ID = "import-progress";
 
-type Phase =
-	| { kind: "idle" }
-	| {
-			kind: "importing";
-			label: string;
-			progress?: PdfProgress;
-	  }
-	/** `key` is the item that failed; an error typing a link has none. */
-	| { kind: "error"; key: string | null; error: ImportItemError };
+/** The running import, for the notification standing in for the modal while it's closed. */
+interface RunningImport {
+	label: string;
+	progress?: PdfProgress;
+}
 
 function defaultParent(current: ElementId | null): ElementId | null {
 	return current && PARENT_TYPES.includes(current.type) ? current : null;
@@ -119,7 +115,11 @@ function ImportModal() {
 	const [tagEdits, setTagEdits] = useState<TagEdits>(NO_TAG_EDITS);
 	// `undefined` until the user picks, so it follows the open element.
 	const [pickedParent, setPickedParent] = useState<ElementId | null>();
-	const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+	const [statuses, setStatuses] = useState<
+		Readonly<Record<string, ImportItemStatus>>
+	>({});
+	const [running, setRunning] = useState<RunningImport | null>(null);
+	const [inputError, setInputError] = useState<string | null>(null);
 	const parent =
 		pickedParent === undefined
 			? defaultParent(currentElement?.data.meta.elementId ?? null)
@@ -136,7 +136,9 @@ function ImportModal() {
 		setItems([]);
 		setTagEdits(NO_TAG_EDITS);
 		setPickedParent(undefined);
-		setPhase({ kind: "idle" });
+		setStatuses({});
+		setRunning(null);
+		setInputError(null);
 		priority.reset();
 	}
 
@@ -147,7 +149,7 @@ function ImportModal() {
 
 	function handleClose() {
 		// Closing mid-import only hides the modal: the import goes on and reports in a notification.
-		if (phase.kind !== "importing") {
+		if (!running) {
 			cancelledRef.current = true;
 			reset();
 		}
@@ -159,9 +161,9 @@ function ImportModal() {
 	// A link sent from elsewhere (e.g. one clicked in an imported page) is staged under its parent.
 	const stageRequestedLink = useEffectEvent(
 		({ url, parent }: ImportLinkRequest) => {
-			// A running import shows its progress instead, and clears the staged items when it ends.
-			if (phase.kind === "importing") return;
-			updateItems(staged => addUrl(staged, url));
+			// Ignored while importing: the items are locked until the import ends.
+			if (running) return;
+			updateItems(staged => addUrl(staged, url, importedKeys()));
 			setPickedParent(parent);
 		},
 	);
@@ -179,9 +181,32 @@ function ImportModal() {
 		[dispatch],
 	);
 
+	/** Changes the staged items, dropping the status of any removed or replaced, so a re-added one starts fresh. */
 	function updateItems(update: (items: ImportItem[]) => ImportItem[]) {
-		setItems(update);
-		setPhase({ kind: "idle" });
+		const next = update(items);
+		setItems(next);
+		setInputError(null);
+		const kept = new Set(next);
+		setStatuses(current =>
+			Object.fromEntries(
+				items
+					.filter(item => kept.has(item) && item.key in current)
+					.map(item => [item.key, current[item.key]]),
+			),
+		);
+	}
+
+	/** Imported items, which a newly staged item with the same key replaces, to import it again. */
+	function importedKeys(): ReadonlySet<string> {
+		return new Set(
+			items
+				.filter(item => statuses[item.key]?.kind === "imported")
+				.map(item => item.key),
+		);
+	}
+
+	function setStatus(key: string, status: ImportItemStatus) {
+		setStatuses(current => ({ ...current, [key]: status }));
 	}
 
 	/** Stages the typed link; resolves to the staged items, or `null` if the text isn't a link. */
@@ -191,25 +216,34 @@ function ImportModal() {
 
 		const url = asUrl(trimmed);
 		if (url === null) {
-			setPhase({
-				kind: "error",
-				key: null,
-				error: { message: "Enter a link." },
-			});
+			setInputError("Enter a link.");
 			return null;
 		}
 
-		const staged = addUrl(items, url);
-		setItems(staged);
+		const staged = addUrl(items, url, importedKeys());
+		updateItems(() => staged);
 		setValue("");
 		return staged;
 	}
 
+	/** Imports the given items in order, carrying on past failures; the imported stay listed as done. */
 	async function importAll(toImport: ImportItem[]) {
 		if (toImport.length === 0) return;
 		cancelledRef.current = false;
+		// Set before the first await, so the form locks at once and a second click can't start another run.
+		setRunning({ label: "Importing…" });
+		const importedBefore = items.filter(
+			item => statuses[item.key]?.kind === "imported",
+		).length;
 		// Pinned, so opening an imported element doesn't move a retry's parent.
 		setPickedParent(parent);
+		setInputError(null);
+		setStatuses(current => ({
+			...current,
+			...Object.fromEntries(
+				toImport.map(item => [item.key, { kind: "queued" } as const]),
+			),
+		}));
 
 		const ctx: ImportContext = {
 			dispatch,
@@ -219,6 +253,8 @@ function ImportModal() {
 		};
 		// Each element takes the next position, keeping the batch in order.
 		let placed = 0;
+		let failed = 0;
+		let succeeded = 0;
 		let lastCreated: ElementId | null = null;
 
 		for (const [index, item] of toImport.entries()) {
@@ -226,48 +262,58 @@ function ImportModal() {
 				toImport.length > 1
 					? `Importing ${index + 1} of ${toImport.length}…`
 					: "Importing…";
-			setPhase({ kind: "importing", label });
+			setRunning({ label });
+			setStatus(item.key, { kind: "importing" });
 
 			const result = await runImportItem(
 				item,
 				{ ...ctx, priorityPosition: ctx.priorityPosition + placed },
 				progress => {
 					if (cancelledRef.current) return;
-					setPhase({ kind: "importing", label, progress });
+					setRunning({ label, progress });
+					setStatus(item.key, { kind: "importing", progress });
 				},
 			);
-			if (result.ok && result.created) {
-				lastCreated = result.created;
-				placed++;
-			}
 			if (cancelledRef.current) return;
 
-			if (!result.ok) {
-				// Keep only what's left, so a retry doesn't import anything twice.
-				setItems(toImport.slice(index));
-				setPhase({ kind: "error", key: item.key, error: result.error });
-				if (placed > 0) priority.advance(ctx.priorityPosition, placed);
-				if (isModalClosed()) {
-					notifications.show({
-						color: "red",
-						autoClose: false,
-						message: (
-							<ImportNotificationMessage
-								text={`Import stopped: ${result.error.message}`}
-								actionLabel="Show"
-								onAction={showModal}
-							/>
-						),
-					});
-				} else if (lastCreated)
-					await openImportedElement(dispatch, navigate, lastCreated);
-				return;
+			if (result.ok) {
+				setStatus(item.key, { kind: "imported" });
+				succeeded++;
+				if (result.created) {
+					lastCreated = result.created;
+					placed++;
+				}
+			} else {
+				setStatus(item.key, { kind: "failed", error: result.error });
+				failed++;
 			}
+		}
+		setRunning(null);
+
+		if (failed > 0) {
+			// The failed items stay for a retry, which goes after the ones placed here.
+			if (placed > 0) priority.advance(ctx.priorityPosition, placed);
+			if (isModalClosed()) {
+				notifications.show({
+					color: "red",
+					autoClose: false,
+					message: (
+						<ImportNotificationMessage
+							text={`${countNoun(failed, "item")} of ${toImport.length} couldn't be imported.`}
+							actionLabel="Show"
+							onAction={showModal}
+						/>
+					),
+				});
+			} else if (lastCreated)
+				await openImportedElement(dispatch, navigate, lastCreated);
+			return;
 		}
 
 		// A user who moved on isn't taken away from what they're doing; the notification offers the element.
 		if (isModalClosed()) {
-			const text = `Imported ${countNoun(toImport.length, "item")}.`;
+			// Counts earlier attempts' imports too, as a retry finishes the whole batch.
+			const text = `Imported ${countNoun(importedBefore + succeeded, "item")}.`;
 			const opened = lastCreated;
 			notifications.show({
 				message: opened ? (
@@ -288,22 +334,28 @@ function ImportModal() {
 		dispatch(closeImportModal());
 	}
 
+	/** What an import would take: everything staged that hasn't been imported yet. */
+	function notImported(staged: ImportItem[]): ImportItem[] {
+		return staged.filter(item => statuses[item.key]?.kind !== "imported");
+	}
+
 	function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault();
 		const staged = stageTypedLink();
-		if (staged) void importAll(staged);
+		if (staged) void importAll(notImported(staged));
 	}
 
 	function handleImportRawPage(key: string) {
-		if (phase.kind !== "error" || !phase.error.rawPage) return;
-		const { rawHtml, sourceUrl } = phase.error.rawPage;
-		void importAll(
-			items.map(item =>
-				item.key === key
-					? { kind: "raw", key, rawHtml, sourceUrl }
-					: item,
-			),
+		const status = statuses[key];
+		if (status?.kind !== "failed" || !status.error.rawPage) return;
+		const { rawHtml, sourceUrl } = status.error.rawPage;
+		const staged = items.map(item =>
+			item.key === key
+				? ({ kind: "raw", key, rawHtml, sourceUrl } as const)
+				: item,
 		);
+		setItems(staged);
+		void importAll(notImported(staged));
 	}
 
 	function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -322,11 +374,15 @@ function ImportModal() {
 				// Staged here, so the Dropzone around the form doesn't stage them again.
 				e.preventDefault();
 				e.stopPropagation();
-				updateItems(staged => addFiles(staged, input.files));
+				updateItems(staged =>
+					addFiles(staged, input.files, importedKeys()),
+				);
 				return;
 			case "url":
 				e.preventDefault();
-				updateItems(staged => addUrl(staged, input.url));
+				updateItems(staged =>
+					addUrl(staged, input.url, importedKeys()),
+				);
 				return;
 			case "content":
 				e.preventDefault();
@@ -336,10 +392,10 @@ function ImportModal() {
 		}
 	}
 
-	const isImporting = phase.kind === "importing";
+	const isImporting = running !== null;
 	const backgroundProgress =
-		!opened && phase.kind === "importing"
-			? progressText(phase.label, phase.progress)
+		!opened && running
+			? progressText(running.label, running.progress)
 			: null;
 	const isImportingInBackground = backgroundProgress !== null;
 
@@ -371,15 +427,7 @@ function ImportModal() {
 			),
 		});
 	}, [backgroundProgress, dispatch]);
-	const inputError =
-		phase.kind === "error" && phase.key === null
-			? phase.error.message
-			: null;
-	const itemError =
-		phase.kind === "error" && phase.key !== null
-			? { key: phase.key, ...phase.error }
-			: null;
-	const count = items.length + (value.trim() ? 1 : 0);
+	const count = notImported(items).length + (value.trim() ? 1 : 0);
 	const tagCount = tags?.length ?? 0;
 
 	const input = (
@@ -398,7 +446,7 @@ function ImportModal() {
 			onPaste={handlePaste}
 			onChange={e => {
 				setValue(e.currentTarget.value);
-				if (inputError) setPhase({ kind: "idle" });
+				if (inputError) setInputError(null);
 			}}
 		/>
 	);
@@ -415,133 +463,134 @@ function ImportModal() {
 				activateOnClick={false}
 				disabled={isImporting}
 				openRef={openRef}
-				onDrop={files => updateItems(staged => addFiles(staged, files))}
+				onDrop={files =>
+					updateItems(staged =>
+						addFiles(staged, files, importedKeys()),
+					)
+				}
 				onReject={() =>
-					setPhase({
-						kind: "error",
-						key: null,
-						error: {
-							message: `Only ${SUPPORTED_FORMATS_ALL} files are supported.`,
-						},
-					})
+					setInputError(
+						`Only ${SUPPORTED_FORMATS_ALL} files are supported.`,
+					)
 				}
 				p={0}
 				styles={DROPZONE_STYLES}>
-				{phase.kind === "importing" ? (
-					<Stack align="center" gap="sm" py="md">
-						<Loader size="sm" />
-						<Text size="sm" c="dimmed">
-							{progressText(phase.label, phase.progress)}
-						</Text>
-						<Text size="xs" c="dimmed" ta="center">
-							You can close this and keep working; the import
-							carries on.
-						</Text>
-						{phase.progress && (
-							<Progress
-								w="100%"
-								value={
-									(phase.progress.done /
-										phase.progress.total) *
-									100
-								}
-							/>
-						)}
-					</Stack>
-				) : (
-					<form onSubmit={handleSubmit} style={FORM_STYLE}>
-						<Stack gap="md" flex={1}>
-							{items.length > 0 ? (
-								<ImportItemList
-									items={items}
-									error={itemError}
-									onRemove={key =>
-										updateItems(staged =>
-											staged.filter(
-												item => item.key !== key,
-											),
-										)
-									}
-									onExtractPdfChange={(key, extractPdf) =>
-										updateItems(staged =>
-											staged.map(item =>
-												item.key === key &&
-												item.kind === "file"
-													? { ...item, extractPdf }
-													: item,
-											),
-										)
-									}
-									onImportRawPage={handleImportRawPage}
-									onBrowse={() => openRef.current?.()}
-									addInput={input}
-								/>
-							) : (
-								<Stack gap="xs">
-									{input}
-									<ImportFilePicker
+				<form onSubmit={handleSubmit} style={FORM_STYLE}>
+					<Stack gap="md" flex={1}>
+						{/* Locked while importing, as the running import has already read them. */}
+						<Fieldset
+							variant="unstyled"
+							disabled={isImporting}
+							p={0}
+							m={0}>
+							<Stack gap="md">
+								{items.length > 0 ? (
+									<ImportItemList
+										items={items}
+										statuses={statuses}
+										onRemove={key =>
+											updateItems(staged =>
+												staged.filter(
+													item => item.key !== key,
+												),
+											)
+										}
+										onExtractPdfChange={(key, extractPdf) =>
+											updateItems(staged =>
+												staged.map(item =>
+													item.key === key &&
+													item.kind === "file"
+														? {
+																...item,
+																extractPdf,
+															}
+														: item,
+												),
+											)
+										}
+										onImportRawPage={handleImportRawPage}
 										onBrowse={() => openRef.current?.()}
+										addInput={isImporting ? null : input}
 									/>
-								</Stack>
-							)}
-							{items.length > 0 && inputError && (
-								<Text size="sm" c="red">
-									{inputError}
-								</Text>
-							)}
-							<ImportField label="Import into">
-								<ElementSelect
-									value={parent}
-									onChange={setPickedParent}
-									types={PARENT_TYPES}
-									placeholder="Top level"
-									clearable
-								/>
-							</ImportField>
-							<ImportField
-								label="Tags"
-								description={
-									count > 1 && tagCount > 0
-										? `Applied to all ${itemsLabel(count)}`
-										: undefined
-								}>
-								<TagInput
-									placeholder={
-										tagCount > 0 ? undefined : "Add tag"
+								) : (
+									<Stack gap="xs">
+										{input}
+										<ImportFilePicker
+											onBrowse={() => openRef.current?.()}
+										/>
+									</Stack>
+								)}
+								{items.length > 0 && inputError && (
+									<Text size="sm" c="red">
+										{inputError}
+									</Text>
+								)}
+								<ImportField label="Import into">
+									<ElementSelect
+										value={parent}
+										onChange={setPickedParent}
+										types={PARENT_TYPES}
+										placeholder="Top level"
+										clearable
+									/>
+								</ImportField>
+								<ImportField
+									label="Tags"
+									description={
+										count > 1 && tagCount > 0
+											? `Applied to all ${itemsLabel(count)}`
+											: undefined
+									}>
+									<TagInput
+										placeholder={
+											tagCount > 0 ? undefined : "Add tag"
+										}
+										aria-label="Tags"
+										value={tags ?? []}
+										disabled={tags === null}
+										error={parentTags.errorMessage}
+										onChange={value =>
+											setTagEdits(
+												tagEditsBetween(
+													parentTags.tags ?? [],
+													value,
+												),
+											)
+										}
+									/>
+								</ImportField>
+								<ImportPrioritySection
+									total={priority.total}
+									position={priority.position}
+									count={count}
+									onPositionChange={
+										priority.handlePositionChange
 									}
-									aria-label="Tags"
-									value={tags ?? []}
-									disabled={tags === null}
-									error={parentTags.errorMessage}
-									onChange={value =>
-										setTagEdits(
-											tagEditsBetween(
-												parentTags.tags ?? [],
-												value,
-											),
-										)
-									}
 								/>
-							</ImportField>
-							<ImportPrioritySection
-								total={priority.total}
-								position={priority.position}
-								count={count}
-								onPositionChange={priority.handlePositionChange}
-							/>
-							<ModalActions>
-								<Button variant="default" onClick={handleClose}>
-									Cancel
-								</Button>
-								<Button type="submit" disabled={count === 0}>
-									{count > 1
-										? `Import ${itemsLabel(count)}`
-										: "Import"}
-								</Button>
-							</ModalActions>
-						</Stack>
-					</form>
-				)}
+							</Stack>
+						</Fieldset>
+						{isImporting && (
+							<Text size="xs" c="dimmed">
+								You can close this and keep working; the import
+								carries on.
+							</Text>
+						)}
+						<ModalActions>
+							{/* Closing mid-import only hides the modal, so it says so rather than Cancel. */}
+							<Button variant="default" onClick={handleClose}>
+								{isImporting ? "Hide" : "Cancel"}
+							</Button>
+							<Button
+								type="submit"
+								loading={isImporting}
+								disabled={count === 0}>
+								{count > 1
+									? `Import ${itemsLabel(count)}`
+									: "Import"}
+							</Button>
+						</ModalActions>
+					</Stack>
+				</form>
 
 				<Dropzone.Accept>
 					<Stack

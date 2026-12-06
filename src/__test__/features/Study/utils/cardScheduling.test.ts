@@ -5,6 +5,7 @@ import {
 	replayReviews,
 	scheduleAllRatings,
 } from "../../../../features/Study/utils/cardScheduling";
+import { FSRS_DEFAULT_PARAMS } from "../../../../features/Study/utils/fsrsVersion";
 import { startOfLocalDay } from "../../../../utils/startOfLocalDay";
 
 const NOW = new Date("2024-06-01T12:00:00Z");
@@ -20,9 +21,16 @@ const PROFILE: StudyProfileDto = {
 	fsrsParams: [],
 	learningSteps: ["1m", "10m"],
 	relearningSteps: ["10m"],
-	initialIntervalMultiplier: 1.2,
-	initialIntervalDays: 1,
-	minIntervalDays: 1,
+	learningAssetSchedule: {
+		initialIntervalMultiplier: 1.2,
+		initialIntervalDays: 1,
+		minIntervalDays: 1,
+	},
+	extractSchedule: {
+		initialIntervalMultiplier: 1.2,
+		initialIntervalDays: 1,
+		minIntervalDays: 1,
+	},
 	maximumIntervalDays: 36500,
 	newCardsPerDay: 20,
 	leechThreshold: 8,
@@ -30,6 +38,9 @@ const PROFILE: StudyProfileDto = {
 	cardInitialIntervalDays: 1,
 	buryNewSiblings: false,
 	buryReviewSiblings: false,
+	recallEnabled: true,
+	recallHeadingLevel: 2,
+	recallMinWords: 200,
 	priorityInheritancePolicy: {
 		placement: { type: "aboveParent" },
 		ceilingPercentile: null,
@@ -54,6 +65,7 @@ const NEW_CARD: CardReviewDto = {
 	cardId: "card-1",
 	due: NOW.toISOString(),
 	stability: 0,
+	stabilityFast: 0,
 	difficulty: 0,
 	reps: 0,
 	lapses: 0,
@@ -67,6 +79,7 @@ const REVIEW_CARD: CardReviewDto = {
 	cardId: "card-1",
 	due: NOW.toISOString(),
 	stability: 100,
+	stabilityFast: 100,
 	difficulty: 5,
 	reps: 8,
 	lapses: 0,
@@ -384,5 +397,97 @@ describe("scheduleAllRatings", () => {
 		// Assert
 
 		expect(actual).toEqual(expected);
+	});
+});
+
+describe("FSRS versions", () => {
+	const FSRS7_PROFILE: StudyProfileDto = {
+		...PROFILE,
+		id: "profile-7",
+		fsrsParams: [...FSRS_DEFAULT_PARAMS.fsrs7],
+	};
+
+	it("Should schedule with FSRS-7 when the profile has FSRS-7's weights", async () => {
+		// Arrange
+
+		const profile = FSRS7_PROFILE;
+
+		// Act
+
+		const actual = await createScheduler(profile);
+
+		// Assert
+
+		expect(actual.version).toBe("fsrs7");
+	});
+
+	it("Should schedule with FSRS-6 when the profile has FSRS-6's weights", async () => {
+		// Arrange
+
+		const profile = {
+			...PROFILE,
+			fsrsParams: [...FSRS_DEFAULT_PARAMS.fsrs6],
+		};
+
+		// Act
+
+		const actual = await createScheduler(profile);
+
+		// Assert
+
+		expect(actual.version).toBe("fsrs6");
+	});
+
+	it("Should store whole scheduled days when FSRS-7 schedules a fractional interval", async () => {
+		// Arrange
+
+		const scheduler = await createScheduler(FSRS7_PROFILE);
+
+		// Act
+
+		const actual = scheduleAllRatings(scheduler, REVIEW_CARD, NOW);
+
+		// Assert
+
+		for (const review of Object.values(actual)) {
+			expect(Number.isInteger(review.scheduledDays)).toBe(true);
+		}
+		expect(actual.good.stabilityFast).toBeGreaterThan(0);
+	});
+
+	it("Should start the fast trace at the stability when FSRS-7 grades a card without one", async () => {
+		// Arrange
+
+		const scheduler = await createScheduler(FSRS7_PROFILE);
+		const review = { ...REVIEW_CARD, stabilityFast: 0 };
+
+		// Act
+
+		const actual = scheduleAllRatings(scheduler, review, NOW).good;
+
+		// Assert
+
+		expect(actual).toEqual(
+			scheduleAllRatings(
+				scheduler,
+				{ ...REVIEW_CARD, stabilityFast: REVIEW_CARD.stability },
+				NOW,
+			).good,
+		);
+	});
+
+	it("Should keep the fast trace equal to the stability when FSRS-6 grades a card", async () => {
+		// Arrange
+
+		const scheduler = await createScheduler(PROFILE);
+		const review = { ...REVIEW_CARD, stabilityFast: 3 };
+
+		// Act
+
+		const actual = scheduleAllRatings(scheduler, review, NOW).good;
+
+		// Assert
+
+		expect(actual.stabilityFast).toBe(actual.stability);
 	});
 });

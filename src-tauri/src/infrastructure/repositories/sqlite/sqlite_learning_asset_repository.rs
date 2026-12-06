@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -15,6 +16,7 @@ use crate::elements::utils::highlight_locator::find_highlight_block;
 use crate::elements::utils::plain_text_extractor::extract_plain_text;
 use crate::elements::value_objects::learning_asset_content::LearningAssetContent;
 use crate::elements::value_objects::learning_asset_heading::LearningAssetHeading;
+use crate::elements::value_objects::learning_asset_split_content::LearningAssetSplitContent;
 use crate::elements::value_objects::learning_asset_split_id::LearningAssetSplitId;
 use crate::elements::value_objects::learning_asset_split_meta::LearningAssetSplitMeta;
 use crate::elements::value_objects::learning_asset_split_text::LearningAssetSplitText;
@@ -245,6 +247,59 @@ impl LearningAssetRepository for SqliteLearningAssetRepository {
         Ok(rows
             .into_iter()
             .flat_map(|row| extract_headings(row.seq as u32, &row.content))
+            .collect())
+    }
+
+    async fn get_block_counts(
+        &self,
+        learning_asset_id: Uuid,
+    ) -> Result<Vec<(u32, u32)>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let rows = sqlx::query!(
+            r#"SELECT seq as "seq!: i64", block_count
+            FROM learning_asset_splits
+            WHERE learning_asset_id = $1
+            ORDER BY seq"#,
+            learning_asset_id.hyphenated()
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.seq as u32, row.block_count as u32))
+            .collect())
+    }
+
+    async fn get_split_contents(
+        &self,
+        learning_asset_id: Uuid,
+        seqs: RangeInclusive<u32>,
+    ) -> Result<Vec<LearningAssetSplitContent>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let (first, last) = (*seqs.start(), *seqs.end());
+        let rows = sqlx::query!(
+            r#"SELECT seq, content
+            FROM learning_asset_splits
+            WHERE learning_asset_id = $1 AND seq BETWEEN $2 AND $3
+            ORDER BY seq"#,
+            learning_asset_id.hyphenated(),
+            first,
+            last
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| LearningAssetSplitContent {
+                seq: row.seq as u32,
+                content: row.content,
+            })
             .collect())
     }
 

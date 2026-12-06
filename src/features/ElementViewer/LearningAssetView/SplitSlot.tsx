@@ -42,6 +42,7 @@ export default function SplitSlot({
 		contentRootRef: contentRootRefFor,
 		splitBoxRef,
 		notifyContentReady,
+		notifySplitSaved,
 		onHighlightCreated,
 	} = useSplitStackWiring();
 	const mounted = mountedSeqs.has(seq);
@@ -115,8 +116,9 @@ export default function SplitSlot({
 				splitId: { learningAssetId, seq },
 				content: updated,
 			});
+			notifySplitSaved(seq);
 		},
-		[learningAssetId, seq],
+		[learningAssetId, seq, notifySplitSaved],
 	);
 
 	// Measure only the content box, not the divider above it, so its height

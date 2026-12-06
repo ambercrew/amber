@@ -23,6 +23,7 @@ import {
 } from "../user/userSelectors";
 import { setOnline } from "../user/userReducer";
 import { endSessionIfRejected } from "../user/sessionEnded";
+import { ChangedKeys } from "../../utils/syncChangedKeys";
 
 export interface SyncOptions {
 	skipIfKnownOffline?: boolean;
@@ -103,7 +104,7 @@ export function sync(options?: SyncOptions) {
 		// Claimed with no await since the check, so a sync queued behind this one keeps waiting.
 		dispatch(setIsSyncing(true));
 		// Unknown unless the sync succeeds, as a failed one may have applied some batches.
-		let changedKeys: string[] | null = null;
+		let changedKeys: ChangedKeys | null = null;
 		let succeeded = false;
 		try {
 			await defaultGlobalSyncEventManager.notifyListeners(
