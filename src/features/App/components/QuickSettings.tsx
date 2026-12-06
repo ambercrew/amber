@@ -129,15 +129,15 @@ const LINE_WIDTHS: { value: LineWidth; tooltip: string; Icon: Icon }[] = [
 	},
 ];
 
-/** One size per kind of control, the same on every device, each as tall as an `input-xs` field, so every row lines up. */
+/** One size per kind of control, the same on every device, each as tall as an `input-xs` field but the marks, so every row lines up. */
 const SIZES = {
 	icon: "input-xs",
 	// Its root's padding makes `sm` as tall as the rest around a `md` icon.
 	choice: "sm",
 	switch: "md",
 	button: "xs",
-	// `compact` keeps three marks' halves within the card's width.
-	mark: "compact-md",
+	// As in the right-click menu; `compact` keeps three marks' halves within the card's width.
+	mark: "compact-sm",
 } as const;
 
 /** The header's quick settings: what a reader changes or does often, and the way to every command and setting. */

@@ -44,6 +44,8 @@ interface MarkHalfProps extends Pick<
 	/** Shortcut shown in the half's own tooltip; an unset mark's halves share one tooltip instead. */
 	shortcut?: string;
 	withTooltip?: boolean;
+	/** The pill's rounded end, which needs more padding than the seam, as its curve eats into it. */
+	roundEnd: "start" | "end";
 }
 
 function MarkHalf({
@@ -60,6 +62,7 @@ function MarkHalf({
 	style,
 	shortcut,
 	withTooltip = false,
+	roundEnd,
 }: MarkHalfProps) {
 	const button = (
 		<Button
@@ -74,8 +77,15 @@ function MarkHalf({
 					? { root: {} }
 					: { root: markButtonVars(slot, variant === "filled") }
 			}
+			pl={roundEnd === "start" ? "sm" : undefined}
+			pr={roundEnd === "end" ? "sm" : undefined}
 			rightSection={rightSection}
-			styles={{ section: { marginInlineStart: 4 } }}
+			// Half of Mantine's section gap, so the number and its arrow read as one label.
+			styles={{
+				section: {
+					marginInlineStart: "calc(var(--mantine-spacing-xs) / 2)",
+				},
+			}}
 			aria-label={label ?? undefined}
 			aria-hidden={label === null ? true : undefined}
 			data-menu-item={menuItem && label !== null ? true : undefined}
@@ -115,6 +125,7 @@ export default function MarkSplitButton({
 	const arrow = (
 		<GoToIcon
 			size="1em"
+			weight="bold"
 			style={{ fontSize: "var(--mantine-font-size-sm)" }}
 		/>
 	);
@@ -133,6 +144,7 @@ export default function MarkSplitButton({
 					withTooltip
 					command={`go-to-mark-${slot}`}
 					variant="filled"
+					roundEnd="start"
 					rightSection={arrow}
 					// A full-width seam, matching the divider an unset mark draws there; disabled, it keeps its outline.
 					style={{
@@ -150,6 +162,7 @@ export default function MarkSplitButton({
 					withTooltip
 					command={setCommand}
 					variant="light"
+					roundEnd="end"
 					style={{ border: outline, borderInlineStart: 0 }}>
 					<MarkIcon weight="fill" />
 				</MarkHalf>
@@ -170,6 +183,7 @@ export default function MarkSplitButton({
 					label={setLabel}
 					command={setCommand}
 					variant="light"
+					roundEnd="start"
 					// Holds the room a set mark's go-to arrow takes.
 					rightSection={
 						<span style={{ visibility: "hidden", display: "flex" }}>
@@ -193,6 +207,7 @@ export default function MarkSplitButton({
 					label={null}
 					command={setCommand}
 					variant="light"
+					roundEnd="end"
 					style={{ border: outline }}>
 					<MarkIcon />
 				</MarkHalf>
