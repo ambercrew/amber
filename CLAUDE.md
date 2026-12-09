@@ -63,6 +63,8 @@ Startup queries must seek, not scan, and periodic background tasks start through
 
 ### Rust backend
 
+On Windows GNU, `build.rs` uses MinGW's `windres` to link `src-tauri/windows-app-manifest.xml` into both the app and the library's unit-test executable. Keep the MinGW bin directory on `PATH` (or set `WINDRES` to the matching resource compiler). Run tests through Cargo normally; no post-build executable patch is needed.
+
 ```bash
 cd src-tauri
 cargo build --features wry
