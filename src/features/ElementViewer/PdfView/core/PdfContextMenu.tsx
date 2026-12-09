@@ -1,4 +1,6 @@
 import { ReactNode } from "react";
+import { useInteraction } from "@embedpdf/react/interaction";
+import { SNAPSHOT_TOOL } from "@embedpdf/react/render";
 import { Menu } from "@mantine/core";
 import { useDocuments } from "@embedpdf/react/runtime";
 import { useStage } from "@embedpdf/react/stage";
@@ -10,6 +12,7 @@ import { usePdfCore } from "./pdfCoreContext";
 export default function PdfContextMenu({ children }: { children: ReactNode }) {
 	const { setMenuPage } = usePdfCore();
 	const stage = useStage();
+	const interaction = useInteraction();
 	const documents = useDocuments();
 	// The floating selection menu covers touch, as it does in the text view.
 	const coarsePointer = useIsCoarsePointer();
@@ -38,6 +41,11 @@ export default function PdfContextMenu({ children }: { children: ReactNode }) {
 				</div>
 			</Menu.ContextMenu>
 			<Menu.Dropdown>
+				<Menu.Item
+					onClick={() => interaction.activateTool(SNAPSHOT_TOOL)}>
+					Capture area
+				</Menu.Item>
+				<Menu.Divider />
 				<ReadingMenuItems />
 			</Menu.Dropdown>
 		</Menu>

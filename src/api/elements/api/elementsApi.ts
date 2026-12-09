@@ -49,8 +49,11 @@ export function createLearningAsset(
 	return invoke("create_learning_asset", { dto });
 }
 
-export function createExtract(dto: CreateExtractDto): Promise<void> {
-	return invoke("create_extract", { dto });
+export function createExtract(
+	dto: CreateExtractDto,
+	pdfAnnotation?: object,
+): Promise<void> {
+	return invoke("create_extract", { dto, pdfAnnotation });
 }
 
 export function createCard(dto: CreateCardDto): Promise<void> {

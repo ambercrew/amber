@@ -36,6 +36,7 @@ import {
 	FILE_FORMATS_ACCEPT,
 	SUPPORTED_FORMATS_ALL,
 } from "../utils/fileFormats";
+import { pdfFormat } from "../pdf/format";
 import { PdfProgress } from "../pdf/extract";
 import { ImportContext } from "../utils/importContext";
 import { openImportedElement } from "../utils/openImportedElement";
@@ -254,6 +255,7 @@ function ImportModal() {
 		// Each element takes the next position, keeping the batch in order.
 		let placed = 0;
 		let failed = 0;
+		let awaitingPdfChoice = 0;
 		let succeeded = 0;
 		let lastCreated: ElementId | null = null;
 
@@ -283,6 +285,29 @@ function ImportModal() {
 					lastCreated = result.created;
 					placed++;
 				}
+			} else if (result.error.pdf) {
+				const pdf = result.error.pdf;
+				setItems(current =>
+					current.map(staged =>
+						staged.key === item.key
+							? {
+									kind: "file",
+									key: item.key,
+									...pdf,
+									format: pdfFormat,
+									extractPdf: true,
+								}
+							: staged,
+					),
+				);
+				setStatuses(current =>
+					Object.fromEntries(
+						Object.entries(current).filter(
+							([key]) => key !== item.key,
+						),
+					),
+				);
+				awaitingPdfChoice++;
 			} else {
 				setStatus(item.key, { kind: "failed", error: result.error });
 				failed++;
@@ -290,16 +315,20 @@ function ImportModal() {
 		}
 		setRunning(null);
 
-		if (failed > 0) {
+		if (failed > 0 || awaitingPdfChoice > 0) {
 			// The failed items stay for a retry, which goes after the ones placed here.
 			if (placed > 0) priority.advance(ctx.priorityPosition, placed);
 			if (isModalClosed()) {
 				notifications.show({
-					color: "red",
+					color: failed > 0 ? "red" : undefined,
 					autoClose: false,
 					message: (
 						<ImportNotificationMessage
-							text={`${countNoun(failed, "item")} of ${toImport.length} couldn't be imported.`}
+							text={
+								failed > 0
+									? `${countNoun(failed, "item")} of ${toImport.length} couldn't be imported.`
+									: "Choose how to import this PDF."
+							}
 							actionLabel="Show"
 							onAction={showModal}
 						/>

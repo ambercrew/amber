@@ -18,6 +18,7 @@ export type ImportItem =
 			/** Detected from the name when staged; `null` if unrecognized. */
 			format: FileFormat | null;
 			extractPdf: boolean;
+			sourceUrl?: string;
 	  }
 	| { kind: "url"; key: string; url: string }
 	| { kind: "content"; key: string; html: string | null; text: string }
@@ -26,6 +27,7 @@ export type ImportItem =
 
 export interface ImportItemError {
 	message: string;
+	pdf?: { file: File; sourceUrl: string };
 	/** Set when the page can still be imported whole. */
 	rawPage?: { rawHtml: string; sourceUrl: string };
 }
@@ -158,10 +160,11 @@ export async function runImportItem(
 						ctx,
 						item.extractPdf,
 						onProgress,
+						item.sourceUrl,
 					),
 				);
 			case "url":
-				return describeFailure(await runUrlImport(item.url, ctx));
+				return describeFailure(await runUrlImport(item.url, ctx, true));
 			case "content":
 				return { ok: true, created: await runContentImport(item, ctx) };
 			case "raw":
@@ -191,6 +194,11 @@ function describeError(
 	error: UrlImportError | FileImportError,
 ): ImportItemError {
 	switch (error.kind) {
+		case "pdf-options":
+			return {
+				message: "Choose how to import this PDF.",
+				pdf: { file: error.file, sourceUrl: error.sourceUrl },
+			};
 		case "fetch-failed":
 			return { message: error.message };
 		case "no-article":
@@ -203,7 +211,10 @@ function describeError(
 				message: `Only ${SUPPORTED_FORMATS_ALL} files are supported.`,
 			};
 		case "no-text-layer":
-			return { message: "This PDF has no selectable text." };
+			return {
+				message:
+					"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+			};
 		case "no-content":
 			return { message: "This file has no readable content." };
 		case "extraction-failed":

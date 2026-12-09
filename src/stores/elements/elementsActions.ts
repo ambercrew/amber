@@ -134,8 +134,11 @@ export function createLearningAssetAction(dto: CreateLearningAssetDto) {
 	return withErrorHandling(() => createLearningAsset(dto));
 }
 
-export function createExtractAction(dto: CreateExtractDto) {
-	return withErrorHandling(() => createExtract(dto));
+export function createExtractAction(
+	dto: CreateExtractDto,
+	pdfAnnotation?: object,
+) {
+	return withErrorHandling(() => createExtract(dto, pdfAnnotation));
 }
 
 export function createCardAction(dto: CreateCardDto) {

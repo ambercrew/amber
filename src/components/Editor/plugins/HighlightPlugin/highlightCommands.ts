@@ -2,9 +2,9 @@ import { createCommand } from "lexical";
 import { type MantineColor } from "@mantine/core";
 import { type SerializedLexicalNodeTree } from "../../lexicalJsonConversion";
 
-export const CREATE_HIGHLIGHT_COMMAND = createCommand<MantineColor>(
-	"CREATE_HIGHLIGHT_COMMAND",
-);
+export const CREATE_HIGHLIGHT_COMMAND = createCommand<
+	MantineColor | { color: MantineColor; id: string }
+>("CREATE_HIGHLIGHT_COMMAND");
 
 /** Dispatched after a highlight is created, so plugins inside the editor can react to it. */
 export const HIGHLIGHT_CREATED_COMMAND = createCommand<HighlightCreatedPayload>(
@@ -13,6 +13,8 @@ export const HIGHLIGHT_CREATED_COMMAND = createCommand<HighlightCreatedPayload>(
 
 export interface HighlightCreatedPayload {
 	id: string;
+	/** Link a source selection to an extract that has already been saved. */
+	existingElement?: boolean;
 	/** Serialized nodes of just the selected range, before wrapping. */
 	selectionNodes: SerializedLexicalNodeTree[];
 	/** Serialized nodes of the entire document, after wrapping the selection in the highlight. */

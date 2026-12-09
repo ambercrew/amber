@@ -1,3 +1,4 @@
+import type { AddPdfExtractPiece } from "./usePdfExtractDraft";
 import { useCallback } from "react";
 import { Anchored } from "@embedpdf/react/anchored";
 import { useSelector } from "@embedpdf/react/runtime";
@@ -45,12 +46,14 @@ function sameEndpoint(a: PdfMenuEndpoint | null, b: PdfMenuEndpoint | null) {
 }
 
 interface PdfSelectionMenuProps {
+	onAddPiece?: AddPdfExtractPiece;
 	onConfirmRemoval: (removal: PdfHighlightRemoval) => void;
 }
 
 /** Floats the selection's menu where the drag let go: below its end, or above its start for a backward drag. For the Stage's overlay. */
 export default function PdfSelectionMenu({
 	onConfirmRemoval,
+	onAddPiece,
 }: PdfSelectionMenuProps) {
 	const { learningAssetId } = usePdfCore();
 	const range = useSelectionState(state =>
@@ -78,6 +81,7 @@ export default function PdfSelectionMenu({
 				above={endpoint.above}
 				onHighlightCreated={handleHighlightCreated}
 				onConfirmRemoval={onConfirmRemoval}
+				onAddPiece={onAddPiece}
 			/>
 		</Anchored>
 	);

@@ -226,6 +226,7 @@ describe("ImportModal", () => {
 				expect.anything(),
 				true,
 				expect.any(Function),
+				undefined,
 			);
 		});
 	});
@@ -291,7 +292,9 @@ describe("ImportModal", () => {
 		// Assert
 
 		expect(
-			await screen.findByText("This PDF has no selectable text."),
+			await screen.findByText(
+				"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+			),
 		).toBeInTheDocument();
 		expect(screen.getByText("article.pdf")).toBeInTheDocument();
 	});
@@ -353,8 +356,95 @@ describe("ImportModal", () => {
 				expect.anything(),
 				false,
 				expect.any(Function),
+				undefined,
 			);
 		});
+	});
+
+	it("Should keep successful rows and reuse the PDF when a batch needs a PDF choice", async () => {
+		// Arrange
+
+		const file = pdfFile("download.pdf");
+		const sourceUrl = "https://example.org/download.pdf";
+		vi.mocked(runUrlImport).mockResolvedValueOnce({
+			ok: false,
+			error: { kind: "pdf-options", file, sourceUrl },
+		});
+		await renderOpenedModal();
+		pasteFiles(screen.getByPlaceholderText("Paste a link or content"), [
+			pdfFile("first.pdf"),
+		]);
+		pasteText(
+			screen.getByPlaceholderText("Paste another link or content"),
+			sourceUrl,
+		);
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
+		await screen.findByText("download.pdf");
+		expect(
+			within(itemRow("first.pdf")).getByText("Imported"),
+		).toBeVisible();
+		fireEvent.click(
+			within(itemRow("download.pdf").parentElement!).getByText(
+				"Keep as PDF",
+			),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		await waitFor(() => expect(runFileImport).toHaveBeenCalledTimes(2));
+		expect(runUrlImport).toHaveBeenCalledOnce();
+		expect(runFileImport).toHaveBeenLastCalledWith(
+			file,
+			expect.anything(),
+			false,
+			expect.any(Function),
+			sourceUrl,
+		);
+	});
+
+	it("Should reuse the downloaded PDF and its resolved source when a scan is kept after conversion fails", async () => {
+		// Arrange
+		const file = pdfFile("scan.pdf");
+		const sourceUrl = "https://example.org/books/scan";
+		vi.mocked(runUrlImport).mockResolvedValue({
+			ok: false,
+			error: { kind: "pdf-options", file, sourceUrl },
+		});
+		vi.mocked(runFileImport)
+			.mockResolvedValueOnce({
+				ok: false,
+				error: { kind: "no-text-layer" },
+			})
+			.mockResolvedValueOnce(created("scan-id"));
+		await renderOpenedModal();
+		pasteText(
+			screen.getByPlaceholderText("Paste a link or content"),
+			"https://example.org/download",
+		);
+
+		// Act
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+		await screen.findByText("Keep as PDF");
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+		await screen.findByText(/This PDF has no selectable text/);
+		fireEvent.click(screen.getByText("Keep as PDF"));
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+		await waitFor(() =>
+			expect(runFileImport).toHaveBeenLastCalledWith(
+				file,
+				expect.anything(),
+				false,
+				expect.any(Function),
+				sourceUrl,
+			),
+		);
+		expect(runUrlImport).toHaveBeenCalledTimes(1);
 	});
 
 	it("Should stage a link as a web page when a link is pasted", async () => {
@@ -401,6 +491,7 @@ describe("ImportModal", () => {
 			expect(runUrlImport).toHaveBeenCalledWith(
 				"https://jqlang.org/manual",
 				expect.objectContaining({ tags: ["jq"] }),
+				true,
 			);
 		});
 		expect(runFileImport).toHaveBeenCalledWith(
@@ -408,6 +499,7 @@ describe("ImportModal", () => {
 			expect.objectContaining({ tags: ["jq"] }),
 			true,
 			expect.any(Function),
+			undefined,
 		);
 	});
 
@@ -440,6 +532,7 @@ describe("ImportModal", () => {
 			expect(runUrlImport).toHaveBeenCalledWith(
 				"https://jqlang.org/manual",
 				expect.objectContaining({ tags: ["rome", "jq"] }),
+				true,
 			);
 		});
 	});
@@ -466,7 +559,7 @@ describe("ImportModal", () => {
 
 		expect(
 			await within(itemRow("second.pdf")).findByText(
-				"This PDF has no selectable text.",
+				"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
 			),
 		).toBeInTheDocument();
 		expect(runFileImport).toHaveBeenCalledTimes(3);
@@ -548,7 +641,9 @@ describe("ImportModal", () => {
 			pdfFile("second.pdf"),
 		]);
 		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
-		await screen.findByText("This PDF has no selectable text.");
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
 		vi.mocked(runFileImport).mockClear();
 
 		// Act
@@ -575,7 +670,9 @@ describe("ImportModal", () => {
 			file,
 		]);
 		fireEvent.click(screen.getByRole("button", { name: "Import" }));
-		await screen.findByText("This PDF has no selectable text.");
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
 		fireEvent.click(
 			screen.getByRole("button", { name: "Remove article.pdf" }),
 		);
@@ -589,7 +686,9 @@ describe("ImportModal", () => {
 		// Assert
 
 		expect(
-			screen.queryByText("This PDF has no selectable text."),
+			screen.queryByText(
+				"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+			),
 		).not.toBeInTheDocument();
 		expect(within(itemRow("article.pdf")).getByText("PDF")).toBeVisible();
 	});
@@ -607,7 +706,9 @@ describe("ImportModal", () => {
 			pdfFile("second.pdf"),
 		]);
 		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
-		await screen.findByText("This PDF has no selectable text.");
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
 
 		// Act
 
@@ -714,7 +815,9 @@ describe("ImportModal", () => {
 			pdfFile("second.pdf"),
 		]);
 		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
-		await screen.findByText("This PDF has no selectable text.");
+		await screen.findByText(
+			"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+		);
 		vi.mocked(runFileImport).mockClear();
 
 		// Act
@@ -792,6 +895,54 @@ describe("ImportModal", () => {
 		);
 	});
 
+	it("Should retain PDF choices when a URL import pauses with the modal closed", async () => {
+		// Arrange
+
+		const pending = deferred<Awaited<ReturnType<typeof runUrlImport>>>();
+		vi.mocked(runUrlImport).mockReturnValueOnce(pending.promise);
+		const file = pdfFile("scan.pdf");
+		const sourceUrl = "https://example.com/scan.pdf";
+		await renderOpenedModal();
+		pasteText(
+			screen.getByPlaceholderText("Paste a link or content"),
+			sourceUrl,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+		await screen.findByText("Importing…");
+		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+		// Act
+
+		await act(async () =>
+			pending.resolve({
+				ok: false,
+				error: { kind: "pdf-options", file, sourceUrl },
+			}),
+		);
+		await waitFor(() => expect(shownNotifications()).toHaveLength(1));
+		renderNotificationMessage(0);
+		fireEvent.click(screen.getByRole("button", { name: "Show" }));
+		fireEvent.click(await screen.findByText("Keep as PDF"));
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		expect(
+			screen.getByText("Choose how to import this PDF."),
+		).toBeInTheDocument();
+		expect(shownNotifications()[0].color).not.toBe("red");
+		await waitFor(() =>
+			expect(runFileImport).toHaveBeenCalledWith(
+				file,
+				expect.any(Object),
+				false,
+				expect.any(Function),
+				sourceUrl,
+			),
+		);
+		expect(runUrlImport).toHaveBeenCalledTimes(1);
+	});
+
 	it("Should report the failure in a notification and keep the failed item when an import fails with the modal closed", async () => {
 		// Arrange
 
@@ -812,7 +963,9 @@ describe("ImportModal", () => {
 			store.dispatch(openImportModal());
 		});
 		expect(
-			await screen.findByText("This PDF has no selectable text."),
+			await screen.findByText(
+				"This PDF has no selectable text. Choose Keep as PDF to read or capture it.",
+			),
 		).toBeInTheDocument();
 		expect(screen.getByText("article.pdf")).toBeInTheDocument();
 	});
@@ -887,6 +1040,7 @@ describe("ImportModal", () => {
 			expect(runUrlImport).toHaveBeenCalledWith(
 				"https://example.com/article",
 				expect.objectContaining({ parent: FOLDER_META.elementId }),
+				true,
 			);
 		});
 	});

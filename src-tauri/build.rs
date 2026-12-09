@@ -1,4 +1,4 @@
-use std::{env, fs, path::PathBuf, str::FromStr};
+use std::{env, fs, path::PathBuf, process::Command, str::FromStr};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
@@ -16,7 +16,51 @@ fn main() {
     println!("cargo:rerun-if-changed=protobuff/");
     prost_build::compile_protos(&["protobuff/sync_objects.proto"], &["protobuff/"]).unwrap();
 
-    tauri_build::build()
+    build_tauri();
+}
+
+fn build_tauri() {
+    let mut attributes = tauri_build::Attributes::new();
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu")
+    {
+        println!("cargo:rerun-if-changed=windows-app-manifest.xml");
+        println!("cargo:rerun-if-env-changed=WINDRES");
+        let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+        let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
+            .join("windows-app-manifest.xml");
+        let resource = out.join("app-manifest.rc");
+        let object = out.join("app-manifest.o");
+        fs::write(
+            &resource,
+            format!(
+                "1 24 \"{}\"\n",
+                manifest.display().to_string().replace('\\', "/")
+            ),
+        )
+        .expect("Cannot write the Windows manifest resource");
+        let target = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+            Ok("x86_64") => "pe-x86-64",
+            Ok("x86") => "pe-i386",
+            other => panic!("Unsupported Windows GNU resource target: {other:?}"),
+        };
+        let status = Command::new(env::var_os("WINDRES").unwrap_or_else(|| "windres".into()))
+            .args(["--output-format=coff", "--target", target, "--input"])
+            .arg(&resource)
+            .arg("--output")
+            .arg(&object)
+            .status()
+            .expect("Cannot run windres; add the MinGW bin directory to PATH or set WINDRES");
+        assert!(
+            status.success(),
+            "Cannot compile the Windows manifest resource"
+        );
+        // Tauri's resource linking misses the library's unit-test harness; link this manifest into both.
+        println!("cargo:rustc-link-arg={}", object.display());
+        attributes = attributes
+            .windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
+    }
+    tauri_build::try_build(attributes).expect("Cannot build Tauri resources");
 }
 
 fn setup_store_flag() {

@@ -1,7 +1,11 @@
 import { MantineColor } from "@mantine/core";
 import { usePage } from "@embedpdf/react/runtime";
 import { CLOZE_COLOR, EXTRACT_COLOR } from "../../utils/highlightColors";
-import { PdfHighlightCustomData, toPageRect } from "./pdfHighlightAnnotations";
+import {
+	PageRect,
+	PdfHighlightCustomData,
+	toPageRect,
+} from "./pdfHighlightAnnotations";
 import { usePdfHighlights } from "./pdfHighlightsContext";
 
 const ELEMENT_HIGHLIGHT_COLORS: Record<
@@ -17,11 +21,30 @@ function editorHighlightColor(
 }
 
 /** Draws this page's extract and cloze highlights in the editor's colors; the pointer goes straight through to the text. */
-export default function PdfHighlightLayer() {
+export default function PdfHighlightLayer({
+	draftRects,
+}: {
+	draftRects?: PageRect[];
+}) {
 	const page = usePage();
 	const { highlightsByPage } = usePdfHighlights();
 	const pageHighlights = highlightsByPage.get(page.pageIndex);
-	if (!pageHighlights) return null;
+	if (!pageHighlights?.length && !draftRects?.length) return null;
+	const segments =
+		pageHighlights?.flatMap(highlight =>
+			highlight.segmentRects.map((rect, index) => ({
+				key: `${highlight.id}-${index}`,
+				rect: toPageRect(rect),
+				background: editorHighlightColor(highlight.custom.elementType),
+			})),
+		) ?? [];
+	const draftSegments =
+		draftRects?.map((rect, index) => ({
+			key: `draft-${index}`,
+			rect,
+			background:
+				"color-mix(in srgb, var(--mantine-color-blue-4) 38%, white)",
+		})) ?? [];
 
 	return (
 		<div
@@ -31,9 +54,8 @@ export default function PdfHighlightLayer() {
 				pointerEvents: "none",
 				mixBlendMode: "multiply",
 			}}>
-			{pageHighlights.flatMap(highlight =>
-				highlight.segmentRects.map((segment, index) => {
-					const rect = toPageRect(segment);
+			{[...segments, ...draftSegments].map(
+				({ key, rect, background }) => {
 					const topLeft = page.transform.toPixels(rect);
 					const bottomRight = page.transform.toPixels({
 						x: rect.x + rect.width,
@@ -41,21 +63,19 @@ export default function PdfHighlightLayer() {
 					});
 					return (
 						<div
-							key={`${highlight.id}-${index}`}
+							key={key}
 							data-testid="pdf-highlight-segment"
 							style={{
 								position: "absolute",
-								left: topLeft.x,
-								top: topLeft.y,
-								width: bottomRight.x - topLeft.x,
-								height: bottomRight.y - topLeft.y,
-								background: editorHighlightColor(
-									highlight.custom.elementType,
-								),
+								left: Math.min(topLeft.x, bottomRight.x),
+								top: Math.min(topLeft.y, bottomRight.y),
+								width: Math.abs(bottomRight.x - topLeft.x),
+								height: Math.abs(bottomRight.y - topLeft.y),
+								background,
 							}}
 						/>
 					);
-				}),
+				},
 			)}
 		</div>
 	);

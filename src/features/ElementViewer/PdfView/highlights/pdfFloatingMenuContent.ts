@@ -48,6 +48,13 @@ export function buildExtractDto(
 	const text = pages.join(" ").trim();
 	if (!text) return null;
 
+	return buildPdfExtractDto(selectedTextToHtml(pages), parent);
+}
+
+export function buildPdfExtractDto(
+	html: string,
+	parent: ElementId,
+): CreateExtractDto {
 	return {
 		id: crypto.randomUUID(),
 		meta: {
@@ -55,7 +62,7 @@ export function buildExtractDto(
 			parent,
 			origin: { type: "inherited" },
 		},
-		content: htmlToLexicalJson(sanitizeHtml(selectedTextToHtml(pages))),
+		content: htmlToLexicalJson(sanitizeHtml(html)),
 	};
 }
 

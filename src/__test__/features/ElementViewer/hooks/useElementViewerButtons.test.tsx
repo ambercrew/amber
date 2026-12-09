@@ -251,6 +251,26 @@ function getMarkTagNames(editor: LexicalEditor): string[] {
 }
 
 describe("useElementViewerButtons", () => {
+	it("Should collect the selected editor and close the menu when Add to extract is clicked", () => {
+		// Arrange
+		const add = vi.fn();
+		const { result } = renderHook(() => useElementViewerButtons(add), {
+			wrapper: makeWrapper(makeStore()),
+		});
+		const button = result.current.buttons.find(
+			item => item.name === "add-to-extract",
+		) as FloatingMenuButton;
+		const editor = createTestEditor();
+		const close = vi.fn();
+
+		// Act
+		button.onClick(editor, false, close);
+
+		// Assert
+		expect(add).toHaveBeenCalledExactlyOnceWith(editor);
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+
 	afterEach(() => {
 		mockNavigate.mockReset();
 		mockTrashElementAction.mockClear();
@@ -276,7 +296,8 @@ describe("useElementViewerButtons", () => {
 			editor.registerCommand(
 				CREATE_HIGHLIGHT_COMMAND,
 				color => {
-					capturedColor = color;
+					capturedColor =
+						typeof color === "string" ? color : color.color;
 					return true;
 				},
 				COMMAND_PRIORITY_EDITOR,
@@ -312,7 +333,8 @@ describe("useElementViewerButtons", () => {
 			editor.registerCommand(
 				CREATE_HIGHLIGHT_COMMAND,
 				color => {
-					capturedColor = color;
+					capturedColor =
+						typeof color === "string" ? color : color.color;
 					return true;
 				},
 				COMMAND_PRIORITY_EDITOR,

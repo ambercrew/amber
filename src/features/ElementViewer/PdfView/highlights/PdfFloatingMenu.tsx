@@ -1,4 +1,6 @@
 import { useCallback, useMemo } from "react";
+import { PlusIcon } from "@phosphor-icons/react";
+import type { AddPdfExtractPiece } from "./usePdfExtractDraft";
 import { useMounted } from "@mantine/hooks";
 import { MantineTransition, Transition } from "@mantine/core";
 import { useStore } from "react-redux";
@@ -38,7 +40,11 @@ import {
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../../utils/highlightFloatingMenuButtons";
-import { buildClozeCardDto, buildExtractDto } from "./pdfFloatingMenuContent";
+import {
+	buildClozeCardDto,
+	buildExtractDto,
+	selectedTextToHtml,
+} from "./pdfFloatingMenuContent";
 import {
 	buildHighlightAnnotations,
 	CLOZE_HIGHLIGHT_COLOR,
@@ -66,6 +72,7 @@ function popTransition(above: boolean): MantineTransition {
 }
 
 interface PdfFloatingMenuProps {
+	onAddPiece?: AddPdfExtractPiece;
 	learningAssetId: string;
 	/** Whether the menu sits above the selection, so it grows out of the right edge. */
 	above: boolean;
@@ -80,6 +87,7 @@ export default function PdfFloatingMenu({
 	above,
 	onHighlightCreated,
 	onConfirmRemoval,
+	onAddPiece,
 }: PdfFloatingMenuProps) {
 	// Mounts with the selection, so it opens a frame later for Mantine's enter animation to play.
 	const opened = useMounted();
@@ -239,9 +247,28 @@ export default function PdfFloatingMenu({
 		});
 	}, [selectedPages, selection, parent, dispatch, highlightCreatedElement]);
 
+	const handleAddPiece = useCallback(async () => {
+		const pages = selectedPages();
+		const regions = selectedLineRects(pages);
+		const added = await onAddPiece?.(async () => {
+			const html = selectedTextToHtml(
+				await readSelectedTexts(selection, pages),
+			);
+			return html && regions.length ? { html, regions } : null;
+		});
+		if (added) selection.clear();
+	}, [onAddPiece, selectedPages, selection]);
+
 	const items = useMemo<FloatingMenuBarItem[]>(
 		() => [
 			{ ...EXTRACT_BUTTON, onClick: handleCreateExtract },
+			{
+				name: "add-to-extract",
+				title: "Add to extract",
+				Icon: PlusIcon,
+				isVisible: !!onAddPiece,
+				onClick: () => void handleAddPiece(),
+			},
 			{ ...CLOZE_BUTTON, onClick: handleCreateCloze },
 			...(aiEnabled
 				? [
@@ -274,6 +301,8 @@ export default function PdfFloatingMenu({
 			handleAiCards,
 			handleCreateExtract,
 			handleCreateCloze,
+			handleAddPiece,
+			onAddPiece,
 			highlightUnderSelection,
 			handleOpenHighlight,
 			handleRemoveHighlight,

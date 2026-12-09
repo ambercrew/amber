@@ -28,7 +28,9 @@ export function HighlightPlugin() {
 		}
 		return editor.registerCommand(
 			CREATE_HIGHLIGHT_COMMAND,
-			color => {
+			request => {
+				const color =
+					typeof request === "string" ? request : request.color;
 				const selection = $getSelection();
 				if (!$isRangeSelection(selection) || selection.isCollapsed()) {
 					return false;
@@ -51,7 +53,10 @@ export function HighlightPlugin() {
 					.getTopLevelElementOrThrow()
 					.getIndexWithinParent();
 
-				const id = crypto.randomUUID();
+				const id =
+					typeof request === "string"
+						? crypto.randomUUID()
+						: request.id;
 				$wrapSelectionInMarkNode(
 					selection,
 					selection.isBackward(),
@@ -67,6 +72,7 @@ export function HighlightPlugin() {
 					);
 				const payload: HighlightCreatedPayload = {
 					id,
+					existingElement: typeof request !== "string",
 					selectionNodes,
 					fullNodes,
 					color,

@@ -3,6 +3,7 @@ import {
 	CardsIcon,
 	EraserIcon,
 	ScissorsIcon,
+	PlusIcon,
 } from "@phosphor-icons/react";
 import { AiCardsIcon, AiIcon } from "../../../config/icons";
 import { FloatingMenuBarButton } from "../../../components/FloatingMenuBar/FloatingMenuBar";
@@ -31,6 +32,12 @@ export const EXTRACT_BUTTON: ButtonMetadata = {
 	showLabel: true,
 	Icon: ScissorsIcon,
 	shortcut: CREATE_EXTRACT_SHORTCUT,
+};
+
+export const ADD_TO_EXTRACT_BUTTON: ButtonMetadata = {
+	name: "add-to-extract",
+	title: "Add to extract",
+	Icon: PlusIcon,
 };
 
 export const CLOZE_BUTTON: ButtonMetadata = {

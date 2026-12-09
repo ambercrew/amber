@@ -1,7 +1,9 @@
+import { Button, Menu } from "@mantine/core";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { readSpotNavigationState } from "../../../../types/elements/spotNavigationState";
 import { usePdfCore } from "../core/pdfCoreContext";
+import { toPageRect } from "./pdfHighlightAnnotations";
 import { usePdfHighlights } from "./pdfHighlightsContext";
 
 /** Jumps to the page of the highlight an opening asks for, once it has loaded and the layout is ready. */
@@ -12,22 +14,43 @@ export default function PdfSourceReveal() {
 	const { revealHighlightOf } = readSpotNavigationState(location.state);
 	const revealedKeyRef = useRef<string | null>(null);
 
+	const matches = highlights.filter(
+		({ custom }) => custom.elementId === revealHighlightOf,
+	);
+
 	useEffect(() => {
 		if (!revealHighlightOf || !layoutReady) return;
 		if (revealedKeyRef.current === location.key) return;
-		const pages = highlights
-			.filter(({ custom }) => custom.elementId === revealHighlightOf)
-			.map(({ pageIndex }) => pageIndex);
 		// Waits while none matches, as the saved highlights may still be loading.
-		if (pages.length === 0) return;
+		if (matches.length === 0) return;
 		// A frame later, so the read point restore on the same layout (a parent's effect, run after this) doesn't override it.
-		const page = Math.min(...pages) + 1;
+		const first = matches[0];
 		const frame = requestAnimationFrame(() => {
 			revealedKeyRef.current = location.key;
-			goToPage(page);
+			goToPage(first.pageIndex + 1, { rect: toPageRect(first.rect) });
 		});
 		return () => cancelAnimationFrame(frame);
-	}, [goToPage, highlights, layoutReady, location.key, revealHighlightOf]);
+	}, [goToPage, matches, layoutReady, location.key, revealHighlightOf]);
 
-	return null;
+	if (!layoutReady || matches.length < 2) return null;
+	return (
+		<Menu withinPortal>
+			<Menu.Target>
+				<Button variant="subtle" size="compact-xs">
+					Source regions ({matches.length})
+				</Button>
+			</Menu.Target>
+			<Menu.Dropdown>
+				{matches.map(({ id, pageIndex, rect }, index) => (
+					<Menu.Item
+						key={id}
+						onClick={() =>
+							goToPage(pageIndex + 1, { rect: toPageRect(rect) })
+						}>
+						{index + 1}. Page {pageIndex + 1}
+					</Menu.Item>
+				))}
+			</Menu.Dropdown>
+		</Menu>
+	);
 }
