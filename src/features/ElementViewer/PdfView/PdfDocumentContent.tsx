@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Text } from "@mantine/core";
+import { Button, Group, Text } from "@mantine/core";
 import { DocumentGate, useDocumentId } from "@embedpdf/react/runtime";
 import { SelectionHandles } from "@embedpdf/react/selection";
 import { Stage } from "@embedpdf/react/stage";
@@ -20,6 +20,8 @@ import PdfScrollbar from "./core/PdfScrollbar";
 import PdfStatus from "./core/PdfStatus";
 import PdfHighlightsProvider from "./highlights/PdfHighlightsProvider";
 import PdfSourceReveal from "./highlights/PdfSourceReveal";
+import { usePdfExtractDraft } from "./highlights/usePdfExtractDraft";
+import PdfCaptureMenu from "./highlights/PdfCaptureMenu";
 import PdfSelectionMenu from "./highlights/PdfSelectionMenu";
 import { usePdfHighlightRemoval } from "./highlights/usePdfHighlightRemoval";
 import PdfMarksProvider from "./marks/PdfMarksProvider";
@@ -90,7 +92,6 @@ function LoadedPdfDocument({
 			initialViewPosition={resume?.pdfViewPosition}
 			onLeave={underReview ? handleLeave : undefined}>
 			<PdfHighlightsProvider learningAssetId={learningAssetId}>
-				<PdfSourceReveal />
 				<PdfReadPointProvider>
 					<PdfMarksProvider>
 						<PdfReader />
@@ -104,6 +105,7 @@ function LoadedPdfDocument({
 function PdfReader() {
 	usePdfFindInPage();
 	usePdfOutline();
+	const draft = usePdfExtractDraft();
 	const { pendingRemoval, requestRemoval, confirmRemoval, cancelRemoval } =
 		usePdfHighlightRemoval();
 	const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -145,12 +147,19 @@ function PdfReader() {
 						<>
 							<PdfScrollbar hovered={hovered} />
 							<SelectionHandles />
+							<PdfCaptureMenu onAddPiece={draft.add} />
 							<PdfSelectionMenu
 								onConfirmRemoval={requestRemoval}
+								onAddPiece={draft.add}
 							/>
 						</>
 					}>
-					{page => <PdfPage pageIndex={page.pageIndex} />}
+					{page => (
+						<PdfPage
+							pageIndex={page.pageIndex}
+							draftRects={draft.regionsByPage.get(page.pageIndex)}
+						/>
+					)}
 				</Stage>
 			</PdfContextMenu>
 			<FindInPageBar />
@@ -159,7 +168,31 @@ function PdfReader() {
 				onConfirm={confirmRemoval}
 				onClose={cancelRemoval}
 			/>
-			<PdfToolbar pinned={pinned} />
+			<PdfToolbar
+				pinned={pinned || draft.count > 0}
+				draftActions={
+					<>
+						<PdfSourceReveal />
+						{draft.count > 0 && (
+							<Group gap={4} wrap="nowrap">
+								<Button
+									size="compact-xs"
+									loading={draft.busy}
+									onClick={() => void draft.finish()}>
+									{draft.count} · Finish
+								</Button>
+								<Button
+									size="compact-xs"
+									variant="subtle"
+									disabled={draft.busy}
+									onClick={draft.cancel}>
+									Cancel draft
+								</Button>
+							</Group>
+						)}
+					</>
+				}
+			/>
 			<PdfMarksScrollbar container={frame} />
 		</div>
 	);

@@ -15,5 +15,10 @@ export default function ElementViewer() {
 		return <FolderView />;
 	}
 
-	return <ElementContentViewer currentElement={currentElement} />;
+	return (
+		<ElementContentViewer
+			key={`${currentElement.type}-${currentElement.data.meta.elementId.id}`}
+			currentElement={currentElement}
+		/>
+	);
 }

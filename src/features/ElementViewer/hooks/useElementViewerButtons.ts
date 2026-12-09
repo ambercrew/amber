@@ -36,6 +36,7 @@ import {
 	AI_CARDS_BUTTON,
 	CLOZE_BUTTON,
 	EXTRACT_BUTTON,
+	ADD_TO_EXTRACT_BUTTON,
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../utils/highlightFloatingMenuButtons";
@@ -122,7 +123,9 @@ export interface PendingHighlightRemoval {
 	elementIds: ElementId[];
 }
 
-export function useElementViewerButtons() {
+export function useElementViewerButtons(
+	addToExtract?: (editor: LexicalEditor) => void,
+) {
 	const navigate = useNavigate();
 	const dispatch = useAppDispatch();
 	const store = useStore<RootState>();
@@ -157,6 +160,22 @@ export function useElementViewerButtons() {
 					);
 				},
 			},
+			...(addToExtract
+				? [
+						{
+							...ADD_TO_EXTRACT_BUTTON,
+							isActive: () => false,
+							onClick: (
+								editor: LexicalEditor,
+								_active: boolean,
+								close: () => void,
+							) => {
+								addToExtract(editor);
+								close();
+							},
+						},
+					]
+				: []),
 			{
 				...CLOZE_BUTTON,
 				isActive: () => false,
@@ -263,7 +282,7 @@ export function useElementViewerButtons() {
 				},
 			},
 		],
-		[navigate, dispatch, store, aiEnabled],
+		[navigate, dispatch, store, aiEnabled, addToExtract],
 	);
 
 	return {

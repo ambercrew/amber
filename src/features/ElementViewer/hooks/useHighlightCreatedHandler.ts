@@ -22,7 +22,14 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 	const dispatch = useAppDispatch();
 
 	return useCallback(
-		({ id, selectionNodes, fullNodes, color }: HighlightCreatedPayload) => {
+		({
+			id,
+			selectionNodes,
+			fullNodes,
+			color,
+			existingElement,
+		}: HighlightCreatedPayload) => {
+			if (existingElement) return;
 			if (color === CLOZE_COLOR) {
 				void dispatch(
 					createCardAction({
@@ -74,7 +81,7 @@ function $buildClozeFront(highlightId: string): void {
 
 // Unwraps every other highlight and cloze (and detaches images from their occlusion) in the copy going
 // into the new element, leaving the source alone; `$dfs()` snapshots the tree, so editing it is safe.
-function $stripOtherHighlights(currentHighlightId: string): void {
+export function $stripOtherHighlights(currentHighlightId: string): void {
 	for (const { node } of $dfs()) {
 		if (
 			$isHighlightNode(node) &&

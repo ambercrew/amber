@@ -15,6 +15,10 @@ import {
 import { AnyElementDto } from "../../../api/elements/dto/anyElementDto";
 import { useElementViewerButtons } from "../hooks/useElementViewerButtons";
 import { useHighlightCreatedHandler } from "../hooks/useHighlightCreatedHandler";
+import { Alert, Button, Group, Paper, Text } from "@mantine/core";
+import { useExtractCollection } from "../hooks/useExtractCollection";
+import { useNavigate } from "react-router";
+import { paths } from "../../../paths";
 
 type ContentElement = Exclude<AnyElementDto, { type: "folder" }>;
 
@@ -25,6 +29,8 @@ export default function ElementContentViewer({
 	currentElement: ContentElement;
 }) {
 	const elementId = currentElement.data.meta.elementId;
+	const collection = useExtractCollection(elementId);
+	const navigate = useNavigate();
 	const [searchHighlightRegistry] = useState(
 		() => new SearchHighlightRegistry(),
 	);
@@ -33,7 +39,7 @@ export default function ElementContentViewer({
 		pendingHighlightRemoval,
 		confirmHighlightRemoval,
 		cancelHighlightRemoval,
-	} = useElementViewerButtons();
+	} = useElementViewerButtons(editor => void collection.add(editor));
 	const handleHighlightCreated = useHighlightCreatedHandler(elementId);
 
 	const frontContentRef = useRef("");
@@ -96,6 +102,55 @@ export default function ElementContentViewer({
 
 	return (
 		<SearchHighlightRegistryContext value={searchHighlightRegistry}>
+			{(collection.collection !== null ||
+				collection.errorMessage !== null ||
+				collection.busy) && (
+				<Paper
+					withBorder
+					p="xs"
+					style={{ position: "sticky", top: 0, zIndex: 2 }}>
+					<Group justify="space-between">
+						<Text size="sm">
+							{collection.collection?.count ?? 0} selections saved
+							to extract
+						</Text>
+						<Group gap="xs">
+							{collection.collection && (
+								<Button
+									size="compact-xs"
+									variant="subtle"
+									disabled={collection.busy}
+									onClick={() =>
+										void navigate(
+											paths.element(
+												"extract",
+												collection.collection!.id,
+											),
+										)
+									}>
+									Open extract
+								</Button>
+							)}
+							<Button
+								size="compact-xs"
+								loading={collection.busy}
+								onClick={collection.finish}>
+								Finish collecting
+							</Button>
+						</Group>
+					</Group>
+					{collection.errorMessage && (
+						<Alert color="red" mt="xs">
+							{collection.errorMessage}
+						</Alert>
+					)}
+					{collection.linkWarning && (
+						<Alert color="yellow" mt="xs">
+							{collection.linkWarning}
+						</Alert>
+					)}
+				</Paper>
+			)}
 			<FindInPageBar />
 			<SearchHighlightOverlay />
 			<RemoveHighlightModal

@@ -3,6 +3,7 @@ import { StageCapability } from "@embedpdf/react/stage";
 import { PdfViewPosition } from "../../../../types/elements/pdfViewPosition";
 
 export interface GoToPageOptions {
+	rect?: { x: number; y: number; width: number; height: number };
 	behavior?: "smooth" | "instant";
 	/** Lands on this spot of the page at the current zoom, instead of the page's top. */
 	position?: PdfViewPosition;
@@ -28,8 +29,13 @@ export function usePdfNavigator(stage: StageCapability): ReturnValue {
 	);
 
 	const goToPage = useCallback<GoToPage>(
-		(pageNumber, { behavior = "smooth", position } = {}) => {
+		(pageNumber, { behavior = "smooth", position, rect } = {}) => {
 			// Keeps the zoom as it is, which the view persists on its own.
+			if (rect) {
+				stage.reveal(pageNumber - 1, { rect, behavior, zoom: "keep" });
+				announceJump();
+				return;
+			}
 			const viewpoint = position && {
 				anchor: position,
 				zoom: stage.getViewpoint().zoom,

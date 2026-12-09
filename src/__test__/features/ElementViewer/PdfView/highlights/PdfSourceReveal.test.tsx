@@ -20,7 +20,14 @@ describe("PdfSourceReveal", () => {
 
 		const goToPage = vi.fn();
 		const highlights = [
-			{ pageIndex: 4, custom: { elementId: "card-1" } },
+			{
+				pageIndex: 4,
+				rect: {
+					origin: { x: 25, y: 450 },
+					size: { width: 80, height: 60 },
+				},
+				custom: { elementId: "card-1" },
+			},
 			{ pageIndex: 1, custom: { elementId: "other" } },
 		] as PdfHighlightAnnotation[];
 		render(
@@ -56,6 +63,8 @@ describe("PdfSourceReveal", () => {
 
 		expect(calledBeforeFrame).toBe(0);
 		expect(goToPage).toHaveBeenCalledTimes(1);
-		expect(goToPage).toHaveBeenCalledWith(5);
+		expect(goToPage).toHaveBeenCalledWith(5, {
+			rect: { x: 25, y: 450, width: 80, height: 60 },
+		});
 	});
 });

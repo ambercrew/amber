@@ -44,6 +44,8 @@ export default function PdfHighlightsProvider({
 	// `null` until loaded; stays `null` after a failed load, so saving can't replace the unread highlights with none.
 	const [loaded, setLoaded] = useState<PdfHighlightAnnotation[] | null>(null);
 	const changedRef = useRef(false);
+	const savedRef = useRef<PdfHighlightAnnotation[]>([]);
+	const atomicSavedRef = useRef<PdfHighlightAnnotation[]>([]);
 	// Chained, so saves land in the order they were made and an earlier one can't overwrite a later one.
 	const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -53,8 +55,15 @@ export default function PdfHighlightsProvider({
 			.then(({ highlightsJson }) => {
 				if (cancelled) return;
 				const stored = parseStoredHighlights(highlightsJson);
+				savedRef.current = stored;
 				// Keeps highlights made while loading.
-				setHighlights(current => [...stored, ...current]);
+				setHighlights(current => {
+					const savedIds = new Set(stored.map(item => item.id));
+					return [
+						...stored,
+						...current.filter(item => !savedIds.has(item.id)),
+					];
+				});
 				setLoaded(stored);
 			})
 			.catch((error: unknown) => {
@@ -71,11 +80,25 @@ export default function PdfHighlightsProvider({
 
 	useEffect(() => {
 		if (!loaded || !changedRef.current) return;
+		changedRef.current = false;
 		const highlightsJson = serializeHighlights(highlights);
+		const atomicSaved = atomicSavedRef.current;
 		saveQueueRef.current = saveQueueRef.current
-			.then(() =>
-				updatePdfHighlights({ learningAssetId, highlightsJson }),
-			)
+			.then(async () => {
+				await updatePdfHighlights({
+					learningAssetId,
+					highlightsJson,
+					previousHighlightsJson: serializeHighlights([
+						...new Map(
+							[...savedRef.current, ...atomicSaved].map(item => [
+								item.id,
+								item,
+							]),
+						).values(),
+					]),
+				});
+				savedRef.current = highlights;
+			})
 			.catch((error: unknown) =>
 				showHighlightError(
 					"Could not save this PDF's highlights.",
@@ -84,11 +107,19 @@ export default function PdfHighlightsProvider({
 			);
 	}, [highlights, loaded, learningAssetId]);
 
-	const addHighlights = useCallback((added: PdfHighlightAnnotation[]) => {
-		if (added.length === 0) return;
-		changedRef.current = true;
-		setHighlights(current => [...current, ...added]);
-	}, []);
+	const addHighlights = useCallback(
+		(added: PdfHighlightAnnotation[], alreadySaved = false) => {
+			if (added.length === 0) return;
+			if (alreadySaved)
+				atomicSavedRef.current = [...atomicSavedRef.current, ...added];
+			if (!alreadySaved) changedRef.current = true;
+			setHighlights(current => {
+				const ids = new Set(current.map(item => item.id));
+				return [...current, ...added.filter(item => !ids.has(item.id))];
+			});
+		},
+		[],
+	);
 	const removeHighlights = useCallback((ids: string[]) => {
 		if (ids.length === 0) return;
 		const removed = new Set(ids);
