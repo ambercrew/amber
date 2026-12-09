@@ -1,7 +1,7 @@
 use std::ptr::NonNull;
 
 use rusqlite::serialize::OwnedData;
-use rusqlite::{Connection, DatabaseName, ffi};
+use rusqlite::{Connection, MAIN_DB, ffi};
 
 /// Opens a copy of a collection file as an in-memory database.
 pub(super) fn open_in_memory(mut bytes: Vec<u8>) -> rusqlite::Result<Connection> {
@@ -28,7 +28,7 @@ pub(super) fn open_in_memory(mut bytes: Vec<u8>) -> rusqlite::Result<Connection>
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr.as_ptr(), bytes.len());
         OwnedData::from_raw_nonnull(ptr, bytes.len())
     };
-    conn.deserialize(DatabaseName::Main, data, true)?;
+    conn.deserialize(MAIN_DB, data, true)?;
     Ok(conn)
 }
 

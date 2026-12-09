@@ -1,4 +1,4 @@
-use rusqlite::{Connection, DatabaseName, params};
+use rusqlite::{Connection, MAIN_DB, params};
 
 /// A note row of the schema 11 `notes` table.
 pub(super) struct NoteRow<'a> {
@@ -86,8 +86,8 @@ impl CollectionDatabase {
     }
 
     /// The database file's bytes.
-    pub fn into_bytes(self) -> rusqlite::Result<Vec<u8>> {
-        Ok(self.0.serialize(DatabaseName::Main)?.to_vec())
+    pub fn into_bytes(mut self) -> rusqlite::Result<Vec<u8>> {
+        Ok(self.0.serialize(MAIN_DB)?.to_vec())
     }
 }
 

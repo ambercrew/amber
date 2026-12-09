@@ -2,7 +2,7 @@ use std::io::{Cursor, Write};
 
 use zip::write::SimpleFileOptions;
 
-use rusqlite::{Connection, DatabaseName};
+use rusqlite::{Connection, MAIN_DB};
 
 pub fn build_package(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut buf = Vec::new();
@@ -113,7 +113,7 @@ pub fn build_legacy_collection(
     decks: &serde_json::Value,
     rows: &str,
 ) -> Vec<u8> {
-    let conn = Connection::open_in_memory().unwrap();
+    let mut conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(
         r#"
         CREATE TABLE col (models TEXT NOT NULL, decks TEXT NOT NULL);
@@ -128,5 +128,5 @@ pub fn build_legacy_collection(
     )
     .unwrap();
     conn.execute_batch(rows).unwrap();
-    conn.serialize(DatabaseName::Main).unwrap().to_vec()
+    conn.serialize(MAIN_DB).unwrap().to_vec()
 }
