@@ -109,53 +109,57 @@ describe("runUrlImport", () => {
 		});
 	});
 
-	it("Should delegate to runFileImport when the fetched page is a pdf", async () => {
+	it("Should hand back the downloaded pdf for an import choice when the fetched page is a pdf", async () => {
 		// Arrange
 
-		const base64 = btoa("%PDF-1.4 fake");
 		vi.mocked(fetchPage).mockResolvedValue({
 			kind: "pdf",
 			finalUrl: "https://example.com/doc.pdf",
-			bytesBase64: base64,
+			bytesBase64: btoa("%PDF-1.4 fake"),
 		});
-		vi.mocked(runFileImport).mockResolvedValue({ ok: true, created: null });
-		const ctx = makeCtx();
 
 		// Act
 
-		const actual = await runUrlImport("https://example.com/doc.pdf", ctx);
+		const actual = await runUrlImport(
+			"https://example.com/files/1",
+			makeCtx(),
+		);
 
 		// Assert
 
-		expect(actual.ok).toBe(true);
-		expect(runFileImport).toHaveBeenCalledTimes(1);
-		const [file, passedCtx, , , location] =
-			vi.mocked(runFileImport).mock.calls[0];
-		expect(file.name).toBe("doc.pdf");
-		expect(passedCtx).toBe(ctx);
-		expect(location).toBe("https://example.com/doc.pdf");
+		expect(actual.ok).toBe(false);
+		if (actual.ok || actual.error.kind !== "pdf-options")
+			throw new Error("Expected a pdf-options result");
+		expect(actual.error.file.name).toBe("doc.pdf");
+		expect(actual.error.sourceUrl).toBe("https://example.com/doc.pdf");
+		expect(runFileImport).not.toHaveBeenCalled();
 	});
 
 	it("Should fall back to the requested url when the fetched pdf has no final url", async () => {
 		// Arrange
 
-		const base64 = btoa("%PDF-1.4 fake");
 		vi.mocked(fetchPage).mockResolvedValue({
 			kind: "pdf",
 			finalUrl: "",
-			bytesBase64: base64,
+			bytesBase64: btoa("%PDF-1.4 fake"),
 		});
-		vi.mocked(runFileImport).mockResolvedValue({ ok: true, created: null });
-		const ctx = makeCtx();
 
 		// Act
 
-		await runUrlImport("https://example.com/doc.pdf", ctx);
+		const actual = await runUrlImport(
+			"https://example.com/doc.pdf",
+			makeCtx(),
+		);
 
 		// Assert
 
-		const [, , , , location] = vi.mocked(runFileImport).mock.calls[0];
-		expect(location).toBe("https://example.com/doc.pdf");
+		expect(actual).toMatchObject({
+			ok: false,
+			error: {
+				kind: "pdf-options",
+				sourceUrl: "https://example.com/doc.pdf",
+			},
+		});
 	});
 
 	it("Should delegate to runFileImport when the fetched page is an epub", async () => {

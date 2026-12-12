@@ -20,6 +20,7 @@ import { epubFormat } from "../epub/format";
 import { markdownFormat } from "../markdown/format";
 
 export type UrlImportError =
+	| { kind: "pdf-options"; file: File; sourceUrl: string }
 	| { kind: "fetch-failed"; message: string }
 	| { kind: "no-article"; rawHtml: string; sourceUrl: string }
 	| FileImportError;
@@ -47,8 +48,12 @@ export async function runUrlImport(
 			resolvedUrl,
 			format,
 		);
-		// URL-imported PDFs have no import-modal toggle to opt out of extraction,
-		// so they always convert to an editable document as before.
+		// The downloaded PDF goes back to the import list, to be extracted or kept as the user chooses.
+		if (page.kind === "pdf")
+			return {
+				ok: false,
+				error: { kind: "pdf-options", file, sourceUrl: resolvedUrl },
+			};
 		return runFileImport(file, ctx, true, undefined, resolvedUrl);
 	}
 
