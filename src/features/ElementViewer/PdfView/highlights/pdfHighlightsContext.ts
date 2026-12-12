@@ -6,7 +6,10 @@ export interface PdfHighlightsValue {
 	highlights: PdfHighlightAnnotation[];
 	/** The same highlights by 0-based page index, so each page finds its own without scanning them all. */
 	highlightsByPage: ReadonlyMap<number, PdfHighlightAnnotation[]>;
-	addHighlights: (highlights: PdfHighlightAnnotation[]) => void;
+	addHighlights: (
+		highlights: PdfHighlightAnnotation[],
+		alreadySaved?: boolean,
+	) => void;
 	removeHighlights: (ids: string[]) => void;
 }
 

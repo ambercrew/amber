@@ -10,7 +10,9 @@ export type ReadingCommand =
 	| { type: "go-to-read-point" }
 	| { type: "set-mark"; slot: MarkSlot }
 	| { type: "go-to-mark"; slot: MarkSlot }
-	| { type: "go-to-table-of-contents-entry"; entryId: string };
+	| { type: "go-to-table-of-contents-entry"; entryId: string }
+	/** PDF only: starts capturing an area, or cancels a capture under way. */
+	| { type: "capture-area" };
 
 type ReadingCommandType = ReadingCommand["type"];
 type ReadingCommandOf<T extends ReadingCommandType> = Extract<

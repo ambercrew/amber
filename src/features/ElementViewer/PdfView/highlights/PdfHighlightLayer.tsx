@@ -9,11 +9,11 @@ const ELEMENT_HIGHLIGHT_COLORS: Record<
 	MantineColor
 > = { extract: EXTRACT_COLOR, card: CLOZE_COLOR };
 
-/** The editor's highlight tint over white paper; multiplied, so the text underneath stays black. */
+/** The editor's translucent highlight tint, so overlapping highlights deepen as they do there. */
 function editorHighlightColor(
 	elementType: PdfHighlightCustomData["elementType"],
 ) {
-	return `color-mix(in srgb, var(--mantine-color-${ELEMENT_HIGHLIGHT_COLORS[elementType]}-4) 45%, white)`;
+	return `color-mix(in srgb, var(--mantine-color-${ELEMENT_HIGHLIGHT_COLORS[elementType]}-4) 45%, transparent)`;
 }
 
 /** Draws this page's extract and cloze highlights in the editor's colors; the pointer goes straight through to the text. */
@@ -21,7 +21,14 @@ export default function PdfHighlightLayer() {
 	const page = usePage();
 	const { highlightsByPage } = usePdfHighlights();
 	const pageHighlights = highlightsByPage.get(page.pageIndex);
-	if (!pageHighlights) return null;
+	if (!pageHighlights?.length) return null;
+	const segments = pageHighlights.flatMap(highlight =>
+		highlight.segmentRects.map((rect, index) => ({
+			key: `${highlight.id}-${index}`,
+			rect: toPageRect(rect),
+			background: editorHighlightColor(highlight.custom.elementType),
+		})),
+	);
 
 	return (
 		<div
@@ -29,34 +36,30 @@ export default function PdfHighlightLayer() {
 				position: "absolute",
 				inset: 0,
 				pointerEvents: "none",
+				// Multiplied onto the page, so the text underneath stays black.
 				mixBlendMode: "multiply",
 			}}>
-			{pageHighlights.flatMap(highlight =>
-				highlight.segmentRects.map((segment, index) => {
-					const rect = toPageRect(segment);
-					const topLeft = page.transform.toPixels(rect);
-					const bottomRight = page.transform.toPixels({
-						x: rect.x + rect.width,
-						y: rect.y + rect.height,
-					});
-					return (
-						<div
-							key={`${highlight.id}-${index}`}
-							data-testid="pdf-highlight-segment"
-							style={{
-								position: "absolute",
-								left: topLeft.x,
-								top: topLeft.y,
-								width: bottomRight.x - topLeft.x,
-								height: bottomRight.y - topLeft.y,
-								background: editorHighlightColor(
-									highlight.custom.elementType,
-								),
-							}}
-						/>
-					);
-				}),
-			)}
+			{segments.map(({ key, rect, background }) => {
+				const topLeft = page.transform.toPixels(rect);
+				const bottomRight = page.transform.toPixels({
+					x: rect.x + rect.width,
+					y: rect.y + rect.height,
+				});
+				return (
+					<div
+						key={key}
+						data-testid="pdf-highlight-segment"
+						style={{
+							position: "absolute",
+							left: Math.min(topLeft.x, bottomRight.x),
+							top: Math.min(topLeft.y, bottomRight.y),
+							width: Math.abs(bottomRight.x - topLeft.x),
+							height: Math.abs(bottomRight.y - topLeft.y),
+							background,
+						}}
+					/>
+				);
+			})}
 		</div>
 	);
 }

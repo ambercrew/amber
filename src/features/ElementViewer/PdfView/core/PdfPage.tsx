@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { LinkLayer } from "@embedpdf/react/link";
-import { RenderLayer } from "@embedpdf/react/render";
+import { RenderLayer, SnapshotLayer } from "@embedpdf/react/render";
 import { SearchLayer } from "@embedpdf/react/search";
 import { SelectionLayer } from "@embedpdf/react/selection";
 import PdfHighlightLayer from "../highlights/PdfHighlightLayer";
@@ -27,6 +27,7 @@ export default function PdfPage({ pageIndex }: PdfPageProps) {
 			<SelectionLayer />
 			<SearchLayer />
 			<PdfPageMarks pageNumber={pageIndex + 1} />
+			<SnapshotLayer />
 		</>
 	);
 }

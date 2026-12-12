@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useMounted } from "@mantine/hooks";
-import { MantineTransition, Transition } from "@mantine/core";
+import { Transition } from "@mantine/core";
 import { useStore } from "react-redux";
 import { useNavigate } from "react-router";
 import { useDocuments, useSelector } from "@embedpdf/react/runtime";
@@ -8,7 +8,7 @@ import { SelectionToken, useSelection } from "@embedpdf/react/selection";
 import FloatingMenuBar, {
 	FloatingMenuBarItem,
 } from "../../../../components/FloatingMenuBar/FloatingMenuBar";
-import { floatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
+import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
 import { MOTION_DURATION_MS, MOTION_EASING } from "../../../../config/motion";
 import {
 	AppHotkeyItem,
@@ -56,14 +56,6 @@ import {
 	selectedLineRects,
 } from "./pdfSelection";
 import { PdfHighlightRemoval } from "./usePdfHighlightRemoval";
-
-/** Mantine's `pop`, growing out of the selection whether the menu sits above or below it. */
-function popTransition(above: boolean): MantineTransition {
-	return {
-		...floatingMenuPop(above),
-		common: { transformOrigin: `${above ? "bottom" : "top"} center` },
-	};
-}
 
 interface PdfFloatingMenuProps {
 	learningAssetId: string;
@@ -295,7 +287,7 @@ export default function PdfFloatingMenu({
 	return (
 		<Transition
 			mounted={opened}
-			transition={popTransition(above)}
+			transition={centeredFloatingMenuPop(above)}
 			duration={MOTION_DURATION_MS}
 			timingFunction={MOTION_EASING}>
 			{transitionStyles => (

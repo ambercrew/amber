@@ -7,4 +7,5 @@ pub mod element_move_service;
 pub mod element_naming_service;
 pub mod element_tree_service;
 pub mod implementations;
+pub mod pdf_highlights_service;
 pub mod priority_service;
