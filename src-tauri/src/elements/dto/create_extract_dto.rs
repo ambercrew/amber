@@ -9,4 +9,7 @@ pub struct CreateExtractDto {
     pub id: Uuid,
     pub meta: CreateMetaDto,
     pub content: String,
+    /// The PDF regions a capture was taken from, added to its parent PDF's highlights.
+    #[serde(default)]
+    pub pdf_regions: Vec<serde_json::Value>,
 }

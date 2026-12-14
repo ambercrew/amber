@@ -108,7 +108,7 @@ fn read_decks(conn: &Connection) -> rusqlite::Result<HashMap<i64, Vec<String>>> 
 
 #[cfg(test)]
 mod tests {
-    use rusqlite::DatabaseName;
+    use rusqlite::MAIN_DB;
 
     use super::super::read_collection;
     use super::*;
@@ -117,7 +117,7 @@ mod tests {
     fn read_collection_schema_18_reads_protobuf_configs() {
         // Arrange
 
-        let conn = Connection::open_in_memory().unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
         conn.create_collation("unicase", |a, b| a.cmp(b)).unwrap();
         conn.execute_batch(
             r#"
@@ -155,7 +155,7 @@ mod tests {
              INSERT INTO decks VALUES (2, 'Spanish\x1fVerbs');",
         )
         .unwrap();
-        let bytes = conn.serialize(DatabaseName::Main).unwrap().to_vec();
+        let bytes = conn.serialize(MAIN_DB).unwrap().to_vec();
 
         // Act
 

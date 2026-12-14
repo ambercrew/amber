@@ -105,6 +105,18 @@ describe("PdfHighlightLayer", () => {
 		).toContain("--mantine-color-blue-4");
 	});
 
+	it("Should draw a translucent tint when a highlight is drawn", () => {
+		// Act
+
+		renderLayer("extract");
+
+		// Assert
+
+		expect(
+			screen.getByTestId("pdf-highlight-segment").style.background,
+		).toContain("45%, transparent");
+	});
+
 	it("Should scale the segment from page points when the page is zoomed", () => {
 		// Act
 

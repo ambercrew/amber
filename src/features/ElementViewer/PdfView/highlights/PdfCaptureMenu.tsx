@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import type { AddPdfExtractPiece } from "./usePdfExtractDraft";
-import { Button, Group } from "@mantine/core";
+import { useEffect, useRef } from "react";
+import { Transition } from "@mantine/core";
+import { useMounted } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useDocuments } from "@embedpdf/react/runtime";
 import {
@@ -12,18 +12,27 @@ import {
 	SnapshotMenu,
 	useSnapshot,
 } from "@embedpdf/react/render";
+import { useAppHotkeys } from "../../../../commands/useAppHotkeys";
+import FloatingMenuBar from "../../../../components/FloatingMenuBar/FloatingMenuBar";
+import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
+import { MOTION_DURATION_MS, MOTION_EASING } from "../../../../config/motion";
 import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
 import useAppDispatch from "../../../../hooks/useAppDispatch";
 import { createExtractAction } from "../../../../stores/elements/elementsActions";
 import { bytesToBase64 } from "../../../../utils/bytesToBase64";
 import errorToString from "../../../../utils/errorToString";
 import { useRecordExtractReadPoint } from "../../readPoint/readPointContext";
+import {
+	ADD_TO_EXTRACT_BUTTON,
+	EXTRACT_BUTTON,
+} from "../../utils/highlightFloatingMenuButtons";
 import { usePdfCore } from "../core/pdfCoreContext";
 import {
 	buildHighlightAnnotations,
 	EXTRACT_HIGHLIGHT_COLOR,
 } from "./pdfHighlightAnnotations";
 import { usePdfHighlights } from "./pdfHighlightsContext";
+import type { AddPdfExtractPiece } from "./usePdfExtractDraft";
 
 export default function PdfCaptureMenu({
 	onAddPiece,
@@ -41,7 +50,6 @@ export default function PdfCaptureMenu({
 	const recordReadPoint = useRecordExtractReadPoint();
 	const dispatch = useAppDispatch();
 	const saving = useRef(false);
-	const [busy, setBusy] = useState(false);
 
 	useEffect(() => {
 		if (!capturing) return;
@@ -71,7 +79,6 @@ export default function PdfCaptureMenu({
 	async function save(toDraft = false) {
 		if (!snapshot || saving.current) return;
 		saving.current = true;
-		setBusy(true);
 		try {
 			if (toDraft) {
 				const added = await onAddPiece?.(async () => {
@@ -102,21 +109,19 @@ export default function PdfCaptureMenu({
 				EXTRACT_HIGHLIGHT_COLOR,
 			);
 			const saved = await dispatch(
-				createExtractAction(
-					{
-						id,
-						meta: {
-							name: figure.alt,
-							parent: {
-								type: "learningAsset",
-								id: learningAssetId,
-							},
-							origin: { type: "inherited" },
+				createExtractAction({
+					id,
+					meta: {
+						name: figure.alt,
+						parent: {
+							type: "learningAsset",
+							id: learningAssetId,
 						},
-						content: htmlToLexicalJson(figure.outerHTML),
+						origin: { type: "inherited" },
 					},
-					annotations[0],
-				),
+					content: htmlToLexicalJson(figure.outerHTML),
+					pdfRegions: annotations,
+				}),
 			);
 			if (!saved) return;
 			addHighlights(annotations, true);
@@ -129,28 +134,54 @@ export default function PdfCaptureMenu({
 			});
 		} finally {
 			saving.current = false;
-			setBusy(false);
 		}
 	}
 
+	// Bound only while an area is captured, when no text can be selected.
+	useAppHotkeys(
+		snapshot && EXTRACT_BUTTON.shortcut
+			? [[EXTRACT_BUTTON.shortcut, () => void save()]]
+			: [],
+	);
+
 	return (
 		<SnapshotMenu>
-			<Group gap="xs" wrap="nowrap">
-				<Button
-					size="compact-sm"
-					loading={busy}
-					onClick={() => void save()}>
-					Create extract
-				</Button>
-				{onAddPiece && (
-					<Button
-						size="compact-sm"
-						disabled={busy}
-						onClick={() => void save(true)}>
-						Add to extract
-					</Button>
-				)}
-			</Group>
+			<CaptureMenuBar
+				onExtract={() => void save()}
+				onAddPiece={onAddPiece ? () => void save(true) : undefined}
+			/>
 		</SnapshotMenu>
+	);
+}
+
+/** The captured area's menu; mounts with each area, so it opens a frame later for the pop to play. */
+function CaptureMenuBar({
+	onExtract,
+	onAddPiece,
+}: {
+	onExtract: () => void;
+	onAddPiece?: () => void;
+}) {
+	const opened = useMounted();
+	return (
+		<Transition
+			mounted={opened}
+			transition={centeredFloatingMenuPop(false)}
+			duration={MOTION_DURATION_MS}
+			timingFunction={MOTION_EASING}>
+			{transitionStyles => (
+				<FloatingMenuBar
+					style={transitionStyles}
+					items={[
+						{ ...EXTRACT_BUTTON, onClick: onExtract },
+						{
+							...ADD_TO_EXTRACT_BUTTON,
+							isVisible: !!onAddPiece,
+							onClick: onAddPiece,
+						},
+					]}
+				/>
+			)}
+		</Transition>
 	);
 }

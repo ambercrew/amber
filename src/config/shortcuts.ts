@@ -76,6 +76,9 @@ export const OPEN_HIGHLIGHT_SHORTCUT = "mod+shift+O";
 export const REMOVE_HIGHLIGHT_SHORTCUT = "mod+shift+H";
 export const SLASH_MENU_SHORTCUT = "/";
 
+// PDF view
+export const CAPTURE_AREA_SHORTCUT = "mod+shift+K";
+
 // Image occlusion editor
 export const OCCLUSION_SELECT_TOOL_SHORTCUT = "V";
 export const OCCLUSION_RECT_TOOL_SHORTCUT = "R";

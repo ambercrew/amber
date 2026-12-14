@@ -12,7 +12,7 @@ description: >
 
 # Amber AI
 
-Built on [`rig`](https://docs.rs/rig-core) `=0.45.0`. The backend lives in
+Built on [`rig`](https://docs.rs/rig-core) `=0.47.2`. The backend lives in
 `src-tauri/src/ai_integration/`, the UI in `src/features/Ai/`, and the API wrappers in
 `src/api/aiIntegration/`. Read the code there for how a turn flows; this skill covers the rules
 that aren't obvious from it.
@@ -62,7 +62,7 @@ the existing tool closest to what you need and follow its shape.
 
 ## Providers
 
-Check `rig` 0.45 supports the provider first. A provider touches the `AiProvider` setting,
+Check `rig` 0.47 supports the provider first. A provider touches the `AiProvider` setting,
 `MultiClient` (which hands out rig's type-erased `DynModel`s), the client provider and the AI
 settings tab. Tests only compile the mock client, so build with `cargo build --features wry` and try
 it in `npm run tauri dev`. There are no embeddings: uploaded files and the open element are searched

@@ -66,7 +66,8 @@ describe("usePdfExtractDraft", () => {
 		expect(countAfterFailure).toBe(2);
 		expect(result.current.count).toBe(0);
 		expect(create).toHaveBeenCalledTimes(2);
-		const [dto, regions] = create.mock.calls[1];
+		const [dto] = create.mock.calls[1];
+		const regions = dto.pdfRegions;
 		expect(dto.content).toMatch(/Definition.*"type":"image"/);
 		expect(regions).toMatchObject([
 			{

@@ -103,6 +103,26 @@ function progressText(label: string, progress?: PdfProgress): string {
 	return progress ? `${label} ${progress.done}/${progress.total}` : label;
 }
 
+/** What a closed modal's notification says when some items still need the user. */
+function importNeedsAttentionText(
+	failed: number,
+	total: number,
+	awaitingPdfChoice: number,
+): string {
+	const parts: string[] = [];
+	if (failed > 0)
+		parts.push(
+			`${countNoun(failed, "item")} of ${total} couldn't be imported.`,
+		);
+	if (awaitingPdfChoice === 1)
+		parts.push("Choose how to import the downloaded PDF.");
+	else if (awaitingPdfChoice > 1)
+		parts.push(
+			`Choose how to import ${awaitingPdfChoice} downloaded PDFs.`,
+		);
+	return parts.join(" ");
+}
+
 function ImportModal() {
 	const opened = useAppSelector(selectIsImportModalOpened);
 	const currentElement = useAppSelector(selectCurrentElement);
@@ -324,11 +344,11 @@ function ImportModal() {
 					autoClose: false,
 					message: (
 						<ImportNotificationMessage
-							text={
-								failed > 0
-									? `${countNoun(failed, "item")} of ${toImport.length} couldn't be imported.`
-									: "Choose how to import this PDF."
-							}
+							text={importNeedsAttentionText(
+								failed,
+								toImport.length,
+								awaitingPdfChoice,
+							)}
 							actionLabel="Show"
 							onAction={showModal}
 						/>

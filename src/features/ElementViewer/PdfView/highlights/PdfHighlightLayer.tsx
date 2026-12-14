@@ -13,11 +13,11 @@ const ELEMENT_HIGHLIGHT_COLORS: Record<
 	MantineColor
 > = { extract: EXTRACT_COLOR, card: CLOZE_COLOR };
 
-/** The editor's highlight tint over white paper; multiplied, so the text underneath stays black. */
+/** The editor's translucent highlight tint, so overlapping highlights deepen as they do there. */
 function editorHighlightColor(
 	elementType: PdfHighlightCustomData["elementType"],
 ) {
-	return `color-mix(in srgb, var(--mantine-color-${ELEMENT_HIGHLIGHT_COLORS[elementType]}-4) 45%, white)`;
+	return `color-mix(in srgb, var(--mantine-color-${ELEMENT_HIGHLIGHT_COLORS[elementType]}-4) 45%, transparent)`;
 }
 
 /** Draws this page's extract and cloze highlights in the editor's colors; the pointer goes straight through to the text. */
@@ -52,6 +52,7 @@ export default function PdfHighlightLayer({
 				position: "absolute",
 				inset: 0,
 				pointerEvents: "none",
+				// Multiplied onto the page, so the text underneath stays black.
 				mixBlendMode: "multiply",
 			}}>
 			{[...segments, ...draftSegments].map(

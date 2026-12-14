@@ -379,13 +379,14 @@ describe("ImportModal", () => {
 			sourceUrl,
 		);
 
-		// Act
-
 		fireEvent.click(screen.getByRole("button", { name: "Import 2 items" }));
 		await screen.findByText("download.pdf");
 		expect(
 			within(itemRow("first.pdf")).getByText("Imported"),
 		).toBeVisible();
+
+		// Act
+
 		fireEvent.click(
 			within(itemRow("download.pdf").parentElement!).getByText(
 				"Keep as PDF",
@@ -406,8 +407,41 @@ describe("ImportModal", () => {
 		);
 	});
 
+	it("Should ask for the import mode on the row when a link turns out to be a PDF", async () => {
+		// Arrange
+
+		vi.mocked(runUrlImport).mockResolvedValueOnce({
+			ok: false,
+			error: {
+				kind: "pdf-options",
+				file: pdfFile("paper.pdf"),
+				sourceUrl: "https://example.org/paper.pdf",
+			},
+		});
+		await renderOpenedModal();
+		pasteText(
+			screen.getByPlaceholderText("Paste a link or content"),
+			"https://example.org/paper",
+		);
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Import" }));
+
+		// Assert
+
+		await screen.findByText("paper.pdf");
+		expect(
+			within(itemRow("paper.pdf")).getByText(
+				"Downloaded PDF · choose how to import it",
+			),
+		).toBeVisible();
+		expect(runFileImport).not.toHaveBeenCalled();
+	});
+
 	it("Should reuse the downloaded PDF and its resolved source when a scan is kept after conversion fails", async () => {
 		// Arrange
+
 		const file = pdfFile("scan.pdf");
 		const sourceUrl = "https://example.org/books/scan";
 		vi.mocked(runUrlImport).mockResolvedValue({
@@ -426,15 +460,18 @@ describe("ImportModal", () => {
 			"https://example.org/download",
 		);
 
-		// Act
 		fireEvent.click(screen.getByRole("button", { name: "Import" }));
 		await screen.findByText("Keep as PDF");
 		fireEvent.click(screen.getByRole("button", { name: "Import" }));
 		await screen.findByText(/This PDF has no selectable text/);
+
+		// Act
+
 		fireEvent.click(screen.getByText("Keep as PDF"));
 		fireEvent.click(screen.getByRole("button", { name: "Import" }));
 
 		// Assert
+
 		await waitFor(() =>
 			expect(runFileImport).toHaveBeenLastCalledWith(
 				file,
@@ -491,7 +528,6 @@ describe("ImportModal", () => {
 			expect(runUrlImport).toHaveBeenCalledWith(
 				"https://jqlang.org/manual",
 				expect.objectContaining({ tags: ["jq"] }),
-				true,
 			);
 		});
 		expect(runFileImport).toHaveBeenCalledWith(
@@ -532,7 +568,6 @@ describe("ImportModal", () => {
 			expect(runUrlImport).toHaveBeenCalledWith(
 				"https://jqlang.org/manual",
 				expect.objectContaining({ tags: ["rome", "jq"] }),
-				true,
 			);
 		});
 	});
@@ -928,7 +963,7 @@ describe("ImportModal", () => {
 		// Assert
 
 		expect(
-			screen.getByText("Choose how to import this PDF."),
+			screen.getByText("Choose how to import the downloaded PDF."),
 		).toBeInTheDocument();
 		expect(shownNotifications()[0].color).not.toBe("red");
 		await waitFor(() =>
@@ -1040,7 +1075,6 @@ describe("ImportModal", () => {
 			expect(runUrlImport).toHaveBeenCalledWith(
 				"https://example.com/article",
 				expect.objectContaining({ parent: FOLDER_META.elementId }),
-				true,
 			);
 		});
 	});

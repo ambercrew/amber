@@ -145,6 +145,10 @@ CLAUDE.md explains each of these; they're listed here so a review catches them.
 
 - **UI:** Mantine components and style props, Phosphor icons, no `.module.css` for what Mantine's
   props cover, and `AppTooltip` instead of Mantine's `Tooltip`.
+- **Menus and toolbars:** a menu on a selection or captured area is a `FloatingMenuBar` from the shared
+  `highlightFloatingMenuButtons.ts` metadata, offering only what applies; a mode-switching tool sits in
+  its view's toolbar on every device, with a command and shortcut, not in Quick settings or a
+  right-click menu; toolbar groups split by a `Divider`, controls one size.
 - **Shortcuts:** every shortcut string is in `src/config/shortcuts.ts`, and every displayed one goes
   through `useShortcutDisplay()` (or `AppTooltip`'s `shortcut`, `useCommandShortcut`), never
   `formatShortcut`.
@@ -153,7 +157,8 @@ CLAUDE.md explains each of these; they're listed here so a review catches them.
 - **API calls:** through the wrappers in `src/api/`, one `callApi` per action, with its error shown
   next to the action. Bulk commands take element ids, never a filter.
 - **Backend:** ids written as `id().hyphenated()`, commands as thin handlers resolving services from
-  the `Injector`, and events in a module's `events/` directory on both sides.
+  the `Injector` (no JSON reshaping or business rules in them), a command's data in its request DTO
+  rather than extra arguments, and events in a module's `events/` directory on both sides.
 - **Comments:** one or two lines, keeping the reason. A lint directive below them and a diagram (like a
   test tree) don't count; anything longer belongs in a skill or CLAUDE.md.
 - **Tests:** in `src/__test__/` (TypeScript) or an inline `mod tests` (Rust), named

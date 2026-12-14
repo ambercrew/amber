@@ -3,8 +3,28 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { readSpotNavigationState } from "../../../../types/elements/spotNavigationState";
 import { usePdfCore } from "../core/pdfCoreContext";
-import { toPageRect } from "./pdfHighlightAnnotations";
+import type { GoToPage } from "../core/usePdfNavigator";
+import { PdfHighlightAnnotation, toPageRect } from "./pdfHighlightAnnotations";
 import { usePdfHighlights } from "./pdfHighlightsContext";
+
+/** Older stored highlights may lack `rect`; those open at their page's top. */
+function highlightRect(highlight: PdfHighlightAnnotation) {
+	const { rect } = highlight as Partial<PdfHighlightAnnotation>;
+	return rect && toPageRect(rect);
+}
+
+/** In reading order: by page, then from the top of the page. */
+function byPosition(a: PdfHighlightAnnotation, b: PdfHighlightAnnotation) {
+	return (
+		a.pageIndex - b.pageIndex ||
+		(highlightRect(a)?.y ?? 0) - (highlightRect(b)?.y ?? 0)
+	);
+}
+
+function goToHighlight(goToPage: GoToPage, highlight: PdfHighlightAnnotation) {
+	const rect = highlightRect(highlight);
+	goToPage(highlight.pageIndex + 1, rect && { rect });
+}
 
 /** Jumps to the page of the highlight an opening asks for, once it has loaded and the layout is ready. */
 export default function PdfSourceReveal() {
@@ -14,9 +34,9 @@ export default function PdfSourceReveal() {
 	const { revealHighlightOf } = readSpotNavigationState(location.state);
 	const revealedKeyRef = useRef<string | null>(null);
 
-	const matches = highlights.filter(
-		({ custom }) => custom.elementId === revealHighlightOf,
-	);
+	const matches = highlights
+		.filter(({ custom }) => custom.elementId === revealHighlightOf)
+		.sort(byPosition);
 
 	useEffect(() => {
 		if (!revealHighlightOf || !layoutReady) return;
@@ -27,7 +47,7 @@ export default function PdfSourceReveal() {
 		const first = matches[0];
 		const frame = requestAnimationFrame(() => {
 			revealedKeyRef.current = location.key;
-			goToPage(first.pageIndex + 1, { rect: toPageRect(first.rect) });
+			goToHighlight(goToPage, first);
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [goToPage, matches, layoutReady, location.key, revealHighlightOf]);
@@ -41,13 +61,11 @@ export default function PdfSourceReveal() {
 				</Button>
 			</Menu.Target>
 			<Menu.Dropdown>
-				{matches.map(({ id, pageIndex, rect }, index) => (
+				{matches.map((highlight, index) => (
 					<Menu.Item
-						key={id}
-						onClick={() =>
-							goToPage(pageIndex + 1, { rect: toPageRect(rect) })
-						}>
-						{index + 1}. Page {pageIndex + 1}
+						key={highlight.id}
+						onClick={() => goToHighlight(goToPage, highlight)}>
+						{index + 1}. Page {highlight.pageIndex + 1}
 					</Menu.Item>
 				))}
 			</Menu.Dropdown>

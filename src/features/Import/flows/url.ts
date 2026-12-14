@@ -28,7 +28,6 @@ export type UrlImportError =
 export async function runUrlImport(
 	url: string,
 	ctx: ImportContext,
-	choosePdfMode = false,
 ): Promise<ImportResult<UrlImportError>> {
 	let page;
 	try {
@@ -49,7 +48,8 @@ export async function runUrlImport(
 			resolvedUrl,
 			format,
 		);
-		if (choosePdfMode && page.kind === "pdf")
+		// The downloaded PDF goes back to the import list, to be extracted or kept as the user chooses.
+		if (page.kind === "pdf")
 			return {
 				ok: false,
 				error: { kind: "pdf-options", file, sourceUrl: resolvedUrl },

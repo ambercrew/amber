@@ -1,8 +1,7 @@
 import { useCallback, useMemo } from "react";
-import { PlusIcon } from "@phosphor-icons/react";
 import type { AddPdfExtractPiece } from "./usePdfExtractDraft";
 import { useMounted } from "@mantine/hooks";
-import { MantineTransition, Transition } from "@mantine/core";
+import { Transition } from "@mantine/core";
 import { useStore } from "react-redux";
 import { useNavigate } from "react-router";
 import { useDocuments, useSelector } from "@embedpdf/react/runtime";
@@ -10,7 +9,7 @@ import { SelectionToken, useSelection } from "@embedpdf/react/selection";
 import FloatingMenuBar, {
 	FloatingMenuBarItem,
 } from "../../../../components/FloatingMenuBar/FloatingMenuBar";
-import { floatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
+import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
 import { MOTION_DURATION_MS, MOTION_EASING } from "../../../../config/motion";
 import {
 	AppHotkeyItem,
@@ -37,6 +36,7 @@ import {
 	AI_CARDS_BUTTON,
 	CLOZE_BUTTON,
 	EXTRACT_BUTTON,
+	ADD_TO_EXTRACT_BUTTON,
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../../utils/highlightFloatingMenuButtons";
@@ -62,14 +62,6 @@ import {
 	selectedLineRects,
 } from "./pdfSelection";
 import { PdfHighlightRemoval } from "./usePdfHighlightRemoval";
-
-/** Mantine's `pop`, growing out of the selection whether the menu sits above or below it. */
-function popTransition(above: boolean): MantineTransition {
-	return {
-		...floatingMenuPop(above),
-		common: { transformOrigin: `${above ? "bottom" : "top"} center` },
-	};
-}
 
 interface PdfFloatingMenuProps {
 	onAddPiece?: AddPdfExtractPiece;
@@ -263,9 +255,7 @@ export default function PdfFloatingMenu({
 		() => [
 			{ ...EXTRACT_BUTTON, onClick: handleCreateExtract },
 			{
-				name: "add-to-extract",
-				title: "Add to extract",
-				Icon: PlusIcon,
+				...ADD_TO_EXTRACT_BUTTON,
 				isVisible: !!onAddPiece,
 				onClick: () => void handleAddPiece(),
 			},
@@ -324,7 +314,7 @@ export default function PdfFloatingMenu({
 	return (
 		<Transition
 			mounted={opened}
-			transition={popTransition(above)}
+			transition={centeredFloatingMenuPop(above)}
 			duration={MOTION_DURATION_MS}
 			timingFunction={MOTION_EASING}>
 			{transitionStyles => (

@@ -122,7 +122,10 @@ export function describeItem(item: ImportItem): {
 		case "file":
 			return {
 				title: item.file.name,
-				subtitle: item.format?.label ?? "File",
+				// A PDF downloaded from a link waits here for its mode, so the row says so.
+				subtitle: item.sourceUrl
+					? "Downloaded PDF · choose how to import it"
+					: (item.format?.label ?? "File"),
 			};
 		case "url":
 		case "raw": {
@@ -164,7 +167,7 @@ export async function runImportItem(
 					),
 				);
 			case "url":
-				return describeFailure(await runUrlImport(item.url, ctx, true));
+				return describeFailure(await runUrlImport(item.url, ctx));
 			case "content":
 				return { ok: true, created: await runContentImport(item, ctx) };
 			case "raw":

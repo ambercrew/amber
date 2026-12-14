@@ -3,6 +3,7 @@ import { NavigateFunction } from "react-router";
 import { notifications } from "@mantine/notifications";
 import {
 	ArrowCounterClockwiseIcon,
+	CropIcon,
 	ArrowLeftIcon,
 	ArrowRightIcon,
 	ArrowUUpLeftIcon,
@@ -101,6 +102,7 @@ import {
 	ZOOM_IN_ALT_SHORTCUT,
 	ZOOM_IN_SHORTCUT,
 	ZOOM_OUT_SHORTCUT,
+	CAPTURE_AREA_SHORTCUT,
 } from "../config/shortcuts";
 import { TOGGLE_LEFT_SIDEBAR_REQUESTED } from "../types/events/toggleLeftSidebarRequestedEvent";
 import { requestFocus } from "../hooks/useFocusRequest";
@@ -145,6 +147,7 @@ export const commandIds = [
 	"go-to-mark-1",
 	"go-to-mark-2",
 	"go-to-mark-3",
+	"capture-area",
 	"go-home",
 	"open-browser",
 	"go-back",
@@ -331,6 +334,22 @@ export const commandsById: Record<CommandId, Command> = {
 			dispatch(runReadingCommand({ type: "set-read-point" }));
 			notifications.show({ message: "Read point set" });
 		},
+	},
+	"capture-area": {
+		id: "capture-area",
+		group: "Elements",
+		label: "Capture area",
+		searchOnly: true,
+		shortcut: CAPTURE_AREA_SHORTCUT,
+		icon: createElement(CropIcon),
+		enabled: state => {
+			const element = selectCurrentElement(state);
+			return (
+				element?.type === "learningAsset" && element.data.type === "pdf"
+			);
+		},
+		execute: dispatch =>
+			dispatch(runReadingCommand({ type: "capture-area" })),
 	},
 	"go-to-read-point": {
 		id: "go-to-read-point",

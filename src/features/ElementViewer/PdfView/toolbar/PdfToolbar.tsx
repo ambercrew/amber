@@ -12,7 +12,8 @@ import {
 	useInteractionState,
 } from "@embedpdf/react/interaction";
 import { SNAPSHOT_TOOL } from "@embedpdf/react/render";
-import { useIsCoarsePointer } from "../../../../hooks/useIsCoarsePointer";
+import { useSelection } from "@embedpdf/react/selection";
+import { useReadingCommand } from "../../../../commands/readingCommands";
 import { CropIcon, XIcon, MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { useStage, useStageState } from "@embedpdf/react/stage";
 import { SAFE_AREA_BOTTOM } from "../../../../utils/safeArea";
@@ -23,6 +24,7 @@ import {
 	useAppHotkeys,
 } from "../../../../commands/useAppHotkeys";
 import {
+	CAPTURE_AREA_SHORTCUT,
 	RESET_ZOOM_SHORTCUT,
 	ZOOM_IN_ALT_SHORTCUT,
 	ZOOM_IN_SHORTCUT,
@@ -40,7 +42,17 @@ export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
 	const capturing = useInteractionState(
 		state => state.activeToolId === SNAPSHOT_TOOL,
 	);
-	const touch = useIsCoarsePointer();
+	const selection = useSelection();
+	function toggleCapture() {
+		if (capturing) {
+			interaction.activateDefaultTool();
+			return;
+		}
+		// Closes the selection's menu, whose extract shortcut would also fire on the captured area.
+		selection.clear();
+		interaction.activateTool(SNAPSHOT_TOOL);
+	}
+	useReadingCommand("capture-area", toggleCapture);
 	const zoom = useStage();
 	const zoomLevel = useStageState(state => state.zoomLevel);
 	const currentPage = useStageState(state => state.currentPageIndex + 1);
@@ -117,24 +129,26 @@ export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
 					transitionProperty: "transform",
 					transitionDuration: "var(--app-shell-transition-duration)",
 				}}>
-				{(touch || capturing) && (
-					<AppTooltip
-						label={capturing ? "Cancel capture" : "Capture area"}>
-						<ActionIcon
-							aria-label={
-								capturing ? "Cancel capture" : "Capture area"
-							}
-							variant="subtle"
-							onClick={() =>
-								capturing
-									? interaction.activateDefaultTool()
-									: interaction.activateTool(SNAPSHOT_TOOL)
-							}>
-							{capturing ? <XIcon /> : <CropIcon />}
-						</ActionIcon>
-					</AppTooltip>
-				)}
+				<AppTooltip
+					touch
+					label={capturing ? "Cancel capture" : "Capture area"}
+					shortcut={CAPTURE_AREA_SHORTCUT}>
+					<ActionIcon
+						aria-label={
+							capturing ? "Cancel capture" : "Capture area"
+						}
+						variant="subtle"
+						size="lg"
+						onClick={toggleCapture}>
+						{capturing ? (
+							<XIcon size={18} />
+						) : (
+							<CropIcon size={18} />
+						)}
+					</ActionIcon>
+				</AppTooltip>
 				{draftActions}
+				<Divider orientation="vertical" />
 				<Group gap={4} wrap="nowrap">
 					<TextInput
 						size="xs"

@@ -22,15 +22,18 @@ mod tests {
     #[test]
     fn deserialize_legacy_update_accepts_missing_previous_highlights() {
         // Arrange
+
         let payload = serde_json::json!({
             "learningAssetId": Uuid::nil(),
             "highlightsJson": "[]"
         });
 
         // Act
+
         let request: UpdatePdfHighlightsDto = serde_json::from_value(payload).unwrap();
 
         // Assert
+
         assert!(request.previous_highlights_json.is_none());
     }
 }

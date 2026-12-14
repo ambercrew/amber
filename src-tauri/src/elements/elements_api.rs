@@ -42,8 +42,8 @@ use crate::elements::services::element_details_service::ElementDetailsService;
 use crate::elements::services::element_move_service::ElementMoveService;
 use crate::elements::services::element_naming_service::ElementNamingService;
 use crate::elements::services::element_tree_service::ElementTreeService;
+use crate::elements::services::pdf_highlights_service::PdfHighlightsService;
 use crate::elements::services::priority_service::PriorityService;
-use crate::elements::utils::merge_pdf_highlights::merge_pdf_highlights;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::name_source::NameSource;
 use crate::elements::value_objects::reading_position::ReadingPosition;
@@ -130,39 +130,22 @@ pub async fn create_learning_asset(
 #[tauri::command]
 pub async fn create_extract(
     injector: State<'_, Arc<Injector>>,
-    dto: CreateExtractDto,
-    pdf_annotation: Option<serde_json::Value>,
+    mut dto: CreateExtractDto,
 ) -> Result<(), ApiError> {
     let scope = injector.start_write_scope().await?;
     let parent = dto.meta.parent;
+    let pdf_regions = std::mem::take(&mut dto.pdf_regions);
     scope
         .resolve::<dyn ElementCreationService>()
         .await
         .create_extract(dto)
         .await?;
     // Keep a captured figure and its source region in the same transaction.
-    if let Some(annotation) = pdf_annotation {
-        let Some(ElementId::LearningAsset(id)) = parent else {
-            return Err(ApiError::new(
-                "A PDF capture needs a learning asset parent.".into(),
-            ));
-        };
-        let assets = scope.resolve::<dyn LearningAssetRepository>().await;
-        let stored = assets.get_pdf_highlights(id).await?;
-        let mut highlights: Vec<serde_json::Value> = serde_json::from_str(&stored)?;
-        let annotations = match annotation {
-            serde_json::Value::Array(regions) => regions,
-            region => vec![region],
-        };
-        highlights.extend(
-            annotations
-                .into_iter()
-                .map(|region| serde_json::json!({ "annotation": region })),
-        );
-        assets
-            .update_pdf_highlights(id, serde_json::to_string(&highlights)?)
-            .await?;
-    }
+    scope
+        .resolve::<dyn PdfHighlightsService>()
+        .await
+        .add_capture_regions(parent, pdf_regions)
+        .await?;
     scope.save_changes().await?;
     Ok(())
 }
@@ -342,15 +325,14 @@ pub async fn update_pdf_highlights(
     dto: UpdatePdfHighlightsDto,
 ) -> Result<(), ApiError> {
     let scope = injector.start_write_scope().await?;
-    let assets = scope.resolve::<dyn LearningAssetRepository>().await;
-    let highlights_json = if let Some(previous) = dto.previous_highlights_json {
-        let stored = assets.get_pdf_highlights(dto.learning_asset_id).await?;
-        merge_pdf_highlights(&stored, &previous, &dto.highlights_json)?
-    } else {
-        dto.highlights_json
-    };
-    assets
-        .update_pdf_highlights(dto.learning_asset_id, highlights_json)
+    scope
+        .resolve::<dyn PdfHighlightsService>()
+        .await
+        .save(
+            dto.learning_asset_id,
+            dto.highlights_json,
+            dto.previous_highlights_json,
+        )
         .await?;
     scope.save_changes().await?;
     Ok(())

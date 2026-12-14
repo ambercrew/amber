@@ -70,7 +70,11 @@ export function usePdfExtractDraft() {
 					EXTRACT_HIGHLIGHT_COLOR,
 				),
 			);
-			if (!(await dispatch(createExtractAction(dto, annotations))))
+			if (
+				!(await dispatch(
+					createExtractAction({ ...dto, pdfRegions: annotations }),
+				))
+			)
 				return false;
 			addHighlights(annotations, true);
 			recordReadPoint(
