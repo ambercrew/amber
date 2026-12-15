@@ -31,6 +31,8 @@ vi.mock(
 	import("../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 
+const INITIAL_DUE = new Date(2026, 0, 1, 12).toISOString();
+
 const profile: StudyProfileDto = {
 	id: "profile-1",
 	createdAt: "2024-01-01T00:00:00Z",
@@ -119,7 +121,7 @@ function makeDetails(
 		cardReview: null,
 		learningAssetReview: {
 			elementId: { type: "learningAsset", id: "asset-1" },
-			due: "2026-01-01T00:00:00.000Z",
+			due: INITIAL_DUE,
 			intervalDays: 1,
 			lastReviewed: null,
 			finishedAt: null,
@@ -219,7 +221,7 @@ describe("ElementInfoPanel", () => {
 
 		// Assert
 
-		const current = toDateInputValue("2026-01-01T00:00:00.000Z")!;
+		const current = toDateInputValue(INITIAL_DUE)!;
 		const next = `2026-01-15${current.slice(10)}`;
 		await waitFor(() => {
 			expect(setElementDue).toHaveBeenCalledWith(
