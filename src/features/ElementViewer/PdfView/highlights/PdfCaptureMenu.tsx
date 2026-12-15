@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { Ref, useEffect, useRef, useState } from "react";
+import { addListener } from "@reduxjs/toolkit";
 import { Transition } from "@mantine/core";
 import { useMounted } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
+import { AnchorTarget } from "@embedpdf/react/anchored";
 import { useDocuments } from "@embedpdf/react/runtime";
 import {
 	useInteraction,
@@ -14,6 +16,7 @@ import {
 } from "@embedpdf/react/render";
 import { useAppHotkeys } from "../../../../commands/useAppHotkeys";
 import FloatingMenuBar from "../../../../components/FloatingMenuBar/FloatingMenuBar";
+import { UNPLACED_MENU_STYLE } from "../../../../components/FloatingMenuBar/floatingMenuBarItems";
 import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
 import { MOTION_DURATION_MS, MOTION_EASING } from "../../../../config/motion";
 import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
@@ -22,12 +25,21 @@ import { createExtractAction } from "../../../../stores/elements/elementsActions
 import { bytesToBase64 } from "../../../../utils/bytesToBase64";
 import errorToString from "../../../../utils/errorToString";
 import { useRecordExtractReadPoint } from "../../readPoint/readPointContext";
-import { EXTRACT_BUTTON } from "../../utils/highlightFloatingMenuButtons";
+import {
+	collectedPiecesCommitted,
+	pieceCollected,
+} from "../../../../stores/collectedPieces/collectedPiecesReducer";
+import CollectedPiecesStrip from "../../components/CollectedPiecesStrip";
+import {
+	COLLECT_BUTTON,
+	EXTRACT_BUTTON,
+} from "../../utils/highlightFloatingMenuButtons";
 import { usePdfCore } from "../core/pdfCoreContext";
 import {
 	buildHighlightAnnotations,
 	EXTRACT_HIGHLIGHT_COLOR,
 } from "./pdfHighlightAnnotations";
+import { useMenuGoesAbove } from "./useMenuGoesAbove";
 import { usePdfHighlights } from "./pdfHighlightsContext";
 
 export default function PdfCaptureMenu() {
@@ -42,6 +54,11 @@ export default function PdfCaptureMenu() {
 	const recordReadPoint = useRecordExtractReadPoint();
 	const dispatch = useAppDispatch();
 	const saving = useRef(false);
+	const menuRef = useRef<HTMLDivElement>(null);
+	const [collectedSnapshot, setCollectedSnapshot] =
+		useState<typeof snapshot>(null);
+	// Collecting leaves the menu open, with the new piece and Create at hand.
+	const collected = snapshot !== null && snapshot === collectedSnapshot;
 
 	useEffect(() => {
 		if (!capturing) return;
@@ -54,6 +71,30 @@ export default function PdfCaptureMenu() {
 		document.addEventListener("keydown", cancel);
 		return () => document.removeEventListener("keydown", cancel);
 	}, [capturing, interaction]);
+
+	useEffect(() => {
+		if (!collected) return;
+		const finish = () => interaction.activateDefaultTool();
+		// Before the Stage sees the press, as the capture tool would take it as a capture of the whole page.
+		function finishOutside({ target }: PointerEvent) {
+			if (!(target instanceof Element)) return;
+			// A toolbar button, such as Cancel capture, acts on the tool itself.
+			if (menuRef.current?.contains(target) || target.closest("button"))
+				return;
+			finish();
+		}
+		document.addEventListener("pointerdown", finishOutside, true);
+		const stopListening = dispatch(
+			addListener({
+				actionCreator: collectedPiecesCommitted,
+				effect: finish,
+			}),
+		);
+		return () => {
+			document.removeEventListener("pointerdown", finishOutside, true);
+			stopListening();
+		};
+	}, [collected, interaction, dispatch]);
 
 	async function readFigure() {
 		if (!snapshot) return null;
@@ -68,13 +109,34 @@ export default function PdfCaptureMenu() {
 		return { figure, pageIndex, rect: snapshot.rect };
 	}
 
-	async function save() {
+	/** Makes the captured area an extract, or with `collect` one of the collected pieces. */
+	async function save(collect = false) {
 		if (!snapshot || saving.current) return;
 		saving.current = true;
 		try {
 			const capture = await readFigure();
 			if (!capture) return;
 			const { figure, pageIndex, rect } = capture;
+			if (collect) {
+				dispatch(
+					pieceCollected(
+						{
+							id: crypto.randomUUID(),
+							preview: figure.alt,
+							imageSrc: figure.src,
+							content: htmlToLexicalJson(figure.outerHTML),
+							source: {
+								kind: "pdf",
+								regions: [{ pageIndex, rect }],
+							},
+						},
+						{ type: "learningAsset", id: learningAssetId },
+					),
+				);
+				recordReadPoint(pageIndex + 1, 0);
+				setCollectedSnapshot(snapshot);
+				return;
+			}
 			const id = crypto.randomUUID();
 			const annotations = buildHighlightAnnotations(
 				[{ pageIndex, rect }],
@@ -113,33 +175,65 @@ export default function PdfCaptureMenu() {
 
 	// Bound only while an area is captured, when no text can be selected.
 	useAppHotkeys(
-		snapshot && EXTRACT_BUTTON.shortcut
-			? [[EXTRACT_BUTTON.shortcut, () => void save()]]
+		snapshot && EXTRACT_BUTTON.shortcut && COLLECT_BUTTON.shortcut
+			? [
+					[EXTRACT_BUTTON.shortcut, () => void save()],
+					[COLLECT_BUTTON.shortcut, () => void save(true)],
+				]
 			: [],
 	);
 
+	if (!snapshot) return null;
 	return (
-		<SnapshotMenu>
-			<CaptureMenuBar onExtract={() => void save()} />
-		</SnapshotMenu>
+		<CaptureMenuBar
+			key={Object.values(snapshot.rect).join()}
+			anchor={{ page: snapshot.page, bounds: snapshot.rect }}
+			menuRef={menuRef}
+			onExtract={() => void save()}
+			onCollect={() => void save(true)}
+		/>
 	);
 }
 
-/** The captured area's menu; mounts with each area, so it opens a frame later for the pop to play. */
-function CaptureMenuBar({ onExtract }: { onExtract: () => void }) {
+/** The captured area's menu, without Cloze or AI, which need text; mounts with each area, so it opens a frame later for the pop to play. */
+function CaptureMenuBar({
+	anchor,
+	menuRef,
+	onExtract,
+	onCollect,
+}: {
+	anchor: Pick<AnchorTarget, "page" | "bounds">;
+	menuRef: Ref<HTMLDivElement>;
+	onExtract: () => void;
+	onCollect: () => void;
+}) {
 	const opened = useMounted();
+	const above = useMenuGoesAbove(anchor, false);
 	return (
-		<Transition
-			mounted={opened}
-			transition={centeredFloatingMenuPop(false)}
-			duration={MOTION_DURATION_MS}
-			timingFunction={MOTION_EASING}>
-			{transitionStyles => (
-				<FloatingMenuBar
-					style={transitionStyles}
-					items={[{ ...EXTRACT_BUTTON, onClick: onExtract }]}
-				/>
-			)}
-		</Transition>
+		<SnapshotMenu placement={above ? "top" : "bottom"}>
+			<Transition
+				mounted={opened}
+				transition={centeredFloatingMenuPop(above)}
+				duration={MOTION_DURATION_MS}
+				timingFunction={MOTION_EASING}>
+				{transitionStyles => (
+					<FloatingMenuBar
+						ref={menuRef}
+						style={{ ...UNPLACED_MENU_STYLE, ...transitionStyles }}
+						layout="rows"
+						above={above}
+						items={[
+							{ ...EXTRACT_BUTTON, onClick: onExtract },
+							{ ...COLLECT_BUTTON, onClick: onCollect },
+							{
+								section: true,
+								name: "collected-pieces",
+								Content: CollectedPiecesStrip,
+							},
+						]}
+					/>
+				)}
+			</Transition>
+		</SnapshotMenu>
 	);
 }

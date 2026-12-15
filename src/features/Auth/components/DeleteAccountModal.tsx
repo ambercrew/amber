@@ -7,7 +7,7 @@ import {
 	Text,
 	TextInput,
 } from "@mantine/core";
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { ErrorIcon } from "../../../config/icons";
 import { useState } from "react";
 import AppModal from "../../../components/AppModal/AppModal";
 import useApi from "../../../hooks/useApi";
@@ -61,7 +61,7 @@ function DeleteAccountModal({
 					from our servers. This cannot be undone.
 				</Text>
 				{errorMessage && (
-					<Alert color="red" icon={<WarningCircleIcon />}>
+					<Alert color="red" icon={<ErrorIcon />}>
 						{errorMessage}
 					</Alert>
 				)}

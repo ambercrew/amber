@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Select, SelectProps } from "@mantine/core";
-import { FunnelIcon } from "@phosphor-icons/react";
+import { FilterIcon } from "../../config/icons";
 import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
 import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
 import {
@@ -104,7 +104,7 @@ export default function QuerySelect({
 			clearable
 			placeholder="Everything"
 			nothingFoundMessage="No saved searches or recent queries"
-			leftSection={<FunnelIcon size={16} />}
+			leftSection={<FilterIcon size={16} />}
 			{...selectProps}
 		/>
 	);

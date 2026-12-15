@@ -1,7 +1,7 @@
 import { PropsWithChildren, useEffect, useEffectEvent } from "react";
 import { notifications } from "@mantine/notifications";
 import { useLocation } from "react-router";
-import { findLearningAssetHighlight } from "../../../../../api/elements/api/elementsApi";
+import { findLearningAssetHighlights } from "../../../../../api/elements/api/elementsApi";
 import { readSpotNavigationState } from "../../../../../types/elements/spotNavigationState";
 import useApi from "../../../../../hooks/useApi";
 import { landOnBlock } from "../../core/landOnBlock";
@@ -32,9 +32,9 @@ export default function SourceRevealProvider({ children }: PropsWithChildren) {
 		if (!revealHighlightOf) return;
 		let cancelled = false;
 		void callApi(() =>
-			findLearningAssetHighlight(learningAssetId, revealHighlightOf),
-		).then(position => {
-			if (!cancelled && position) reveal(position);
+			findLearningAssetHighlights(learningAssetId, revealHighlightOf),
+		).then(positions => {
+			if (!cancelled && positions?.length) reveal(positions[0]);
 		});
 		return () => {
 			cancelled = true;

@@ -1,5 +1,5 @@
 import { Box, Divider, Group, Progress, Stack, Text } from "@mantine/core";
-import { IconProps } from "@phosphor-icons/react";
+import type { IconProps } from "@phosphor-icons/react";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 import { getReviewedTodayCount } from "../../../api/statistics/api/statisticsApi";
 import { commandIcon } from "../../../commands/commandIcon";

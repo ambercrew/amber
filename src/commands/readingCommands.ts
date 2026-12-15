@@ -12,7 +12,15 @@ export type ReadingCommand =
 	| { type: "go-to-mark"; slot: MarkSlot }
 	| { type: "go-to-table-of-contents-entry"; entryId: string }
 	/** PDF only: starts capturing an area, or cancels a capture under way. */
-	| { type: "capture-area" };
+	| { type: "capture-area" }
+	/** Makes one extract from the collected pieces. */
+	| { type: "create-collected-extract" }
+	/** Throws the collected pieces away, with an Undo. */
+	| { type: "discard-collected-pieces" }
+	/** Text only: removes these highlights from every split, as one extract can be made from several. */
+	| { type: "remove-highlights"; highlightIds: string[] }
+	/** Scrolls to where a collected piece was taken from. */
+	| { type: "reveal-collected-piece"; pieceId: string };
 
 type ReadingCommandType = ReadingCommand["type"];
 type ReadingCommandOf<T extends ReadingCommandType> = Extract<

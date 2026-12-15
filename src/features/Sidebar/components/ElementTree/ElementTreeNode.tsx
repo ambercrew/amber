@@ -6,7 +6,7 @@ import {
 	Menu,
 	RenderTreeNodePayload,
 } from "@mantine/core";
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react";
+import { MoreActionsIcon } from "../../../../config/icons";
 import { useEffect, useRef, useState } from "react";
 import CountBadge from "../../../../components/CountBadge/CountBadge";
 import ElementNodeIcon from "../../../../components/ElementNodeIcon/ElementNodeIcon";
@@ -208,7 +208,7 @@ function ElementTreeNode({
 									if (e.code === "Space") e.stopPropagation();
 								}}
 								onClick={e => e.stopPropagation()}>
-								<DotsThreeVerticalIcon
+								<MoreActionsIcon
 									size={ICON_SIZE}
 									weight="bold"
 								/>

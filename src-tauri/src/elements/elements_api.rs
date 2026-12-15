@@ -259,20 +259,20 @@ pub async fn get_learning_asset_headings(
         .collect())
 }
 
-/// Where in the learning asset the highlight that became `element_id` is, if it's still there.
+/// Where in the learning asset the highlights that became `element_id` are: the first block in each split, in order.
 #[tauri::command]
-pub async fn find_learning_asset_highlight(
+pub async fn find_learning_asset_highlights(
     injector: State<'_, Arc<Injector>>,
     learning_asset_id: Uuid,
     element_id: Uuid,
-) -> Result<Option<ReadingPosition>, ApiError> {
+) -> Result<Vec<ReadingPosition>, ApiError> {
     let scope = injector.start_scope();
-    let position = scope
+    let positions = scope
         .resolve::<dyn LearningAssetRepository>()
         .await
-        .find_highlight(learning_asset_id, element_id)
+        .find_highlights(learning_asset_id, element_id)
         .await?;
-    Ok(position)
+    Ok(positions)
 }
 
 #[tauri::command]

@@ -1,12 +1,12 @@
 import { ReactNode, useMemo } from "react";
 import { Box, Button, Card, Group, Stack, Text } from "@mantine/core";
 import {
-	CheckIcon,
-	ShieldCheckIcon,
-	ShieldIcon,
-	ShieldSlashIcon,
-	XIcon,
-} from "@phosphor-icons/react";
+	ApprovalPendingIcon,
+	ApproveIcon,
+	ApprovedIcon,
+	RejectIcon,
+	RejectedIcon,
+} from "../../../config/icons";
 import {
 	ApprovalStatus,
 	ToolCallContentDto,
@@ -42,14 +42,11 @@ interface ToolApprovalCardProps {
 }
 
 const STATUS_ICONS: Record<ApprovalStatus, ReactNode> = {
-	pending: <ShieldIcon size={18} />,
+	pending: <ApprovalPendingIcon size={18} />,
 	approved: (
-		<ShieldCheckIcon
-			size={18}
-			color="var(--mantine-primary-color-filled)"
-		/>
+		<ApprovedIcon size={18} color="var(--mantine-primary-color-filled)" />
 	),
-	rejected: <ShieldSlashIcon size={18} color="var(--mantine-color-dimmed)" />,
+	rejected: <RejectedIcon size={18} color="var(--mantine-color-dimmed)" />,
 };
 
 interface DecisionButtonProps {
@@ -63,7 +60,7 @@ const DECISIONS = {
 	approved: {
 		label: "Approve",
 		chosenLabel: "Approved",
-		icon: <CheckIcon size={14} />,
+		icon: <ApproveIcon size={14} />,
 		pendingVariant: "filled",
 		chosenVariant: "filled",
 		color: undefined,
@@ -72,7 +69,7 @@ const DECISIONS = {
 	rejected: {
 		label: "Reject",
 		chosenLabel: "Rejected",
-		icon: <XIcon size={14} />,
+		icon: <RejectIcon size={14} />,
 		pendingVariant: "default",
 		chosenVariant: "light",
 		color: "red",
@@ -145,7 +142,7 @@ function ToolCallResult({ markdown }: { markdown: string }) {
 				{element ? (
 					<ElementNodeIcon type={element.type} size={14} />
 				) : (
-					<CheckIcon size={14} />
+					<ApproveIcon size={14} />
 				)}
 			</Box>
 			<Box fz="xs" miw={0}>

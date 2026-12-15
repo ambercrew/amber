@@ -17,16 +17,16 @@ import {
 	TextInput,
 } from "@mantine/core";
 import {
-	ArrowClockwiseIcon,
-	ArrowCounterClockwiseIcon,
-	BoundingBoxIcon,
-	CircleIcon,
-	CursorIcon,
-	RectangleIcon,
-	SelectionSlashIcon,
-	TextTIcon,
-	TrashIcon,
-} from "@phosphor-icons/react";
+	DeleteIcon,
+	EllipseToolIcon,
+	GroupIcon,
+	RectangleToolIcon,
+	RedoIcon,
+	SelectToolIcon,
+	TextToolIcon,
+	UndoIcon,
+	UngroupIcon,
+} from "../../../config/icons";
 import {
 	createImageOcclusion,
 	updateImageOcclusion,
@@ -86,31 +86,31 @@ const TOOLS: {
 	tool: OcclusionTool;
 	label: string;
 	shortcut: string;
-	Icon: typeof CursorIcon;
+	Icon: typeof SelectToolIcon;
 }[] = [
 	{
 		tool: "select",
 		label: "Select",
 		shortcut: OCCLUSION_SELECT_TOOL_SHORTCUT,
-		Icon: CursorIcon,
+		Icon: SelectToolIcon,
 	},
 	{
 		tool: "rect",
 		label: "Rectangle",
 		shortcut: OCCLUSION_RECT_TOOL_SHORTCUT,
-		Icon: RectangleIcon,
+		Icon: RectangleToolIcon,
 	},
 	{
 		tool: "ellipse",
 		label: "Ellipse",
 		shortcut: OCCLUSION_ELLIPSE_TOOL_SHORTCUT,
-		Icon: CircleIcon,
+		Icon: EllipseToolIcon,
 	},
 	{
 		tool: "text",
 		label: "Text label",
 		shortcut: OCCLUSION_TEXT_TOOL_SHORTCUT,
-		Icon: TextTIcon,
+		Icon: TextToolIcon,
 	},
 ];
 
@@ -279,7 +279,7 @@ export default function ImageOcclusionEditor({
 								aria-label="Group"
 								disabled={!canGroup}
 								onClick={group}>
-								<BoundingBoxIcon size={18} />
+								<GroupIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 						<AppTooltip
@@ -292,7 +292,7 @@ export default function ImageOcclusionEditor({
 								aria-label="Ungroup"
 								disabled={!canUngroup}
 								onClick={ungroup}>
-								<SelectionSlashIcon size={18} />
+								<UngroupIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 						<AppTooltip
@@ -305,7 +305,7 @@ export default function ImageOcclusionEditor({
 								aria-label="Delete"
 								disabled={selected.length === 0}
 								onClick={deleteSelected}>
-								<TrashIcon size={18} />
+								<DeleteIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 					</ActionIcon.Group>
@@ -320,7 +320,7 @@ export default function ImageOcclusionEditor({
 								aria-label="Undo"
 								disabled={state.past.length === 0}
 								onClick={undo}>
-								<ArrowCounterClockwiseIcon size={18} />
+								<UndoIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 						<AppTooltip
@@ -333,7 +333,7 @@ export default function ImageOcclusionEditor({
 								aria-label="Redo"
 								disabled={state.future.length === 0}
 								onClick={redo}>
-								<ArrowClockwiseIcon size={18} />
+								<RedoIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 					</ActionIcon.Group>

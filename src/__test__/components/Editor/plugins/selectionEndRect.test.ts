@@ -1,6 +1,8 @@
 import {
 	isBackwardSelection,
 	selectionEndRect,
+	tripleClickAnchor,
+	tripleClickRect,
 } from "../../../../components/Editor/plugins/selectionEndRect";
 
 function rangeWith(rects: DOMRect[], caret = new DOMRect(0, 0, 0, 0)): Range {
@@ -147,4 +149,34 @@ describe("isBackwardSelection", () => {
 
 		expect(actual).toBe(true);
 	});
+});
+
+describe("tripleClickRect", () => {
+	it.each([
+		{
+			visibleBottom: 100,
+			top: 50,
+			scenario: "the paragraph's end is in view",
+		},
+		{ visibleBottom: 45, top: 30, scenario: "only the clicked line is" },
+	])(
+		"Should sit under the pointer at $top when $scenario",
+		({ visibleBottom, top }) => {
+			// Arrange
+
+			const range = rangeWith(LINES);
+			const click = { clientX: 200, clientY: 40 };
+
+			// Act
+
+			const actual = tripleClickRect(
+				range,
+				tripleClickAnchor(range, click, visibleBottom),
+			);
+
+			// Assert
+
+			expect(toTuple(actual)).toEqual([200, top, 0, 20]);
+		},
+	);
 });

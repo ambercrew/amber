@@ -14,7 +14,12 @@ import {
 import { SNAPSHOT_TOOL } from "@embedpdf/react/render";
 import { useSelection } from "@embedpdf/react/selection";
 import { useReadingCommand } from "../../../../commands/readingCommands";
-import { CropIcon, XIcon, MinusIcon, PlusIcon } from "@phosphor-icons/react";
+import {
+	CaptureAreaIcon,
+	CloseIcon,
+	DecreaseIcon,
+	IncreaseIcon,
+} from "../../../../config/icons";
 import { useStage, useStageState } from "@embedpdf/react/stage";
 import { SAFE_AREA_BOTTOM } from "../../../../utils/safeArea";
 import { useChromeInsets } from "../../../../hooks/useChromeInsets";
@@ -141,9 +146,9 @@ export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
 						size="lg"
 						onClick={toggleCapture}>
 						{capturing ? (
-							<XIcon size={18} />
+							<CloseIcon size={18} />
 						) : (
-							<CropIcon size={18} />
+							<CaptureAreaIcon size={18} />
 						)}
 					</ActionIcon>
 				</AppTooltip>
@@ -177,7 +182,7 @@ export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
 							variant="subtle"
 							size="lg"
 							onClick={() => zoom.zoomOut()}>
-							<MinusIcon size={18} />
+							<DecreaseIcon size={18} />
 						</ActionIcon>
 					</AppTooltip>
 					<NumberInput
@@ -203,7 +208,7 @@ export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
 							variant="subtle"
 							size="lg"
 							onClick={() => zoom.zoomIn()}>
-							<PlusIcon size={18} />
+							<IncreaseIcon size={18} />
 						</ActionIcon>
 					</AppTooltip>
 				</Group>

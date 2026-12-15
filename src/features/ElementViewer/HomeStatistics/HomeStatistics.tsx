@@ -1,5 +1,4 @@
 import { Alert, Paper, SimpleGrid, Stack, Title } from "@mantine/core";
-import { TimerIcon } from "@phosphor-icons/react";
 import dayjs from "dayjs";
 import { useCallback, useEffect, useState } from "react";
 import { getHomeStatistics } from "../../../api/statistics/api/statisticsApi";
@@ -8,6 +7,7 @@ import {
 	CardElementIcon,
 	ExtractElementIcon,
 	LearningAssetElementIcon,
+	StudyTimeIcon,
 } from "../../../config/icons";
 import useApi from "../../../hooks/useApi";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -84,7 +84,7 @@ export default function HomeStatistics() {
 				type="container"
 				cols={{ base: 1, "480px": 2, "900px": 4 }}>
 				<StatCard
-					icon={TimerIcon}
+					icon={StudyTimeIcon}
 					label="Studied today"
 					value={
 						statistics &&

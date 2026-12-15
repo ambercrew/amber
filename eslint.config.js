@@ -105,6 +105,26 @@ export default defineConfig([
 		},
 	},
 	{
+		// Icons come from the app's vocabulary in `src/config/icons.ts`, so a concept looks the same everywhere.
+		files: ["src/**/*.{ts,tsx}"],
+		ignores: ["src/config/icons.ts", "src/__test__/**"],
+		rules: {
+			"@typescript-eslint/no-restricted-imports": [
+				"error",
+				{
+					paths: [
+						{
+							name: "@phosphor-icons/react",
+							message:
+								"Import icons from src/config/icons.ts, adding a named concept there if needed.",
+							allowTypeImports: true,
+						},
+					],
+				},
+			],
+		},
+	},
+	{
 		// React's `act()` only flushes pending effects and microtasks when its
 		// callback is async, so the flush idiom is an async arrow that is
 		// deliberately empty (`await act(async () => {})`) or that awaits

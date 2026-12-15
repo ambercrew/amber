@@ -2,12 +2,12 @@ import { useRef, useState } from "react";
 import { ActionIcon, Group, Paper, Text, Transition } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import {
-	CaretDownIcon,
-	CaretUpIcon,
-	MagnifyingGlassIcon,
-	TextAaIcon,
-	XIcon,
-} from "@phosphor-icons/react";
+	CloseIcon,
+	MatchCaseIcon,
+	NextMatchIcon,
+	PreviousMatchIcon,
+	SearchIcon,
+} from "../../../config/icons";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import AutosizeTextInput from "../../../components/AutosizeTextInput/AutosizeTextInput";
 import {
@@ -153,7 +153,7 @@ export default function FindInPageBar() {
 						<AutosizeTextInput
 							ref={inputRef}
 							flex={1}
-							leftSection={<MagnifyingGlassIcon size={18} />}
+							leftSection={<SearchIcon size={18} />}
 							placeholder="Find in page..."
 							value={inputValue}
 							onChange={event =>
@@ -175,7 +175,7 @@ export default function FindInPageBar() {
 								onClick={onPrevious}
 								disabled={totalMatches === 0}
 								aria-label="Previous match">
-								<CaretUpIcon size={18} />
+								<PreviousMatchIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 						<AppTooltip
@@ -186,7 +186,7 @@ export default function FindInPageBar() {
 								onClick={onNext}
 								disabled={totalMatches === 0}
 								aria-label="Next match">
-								<CaretDownIcon size={18} />
+								<NextMatchIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 						<ActionIcon
@@ -195,13 +195,13 @@ export default function FindInPageBar() {
 								dispatch(setSearchCaseSensitive(!caseSensitive))
 							}
 							aria-label="Toggle case sensitivity">
-							<TextAaIcon size={18} />
+							<MatchCaseIcon size={18} />
 						</ActionIcon>
 						<ActionIcon
 							variant="subtle"
 							onClick={() => dispatch(closeSearch())}
 							aria-label="Close search">
-							<XIcon size={18} />
+							<CloseIcon size={18} />
 						</ActionIcon>
 					</Group>
 				</Paper>

@@ -1,4 +1,4 @@
-import { InfoIcon } from "@phosphor-icons/react";
+import { InformationIcon } from "../../config/icons";
 import AppTooltip from "../AppTooltip/AppTooltip";
 
 interface FieldInfoIconProps {
@@ -17,7 +17,7 @@ function FieldInfoIcon({ tooltip }: FieldInfoIconProps) {
 			w={260}
 			touch
 			events={{ focus: true }}>
-			<InfoIcon />
+			<InformationIcon />
 		</AppTooltip>
 	);
 }

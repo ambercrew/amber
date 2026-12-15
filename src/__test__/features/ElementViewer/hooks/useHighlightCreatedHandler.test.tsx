@@ -82,6 +82,25 @@ function collectByType(
 }
 
 describe("useHighlightCreatedHandler", () => {
+	it("Should avoid creating another element when linking a selection to a saved collection", () => {
+		// Arrange
+		const handleHighlightCreated = renderHandler();
+
+		// Act
+		handleHighlightCreated({
+			id: "saved-extract",
+			existingElement: true,
+			selectionNodes: [paragraph([text("Passage")])],
+			fullNodes: [],
+			color: "yellow",
+			endBlockIndex: 0,
+		});
+
+		// Assert
+		expect(createExtractAction).not.toHaveBeenCalled();
+		expect(createCardAction).not.toHaveBeenCalled();
+	});
+
 	it("Should create a card with a hidden cloze front and a plain-text back when color is blue", () => {
 		// Arrange
 

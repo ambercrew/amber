@@ -11,21 +11,21 @@ import {
 	Text,
 } from "@mantine/core";
 import {
-	BookOpenIcon,
-	CardsIcon,
-	CheckCircleIcon,
-	WarningCircleIcon,
-	FileDocIcon,
-	FileHtmlIcon,
-	FileIcon,
-	FileMdIcon,
-	FilePdfIcon,
-	FileTextIcon,
-	LinkIcon,
-	PlusIcon,
-	TextAlignLeftIcon,
-	type Icon,
-} from "@phosphor-icons/react";
+	AddIcon,
+	AnkiPackageFileIcon,
+	DocxFileIcon,
+	EpubFileIcon,
+	ErrorIcon,
+	GenericFileIcon,
+	HtmlFileIcon,
+	HyperlinkIcon,
+	MarkdownFileIcon,
+	PastedTextIcon,
+	PdfFileIcon,
+	SuccessIcon,
+	TextFileIcon,
+} from "../../../config/icons";
+import type { Icon } from "@phosphor-icons/react";
 import {
 	describeItem,
 	ImportItem,
@@ -48,13 +48,13 @@ const BORDER = "1px solid var(--mantine-color-default-border)";
 const ICON_SIZE = 18;
 
 const FORMAT_ICONS = new Map<FileFormat, Icon>([
-	[pdfFormat, FilePdfIcon],
-	[epubFormat, BookOpenIcon],
-	[docxFormat, FileDocIcon],
-	[ankiFormat, CardsIcon],
-	[markdownFormat, FileMdIcon],
-	[htmlFormat, FileHtmlIcon],
-	[textFormat, FileTextIcon],
+	[pdfFormat, PdfFileIcon],
+	[epubFormat, EpubFileIcon],
+	[docxFormat, DocxFileIcon],
+	[ankiFormat, AnkiPackageFileIcon],
+	[markdownFormat, MarkdownFileIcon],
+	[htmlFormat, HtmlFileIcon],
+	[textFormat, TextFileIcon],
 ]);
 
 const PDF_MODES = [
@@ -72,14 +72,14 @@ function itemIcon(
 			return <Loader size={ICON_SIZE - 4} />;
 		case "imported":
 			return (
-				<CheckCircleIcon
+				<SuccessIcon
 					size={ICON_SIZE}
 					color="var(--mantine-color-green-filled)"
 				/>
 			);
 		case "failed":
 			return (
-				<WarningCircleIcon
+				<ErrorIcon
 					size={ICON_SIZE}
 					color="var(--mantine-color-red-filled)"
 				/>
@@ -94,14 +94,15 @@ function kindIcon(item: ImportItem): ReactNode {
 	switch (item.kind) {
 		case "file": {
 			const FormatIcon =
-				(item.format && FORMAT_ICONS.get(item.format)) ?? FileIcon;
+				(item.format && FORMAT_ICONS.get(item.format)) ??
+				GenericFileIcon;
 			return <FormatIcon size={ICON_SIZE} />;
 		}
 		case "url":
 		case "raw":
-			return <LinkIcon size={ICON_SIZE} />;
+			return <HyperlinkIcon size={ICON_SIZE} />;
 		case "content":
-			return <TextAlignLeftIcon size={ICON_SIZE} />;
+			return <PastedTextIcon size={ICON_SIZE} />;
 	}
 }
 
@@ -190,7 +191,7 @@ function ImportItemList({
 			{addInput !== null && (
 				<Group wrap="nowrap" gap="sm" px="sm" py={4}>
 					<Box c="dimmed" style={{ flexShrink: 0, display: "flex" }}>
-						<PlusIcon size={ICON_SIZE} />
+						<AddIcon size={ICON_SIZE} />
 					</Box>
 					<Box style={{ flex: 1, minWidth: 0 }}>{addInput}</Box>
 					<Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>

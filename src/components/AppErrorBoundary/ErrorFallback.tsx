@@ -1,5 +1,5 @@
 import { Button, Center, Code, Group, Stack, Text, Title } from "@mantine/core";
-import { ArrowClockwiseIcon, HouseIcon } from "@phosphor-icons/react";
+import { HomeIcon, ReloadIcon } from "../../config/icons";
 import { paths } from "../../paths";
 import { errorMessage } from "../../utils/describeError";
 
@@ -24,13 +24,13 @@ function ErrorFallback({ error }: ErrorFallbackProps) {
 				<Group>
 					{/* A full load, as this may render outside the router (and the page itself may be what crashes). */}
 					<Button
-						leftSection={<HouseIcon />}
+						leftSection={<HomeIcon />}
 						onClick={() => window.location.assign(paths.root())}>
 						Go home
 					</Button>
 					<Button
 						variant="default"
-						leftSection={<ArrowClockwiseIcon />}
+						leftSection={<ReloadIcon />}
 						onClick={() => window.location.reload()}>
 						Reload
 					</Button>

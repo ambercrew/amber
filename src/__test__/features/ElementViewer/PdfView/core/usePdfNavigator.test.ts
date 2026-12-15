@@ -66,6 +66,31 @@ describe("usePdfNavigator", () => {
 		});
 	});
 
+	it("Should land the area's top part way down the view when a rect is given", () => {
+		// Arrange
+
+		const reveal = vi.fn();
+		const stage = { reveal } as unknown as StageCapability;
+		const { result } = renderHook(() => usePdfNavigator(stage));
+
+		// Act
+
+		act(() =>
+			result.current.goToPage(3, {
+				rect: { x: 10, y: 20, width: 30, height: 4000 },
+			}),
+		);
+
+		// Assert
+
+		expect(reveal).toHaveBeenCalledWith(2, {
+			rect: { x: 10, y: 20, width: 30, height: 0 },
+			align: { y: 0.3 },
+			behavior: "smooth",
+			zoom: "keep",
+		});
+	});
+
 	it("Should request the header to hide when jumping", () => {
 		// Arrange
 

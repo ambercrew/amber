@@ -103,7 +103,7 @@ describe("searchHighlightRegistry", () => {
 		expect(searchHighlightRegistry.getCurrentRange()).toBeNull();
 	});
 
-	it("Should notify subscribers when ranges change", () => {
+	it("Should notify subscribers only when ranges change", () => {
 		// Arrange
 
 		const listener = vi.fn();
@@ -111,8 +111,11 @@ describe("searchHighlightRegistry", () => {
 
 		// Act
 
-		searchHighlightRegistry.setAll("split-1", [makeRange()]);
-		searchHighlightRegistry.setCurrent(null);
+		const range = makeRange();
+		searchHighlightRegistry.setAll("split-1", [range]);
+		searchHighlightRegistry.setCurrent(range);
+		searchHighlightRegistry.setCurrent(range);
+		searchHighlightRegistry.clear("split-2");
 		unsubscribe();
 		searchHighlightRegistry.clear("split-1");
 

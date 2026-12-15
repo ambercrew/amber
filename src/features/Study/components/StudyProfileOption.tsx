@@ -1,5 +1,5 @@
 import { Group, Text } from "@mantine/core";
-import { CheckIcon } from "@phosphor-icons/react";
+import { SelectedIcon } from "../../../config/icons";
 import DefaultProfileBadge from "./DefaultProfileBadge";
 
 interface StudyProfileOptionProps {
@@ -16,7 +16,7 @@ function StudyProfileOption({
 	return (
 		<Group gap="xs" flex={1} justify="space-between" wrap="nowrap">
 			<Group gap="xs" wrap="nowrap">
-				<CheckIcon
+				<SelectedIcon
 					size={16}
 					style={{ visibility: checked ? "visible" : "hidden" }}
 				/>

@@ -13,7 +13,7 @@ import { useStore } from "react-redux";
 import { notifications } from "@mantine/notifications";
 import { Button, Fieldset, Stack, Text } from "@mantine/core";
 import { Dropzone } from "@mantine/dropzone";
-import { ArrowsInSimpleIcon } from "@phosphor-icons/react";
+import { DropFilesIcon } from "../../../config/icons";
 import AppModal from "../../../components/AppModal/AppModal";
 import AutosizeTextInput from "../../../components/AutosizeTextInput/AutosizeTextInput";
 import ElementSelect from "../../../components/ElementSelect/ElementSelect";
@@ -659,7 +659,7 @@ function ImportModal() {
 							backgroundColor:
 								"light-dark(var(--mantine-primary-color-0), var(--mantine-primary-color-9))",
 						}}>
-						<ArrowsInSimpleIcon
+						<DropFilesIcon
 							size={28}
 							color="var(--mantine-primary-color-light-color)"
 						/>

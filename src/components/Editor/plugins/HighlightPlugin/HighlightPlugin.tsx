@@ -15,6 +15,7 @@ import {
 	HIGHLIGHT_CREATED_COMMAND,
 	HighlightCreatedPayload,
 } from "./highlightCommands";
+import { $selectionEndBlock } from "./selectionEndBlock";
 import { $trimSelectionWhitespace } from "./trimSelectionWhitespace";
 
 export function HighlightPlugin() {
@@ -28,7 +29,9 @@ export function HighlightPlugin() {
 		}
 		return editor.registerCommand(
 			CREATE_HIGHLIGHT_COMMAND,
-			color => {
+			request => {
+				const color =
+					typeof request === "string" ? request : request.color;
 				const selection = $getSelection();
 				if (!$isRangeSelection(selection) || selection.isCollapsed()) {
 					return false;
@@ -41,17 +44,12 @@ export function HighlightPlugin() {
 						editor,
 						selection,
 					);
-				// Whichever point comes later in document order is the end of
-				// the extracted range, regardless of which way the user dragged.
-				const endPoint = selection.isBackward()
-					? selection.anchor
-					: selection.focus;
-				const endBlockIndex = endPoint
-					.getNode()
-					.getTopLevelElementOrThrow()
-					.getIndexWithinParent();
+				const endBlockIndex = $selectionEndBlock(selection);
 
-				const id = crypto.randomUUID();
+				const id =
+					typeof request === "string"
+						? crypto.randomUUID()
+						: request.id;
 				$wrapSelectionInMarkNode(
 					selection,
 					selection.isBackward(),
@@ -67,6 +65,7 @@ export function HighlightPlugin() {
 					);
 				const payload: HighlightCreatedPayload = {
 					id,
+					existingElement: typeof request !== "string",
 					selectionNodes,
 					fullNodes,
 					color,

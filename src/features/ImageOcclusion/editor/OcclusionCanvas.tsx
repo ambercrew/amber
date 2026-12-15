@@ -29,10 +29,7 @@ import {
 	LABEL_FONT_FAMILY,
 	LABEL_LINE_HEIGHT,
 } from "../utils/occlusionLabelFont";
-import {
-	MagnifyingGlassMinusIcon,
-	MagnifyingGlassPlusIcon,
-} from "@phosphor-icons/react";
+import { ZoomInIcon, ZoomOutIcon } from "../../../config/icons";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import {
 	RESET_ZOOM_SHORTCUT,
@@ -466,7 +463,7 @@ export default function OcclusionCanvas({
 								aria-label="Zoom out"
 								disabled={view.zoom <= MIN_ZOOM}
 								onClick={viewport.zoomOut}>
-								<MagnifyingGlassMinusIcon size={18} />
+								<ZoomOutIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 						<AppTooltip
@@ -489,7 +486,7 @@ export default function OcclusionCanvas({
 								aria-label="Zoom in"
 								disabled={view.zoom >= MAX_ZOOM}
 								onClick={viewport.zoomIn}>
-								<MagnifyingGlassPlusIcon size={18} />
+								<ZoomInIcon size={18} />
 							</ActionIcon>
 						</AppTooltip>
 					</ActionIcon.Group>

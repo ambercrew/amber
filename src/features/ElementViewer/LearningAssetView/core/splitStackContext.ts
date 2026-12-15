@@ -20,8 +20,10 @@ export interface SplitStackWiring {
 	splitBoxRef: (seq: number) => (element: HTMLElement | null) => void;
 	/** Called once split `seq`'s editor has mounted with its content, so a navigation waiting on it can land. */
 	notifyContentReady: (seq: number) => void;
-	/** Called once split `seq`'s edits are saved, for `ReaderCore.onSplitSaved`'s listeners. */
-	notifySplitSaved: (seq: number) => void;
+	/** Called once split `seq`'s edits are saved as `content`, for `ReaderCore.onSplitSaved`'s listeners. */
+	notifySplitSaved: (seq: number, content: string) => void;
+	/** Called when split `seq`'s content can't be loaded, before its empty editor mounts. */
+	notifySplitLoadFailed: (seq: number) => void;
 	/** The view's handler for a highlight created in any split; plugins listen for `HIGHLIGHT_CREATED_COMMAND` directly. */
 	onHighlightCreated?: (payload: HighlightCreatedPayload) => void;
 }

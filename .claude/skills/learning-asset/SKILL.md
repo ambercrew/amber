@@ -14,7 +14,7 @@ document each) as a virtualized stack: live editors near the viewport, placehold
 
 - `core/` — `ReaderCoreProvider` owns mounting, heights, content roots, navigation and reading
   anchors; plugins read it via `useReaderCore()`.
-- `plugins/` — features (`readPoint`, `marks`, `search`, `tableOfContents`, `sourceReveal`, `recallCheckpoints` (see the `recall` skill)), each a `LearningAssetPlugin`
+- `plugins/` — features (`readPoint`, `marks`, `search`, `tableOfContents`, `sourceReveal`, `recallCheckpoints` (see the `recall` skill), `collect`), each a `LearningAssetPlugin`
   (`plugins/types.ts`) listed in `plugins/index.ts`.
 - `../marks/`, `../readPoint/` — shared with the PDF view (mark storage and UI, read point
   precedence and saving); keep them renderer-agnostic. `useReadPointPlacement` publishes the
@@ -41,6 +41,30 @@ split; seq from `useSplit()`), `ContextMenuItems` (a menu section; the host adds
   `dispatch(runReadingCommand(command))`, handle with `useReadingCommand`
   (`src/commands/readingCommands.ts`). Both views handle the same ones. A command is a Redux request
   with a `seq`, so it reaches a handler after the next render, and never one that mounts later.
+
+## Collect
+
+`plugins/collect/` handles Collect in the text view: Collect (`COLLECT_SELECTION_COMMAND`, sent by the
+selection menu) stores the selection's split, its offsets in the split's text and the text in and around it
+(`pieceLocation.ts`, which counts an equation or image as one character, unlike find in page's
+`buildOffsetMap`). `findPieceStart` finds it again by those after edits elsewhere moved it, while a piece whose
+own text changed is skipped rather than misplaced, which also covers pieces brought back on reopening the asset
+or after a restart (`useCollectedPieces`). Collecting moves the read point to the piece's end at `extract` precedence, as the
+reader is moving along; making the extract later doesn't move it again (`existingElement`), in both views.
+`CollectProvider` handles
+`reveal-collected-piece`: it navigates to the piece's split and lands on the start of its drawn range (`landOnRange`), found by the
+piece's place among that split's pieces in list order (`collectRangesKey`). Pieces are
+painted by the plugin's own `SearchHighlightRegistry` and overlay (`variant="collected"`), never written
+into the split. Their splits mount and unmount like any other while collecting, as a kept one is a whole live
+editor. Highlights can only change in a mounted editor, so they're queued per asset as source edits
+(`utils/pendingSourceEdits.ts`, in local storage): those to add, queued when the extract is made, and those to
+remove, on the `remove-highlights` command, as one extract can have highlights in several splits.
+`useSourceEdits` works through the queue in order, through what each split registered (`registerSplit`),
+mounting one that isn't live just for that with `ReaderCore.keepMounted`, and resumes it when the asset is
+opened again. An edit leaves the queue only once `onSplitSaved` reports
+content that has it (`isSourceEditSaved`), or when it has nothing to change, so a failed save is made up for on
+the next visit. Edits also wait when the splits or a split's content couldn't be loaded
+(`hasSplitFailedToLoad`), as its empty editor would look like there's nothing to change.
 
 ## Recall checkpoints
 
@@ -88,7 +112,7 @@ panel's "Derived from" link), passes `spotNavigationState()` (`src/types/element
 state. Outside its review the read point then opens at `lookup` precedence
 (`useOpeningReadPointSource`), so only a manual set moves it. `revealHighlightOf` asks the view to
 scroll to the highlight that element was made from: `sourceReveal` looks it up with
-`find_learning_asset_highlight`, the PDF view's `PdfSourceReveal` from its loaded highlights, and an
+`find_learning_asset_highlights`, the PDF view's `PdfSourceReveal` from its loaded highlights, and an
 extract with `RevealHighlightPlugin`.
 
 The read point's gutter marker shows how far through it is in its tooltip, as marks do, from

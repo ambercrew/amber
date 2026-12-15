@@ -63,6 +63,29 @@ export default function ReaderCoreProvider({
 	const initialSeq = initialViewPosition?.split ?? initialReadPoint.split;
 	const [contentWidth, containerRef] = useContentWidth();
 	const scrollElement = useMainScrollElement();
+	const [keptByOwner, setKeptByOwner] = useState<
+		ReadonlyMap<string, readonly number[]>
+	>(() => new Map());
+	const keepMounted = useCallback(
+		(owner: string, seqs: readonly number[]) =>
+			setKeptByOwner(previous => {
+				const current = previous.get(owner) ?? [];
+				if (
+					current.length === seqs.length &&
+					current.every((seq, index) => seq === seqs[index])
+				)
+					return previous;
+				const next = new Map(previous);
+				if (seqs.length > 0) next.set(owner, seqs);
+				else next.delete(owner);
+				return next;
+			}),
+		[],
+	);
+	const keptSeqs = useMemo(
+		() => [...new Set([...keptByOwner.values()].flat())],
+		[keptByOwner],
+	);
 	const {
 		mountedSeqs,
 		primarySeq,
@@ -70,7 +93,7 @@ export default function ReaderCoreProvider({
 		lockTo,
 		unlock,
 		notifySplitReady: notifyWindowSplitReady,
-	} = useSplitMountWindow({ splits, initialSeq });
+	} = useSplitMountWindow({ splits, initialSeq, keptSeqs });
 	const { getHeight, observeSplit } = useSplitHeights(
 		learningAssetId,
 		contentWidth,
@@ -124,16 +147,24 @@ export default function ReaderCoreProvider({
 		},
 		[notifySplitReady, notifyWindowSplitReady, notifyViewportChange],
 	);
-	const savedListenersRef = useRef(new Set<(seq: number) => void>());
+	const savedListenersRef = useRef(new Set<Parameters<OnSplitSaved>[0]>());
 	const onSplitSaved = useCallback<OnSplitSaved>(listener => {
 		savedListenersRef.current.add(listener);
 		return () => {
 			savedListenersRef.current.delete(listener);
 		};
 	}, []);
-	const notifySplitSaved = useCallback((seq: number) => {
-		savedListenersRef.current.forEach(listener => listener(seq));
+	const notifySplitSaved = useCallback((seq: number, content: string) => {
+		savedListenersRef.current.forEach(listener => listener(seq, content));
 	}, []);
+	const failedSeqsRef = useRef(new Set<number>());
+	const notifySplitLoadFailed = useCallback((seq: number) => {
+		failedSeqsRef.current.add(seq);
+	}, []);
+	const hasSplitFailedToLoad = useCallback(
+		(seq: number) => failedSeqsRef.current.has(seq),
+		[],
+	);
 	const [textBlurrers, setTextBlurrers] = useState<ReadonlySet<string>>(
 		() => new Set(),
 	);
@@ -187,8 +218,10 @@ export default function ReaderCoreProvider({
 			anchors,
 			onViewportChange,
 			onSplitSaved,
+			hasSplitFailedToLoad,
 			textBlurred,
 			blurText,
+			keepMounted,
 		}),
 		[
 			learningAssetId,
@@ -205,8 +238,10 @@ export default function ReaderCoreProvider({
 			anchors,
 			onViewportChange,
 			onSplitSaved,
+			hasSplitFailedToLoad,
 			textBlurred,
 			blurText,
+			keepMounted,
 		],
 	);
 	const wiring = useMemo<SplitStackWiring>(
@@ -219,6 +254,7 @@ export default function ReaderCoreProvider({
 			splitBoxRef,
 			notifyContentReady,
 			notifySplitSaved,
+			notifySplitLoadFailed,
 			onHighlightCreated,
 		}),
 		[
@@ -230,6 +266,7 @@ export default function ReaderCoreProvider({
 			splitBoxRef,
 			notifyContentReady,
 			notifySplitSaved,
+			notifySplitLoadFailed,
 			onHighlightCreated,
 		],
 	);

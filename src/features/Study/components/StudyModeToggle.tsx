@@ -1,5 +1,5 @@
 import { Switch } from "@mantine/core";
-import { BookOpenIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import { EditModeIcon, StudyModeIcon } from "../../../config/icons";
 import { useRunCommand } from "../../../commands/useRunCommand";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectStudyStatus } from "../../../stores/study/studySelectors";
@@ -22,8 +22,8 @@ function StudyModeToggle() {
 				size="lg"
 				checked={studying}
 				withThumbIndicator={false}
-				onLabel={<BookOpenIcon size={16} />}
-				offLabel={<PencilSimpleIcon size={16} />}
+				onLabel={<StudyModeIcon size={16} />}
+				offLabel={<EditModeIcon size={16} />}
 				onChange={() =>
 					run(studying ? "enter-edit-mode" : "enter-study-mode")
 				}

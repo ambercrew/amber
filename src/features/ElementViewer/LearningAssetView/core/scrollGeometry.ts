@@ -1,13 +1,13 @@
 import { HEADROOM_FIXED_AT } from "../../../../config/layout";
 import { hideHeadroom } from "../../../../hooks/useElementHeadroom";
 
-/** `element`'s top within the scroller's content, independent of the current scroll. */
+/** The top of `target` (an element or a range) within the scroller's content, independent of the current scroll. */
 export function contentTopOf(
-	element: Element,
+	target: Element | Range,
 	scrollElement: HTMLElement,
 ): number {
 	return (
-		element.getBoundingClientRect().top -
+		target.getBoundingClientRect().top -
 		scrollElement.getBoundingClientRect().top +
 		scrollElement.scrollTop
 	);

@@ -34,3 +34,25 @@
 .current {
 	background-color: var(--search-match-current-bg);
 }
+
+/* A collected piece: the extract tint, lighter, with a dashed outline, as it isn't an extract yet. */
+.collected {
+	background-color: color-mix(
+		in srgb,
+		var(--mantine-color-yellow-4) 22%,
+		transparent
+	);
+	outline: 1.5px dashed var(--mantine-color-yellow-7);
+	outline-offset: 1px;
+}
+
+/* The piece pointed at in the collected pieces' list. */
+.collectedCurrent {
+	background-color: color-mix(
+		in srgb,
+		var(--mantine-color-yellow-4) 36%,
+		transparent
+	);
+	outline: 2px solid var(--mantine-color-yellow-7);
+	outline-offset: 1px;
+}

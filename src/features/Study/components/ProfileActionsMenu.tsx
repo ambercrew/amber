@@ -1,12 +1,12 @@
 import { ActionIcon, Menu, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import {
-	CopyIcon,
-	DotsThreeVerticalIcon,
-	PencilSimpleIcon,
-	StarIcon,
-	TrashIcon,
-} from "@phosphor-icons/react";
+	DeleteIcon,
+	DuplicateIcon,
+	EditIcon,
+	MoreActionsIcon,
+	SetAsDefaultIcon,
+} from "../../../config/icons";
 import {
 	cloneStudyProfile,
 	deleteStudyProfile,
@@ -69,32 +69,32 @@ function ProfileActionsMenu({
 						size="input-sm"
 						aria-label="Profile actions"
 						disabled={!profile}>
-						<DotsThreeVerticalIcon />
+						<MoreActionsIcon />
 					</ActionIcon>
 				</AppTooltip>
 			</Menu.Target>
 			<Menu.Dropdown>
 				<Menu.Item
-					leftSection={<PencilSimpleIcon size={16} />}
+					leftSection={<EditIcon size={16} />}
 					onClick={onRename}>
 					Rename
 				</Menu.Item>
 				<Menu.Item
-					leftSection={<CopyIcon size={16} />}
+					leftSection={<DuplicateIcon size={16} />}
 					onClick={() => void handleClone()}>
 					Clone
 				</Menu.Item>
 				{profile && !profile.isDefault && (
 					<>
 						<Menu.Item
-							leftSection={<StarIcon size={16} />}
+							leftSection={<SetAsDefaultIcon size={16} />}
 							onClick={() => void handleSetDefault()}>
 							Make default
 						</Menu.Item>
 						<Menu.Divider />
 						<Menu.Item
 							color="red"
-							leftSection={<TrashIcon size={16} />}
+							leftSection={<DeleteIcon size={16} />}
 							onClick={handleDelete}>
 							Delete
 						</Menu.Item>

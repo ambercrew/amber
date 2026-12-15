@@ -1,18 +1,12 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Fragment } from "react";
 import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 import PdfCaptureMenu from "../../../../../features/ElementViewer/PdfView/highlights/PdfCaptureMenu";
+import { collectionOpened } from "../../../../../stores/collectedPieces/collectedPiecesReducer";
 import { createExtractAction } from "../../../../../stores/elements/elementsActions";
 
-const { finish, addHighlights, recordReadPoint } = vi.hoisted(() => ({
-	finish: vi.fn(),
-	addHighlights: vi.fn(),
-	recordReadPoint: vi.fn(),
-}));
-vi.mock("@embedpdf/react/render", () => ({
-	SNAPSHOT_TOOL: "snapshot",
-	SnapshotMenu: Fragment,
-	useSnapshot: () => ({
+const { snapshot, finish, addHighlights, recordReadPoint } = vi.hoisted(() => ({
+	snapshot: {
 		page: {},
 		rect: { x: 20, y: 80, width: 40, height: 10 },
 		image: Promise.resolve({
@@ -20,7 +14,15 @@ vi.mock("@embedpdf/react/render", () => ({
 				arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
 			}),
 		}),
-	}),
+	},
+	finish: vi.fn(),
+	addHighlights: vi.fn(),
+	recordReadPoint: vi.fn(),
+}));
+vi.mock("@embedpdf/react/render", () => ({
+	SNAPSHOT_TOOL: "snapshot",
+	SnapshotMenu: Fragment,
+	useSnapshot: () => snapshot,
 }));
 vi.mock("@embedpdf/react/runtime", () => ({
 	useDocuments: () => ({ getPageIndex: () => 2 }),
@@ -44,6 +46,35 @@ vi.mock(
 vi.mock(import("../../../../../stores/elements/elementsActions"));
 
 describe("PdfCaptureMenu", () => {
+	beforeEach(() => {
+		finish.mockReset();
+		recordReadPoint.mockReset();
+	});
+
+	it("Should stay open with the piece after collecting until something else is pressed", async () => {
+		// Arrange
+		const { store } = renderWithProviders(<PdfCaptureMenu />);
+		act(() => {
+			store.dispatch(
+				collectionOpened({
+					elementId: { type: "learningAsset", id: "book" },
+					saved: [],
+				}),
+			);
+		});
+
+		// Act
+		fireEvent.click(screen.getByRole("button", { name: /Collect/ }));
+
+		// Assert
+		const count = await screen.findByText("1 piece");
+		expect(recordReadPoint).toHaveBeenCalledExactlyOnceWith(3, 0);
+		fireEvent.pointerDown(count);
+		expect(finish).not.toHaveBeenCalled();
+		fireEvent.pointerDown(document.body);
+		expect(finish).toHaveBeenCalledOnce();
+	});
+
 	it("Should create one ordinary image extract with the original page rectangle when confirmed twice", async () => {
 		// Arrange
 		vi.mocked(createExtractAction).mockReturnValue(() =>

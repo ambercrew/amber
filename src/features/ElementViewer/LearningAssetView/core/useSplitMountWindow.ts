@@ -19,10 +19,12 @@ interface Props {
 	splits: LearningAssetSplitMetaDto[];
 	/** Split to mount initially, locked there until `unlock` is called. */
 	initialSeq: number;
+	/** Splits that stay live wherever the window is (`ReaderCore.keepMounted`). */
+	keptSeqs: readonly number[];
 }
 
 interface ReturnValue {
-	/** seqs that should currently render a live editor: the window's centre and its neighbours. */
+	/** seqs that should currently render a live editor: the window's centre, its neighbours and the kept ones. */
 	mountedSeqs: Set<number>;
 	/** seq of the split currently at the top of the viewport. */
 	primarySeq: number;
@@ -57,16 +59,18 @@ function windowAround(
 export function useSplitMountWindow({
 	splits,
 	initialSeq,
+	keptSeqs,
 }: Props): ReturnValue {
 	const scroller = useMainScrollElement();
 	const [primarySeq, setPrimarySeq] = useState(initialSeq);
 	// Read from timers and callbacks, which `primarySeq` would reach a render late.
 	const latestPrimaryRef = useRef(initialSeq);
 	const [centerSeq, setCenterSeq] = useState(initialSeq);
-	const mountedSeqs = useMemo(
-		() => windowAround(splits, centerSeq),
-		[splits, centerSeq],
-	);
+	const mountedSeqs = useMemo(() => {
+		const mounted = windowAround(splits, centerSeq);
+		for (const seq of keptSeqs) mounted.add(seq);
+		return mounted;
+	}, [splits, centerSeq, keptSeqs]);
 	const mountedSeqsRef = useRef(mountedSeqs);
 	useLayoutEffect(() => {
 		mountedSeqsRef.current = mountedSeqs;

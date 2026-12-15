@@ -1,10 +1,10 @@
 import { Menu } from "@mantine/core";
 import {
-	PencilSimpleIcon,
-	PlusIcon,
-	TargetIcon,
-	TrashIcon,
-} from "@phosphor-icons/react";
+	AddIcon,
+	DeleteIcon,
+	EditIcon,
+	StudyScopeIcon,
+} from "../../../../config/icons";
 import { ElementId } from "../../../../types/elements/elementId";
 import CreateElementDropDown from "../CreateElementMenuDropDown";
 import useAppDispatch from "../../../../hooks/useAppDispatch";
@@ -44,7 +44,7 @@ function ElementTreeMenuItems({
 		<>
 			<Menu.Sub openDelay={120} closeDelay={150}>
 				<Menu.Sub.Target>
-					<Menu.Sub.Item leftSection={<PlusIcon size={16} />}>
+					<Menu.Sub.Item leftSection={<AddIcon size={16} />}>
 						New
 					</Menu.Sub.Item>
 				</Menu.Sub.Target>
@@ -56,7 +56,7 @@ function ElementTreeMenuItems({
 			<Menu.Divider />
 			{/* Like the scope setting, locked while a session runs. */}
 			<Menu.Item
-				leftSection={<TargetIcon size={16} />}
+				leftSection={<StudyScopeIcon size={16} />}
 				disabled={isStudying}
 				onClick={() => {
 					const scope = elementStudyScope(elementId);
@@ -68,13 +68,13 @@ function ElementTreeMenuItems({
 			</Menu.Item>
 			<Menu.Divider />
 			<Menu.Item
-				leftSection={<PencilSimpleIcon size={16} />}
+				leftSection={<EditIcon size={16} />}
 				onClick={onRenameClick}>
 				Rename
 			</Menu.Item>
 			<Menu.Divider />
 			<Menu.Item
-				leftSection={<TrashIcon size={16} />}
+				leftSection={<DeleteIcon size={16} />}
 				color="red"
 				onClick={onTrashClick}>
 				Move to trash

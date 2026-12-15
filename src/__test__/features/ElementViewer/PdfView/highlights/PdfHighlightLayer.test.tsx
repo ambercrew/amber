@@ -1,4 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
+import { setupStore } from "../../../../../stores/store";
+import {
+	pieceCollected,
+	pieceHovered,
+} from "../../../../../stores/collectedPieces/collectedPiecesReducer";
 import PdfHighlightLayer from "../../../../../features/ElementViewer/PdfView/highlights/PdfHighlightLayer";
 import { buildHighlightAnnotations } from "../../../../../features/ElementViewer/PdfView/highlights/pdfHighlightAnnotations";
 import {
@@ -23,6 +29,7 @@ function renderLayer(
 	elementType: "extract" | "card",
 	pageIndex = 1,
 	rect = { x: 5, y: 10, width: 20, height: 4 },
+	store = setupStore(),
 ) {
 	const highlights = buildHighlightAnnotations(
 		[{ pageIndex, rect }],
@@ -30,7 +37,7 @@ function renderLayer(
 		elementType,
 		"#FFCD45",
 	);
-	render(
+	renderWithProviders(
 		<PdfHighlightsContext
 			value={{
 				highlights,
@@ -40,6 +47,7 @@ function renderLayer(
 			}}>
 			<PdfHighlightLayer />
 		</PdfHighlightsContext>,
+		{ store },
 	);
 }
 
@@ -139,5 +147,68 @@ describe("PdfHighlightLayer", () => {
 		// Assert
 
 		expect(screen.queryByTestId("pdf-highlight-segment")).toBeNull();
+	});
+
+	it("Should draw a collected piece with a dashed outline when it's on the page", () => {
+		// Arrange
+
+		const store = setupStore();
+		store.dispatch(
+			pieceCollected({
+				id: "piece-1",
+				preview: "",
+				content: "",
+				source: {
+					kind: "pdf",
+					regions: [
+						{
+							pageIndex: 1,
+							rect: { x: 1, y: 2, width: 3, height: 4 },
+						},
+					],
+				},
+			}),
+		);
+
+		// Act
+
+		renderLayer("extract", 0, undefined, store);
+
+		// Assert
+
+		const [segment] = screen.getAllByTestId("pdf-highlight-segment");
+		expect(segment.style.outline).toContain("dashed");
+	});
+
+	it("Should draw a collected piece's outline solid when it's pointed at in the list", () => {
+		// Arrange
+
+		const store = setupStore();
+		store.dispatch(
+			pieceCollected({
+				id: "piece-1",
+				preview: "",
+				content: "",
+				source: {
+					kind: "pdf",
+					regions: [
+						{
+							pageIndex: 1,
+							rect: { x: 1, y: 2, width: 3, height: 4 },
+						},
+					],
+				},
+			}),
+		);
+		store.dispatch(pieceHovered("piece-1"));
+
+		// Act
+
+		renderLayer("extract", 0, undefined, store);
+
+		// Assert
+
+		const [segment] = screen.getAllByTestId("pdf-highlight-segment");
+		expect(segment.style.outline).toContain("solid");
 	});
 });

@@ -23,10 +23,11 @@ function renderSplitMountWindow(
 	props: {
 		splits: LearningAssetSplitMetaDto[];
 		initialSeq: number;
+		keptSeqs?: number[];
 	},
 	scroller: HTMLElement = document.createElement("div"),
 ) {
-	return renderHook(() => useSplitMountWindow(props), {
+	return renderHook(() => useSplitMountWindow({ keptSeqs: [], ...props }), {
 		wrapper: ({ children }: { children: ReactNode }) =>
 			createElement(
 				AppLayoutContext,
@@ -58,6 +59,24 @@ describe("useSplitMountWindow", () => {
 		// Assert
 
 		expect(sorted(result.current.mountedSeqs)).toEqual([4, 5, 6]);
+	});
+
+	it("Should also mount kept splits when they're outside the window", () => {
+		// Arrange
+
+		const splits = makeSplits(10);
+
+		// Act
+
+		const { result } = renderSplitMountWindow({
+			splits,
+			initialSeq: 5,
+			keptSeqs: [1, 9],
+		});
+
+		// Assert
+
+		expect(sorted(result.current.mountedSeqs)).toEqual([1, 4, 5, 6, 9]);
 	});
 
 	it("Should mount only the neighbour below when it opens on the first split", () => {

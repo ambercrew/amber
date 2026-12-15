@@ -13,6 +13,7 @@ import useApi from "../../../hooks/useApi";
 import errorToString from "../../../utils/errorToString";
 import { ReadingPosition } from "../../../types/elements/readingPosition";
 import { base64ToArrayBuffer } from "../../../utils/base64ToArrayBuffer";
+import { SPOT_LANDING_FRACTION } from "../../../config/layout";
 import { SEARCH_MATCH_COLOR } from "../../../theme";
 import PdfStatus from "./core/PdfStatus";
 import PdfDocumentContent from "./PdfDocumentContent";
@@ -50,7 +51,10 @@ const plugins = [
 	selectionPlugin(),
 	searchPlugin({
 		// Lands a match a third of the way down, clear of the header.
-		reveal: { align: { y: 0.3 }, behavior: "instant" },
+		reveal: {
+			align: { y: SPOT_LANDING_FRACTION },
+			behavior: "instant",
+		},
 		// The text view's match colors, in their light shades in both schemes: PDF pages stay white paper.
 		highlight: {
 			color: `var(--mantine-color-${SEARCH_MATCH_COLOR}-2)`,

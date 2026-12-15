@@ -7,11 +7,7 @@ import {
 	Stack,
 	Text,
 } from "@mantine/core";
-import {
-	CheckCircleIcon,
-	EnvelopeIcon,
-	WarningCircleIcon,
-} from "@phosphor-icons/react";
+import { EmailIcon, ErrorIcon, SuccessIcon } from "../../../config/icons";
 import { SubmitEvent, useEffect, useState } from "react";
 import AppModal from "../../../components/AppModal/AppModal";
 import useApi from "../../../hooks/useApi";
@@ -84,7 +80,7 @@ function VerifyEmailModal() {
 			<form onSubmit={event => void handleSubmit(event)}>
 				<Stack gap="sm">
 					<Group gap="xs" wrap="nowrap" align="flex-start">
-						<EnvelopeIcon size={24} style={{ flexShrink: 0 }} />
+						<EmailIcon size={24} style={{ flexShrink: 0 }} />
 						<Text size="sm">
 							Enter the verification code we sent to{" "}
 							<b>{userInformation?.email}</b>.
@@ -95,12 +91,12 @@ function VerifyEmailModal() {
 						folder.
 					</Text>
 					{errorMessage && (
-						<Alert color="red" icon={<WarningCircleIcon />}>
+						<Alert color="red" icon={<ErrorIcon />}>
 							{errorMessage}
 						</Alert>
 					)}
 					{resent && (
-						<Alert color="blue" icon={<CheckCircleIcon />}>
+						<Alert color="blue" icon={<SuccessIcon />}>
 							Verification code resent.
 						</Alert>
 					)}

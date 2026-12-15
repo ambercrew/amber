@@ -143,10 +143,12 @@ other immutable table is fine.
 
 CLAUDE.md explains each of these; they're listed here so a review catches them.
 
-- **UI:** Mantine components and style props, Phosphor icons, no `.module.css` for what Mantine's
+- **UI:** Mantine components and style props, Phosphor icons through the named concepts in
+  `config/icons.ts` (never the package directly), no `.module.css` for what Mantine's
   props cover, and `AppTooltip` instead of Mantine's `Tooltip`.
-- **Menus and toolbars:** a menu on a selection or captured area is a `FloatingMenuBar` from the shared
-  `highlightFloatingMenuButtons.ts` metadata, offering only what applies; a mode-switching tool sits in
+- **Menus and toolbars:** a menu on a selection or captured area is a `FloatingMenuBar` (`layout="rows"`) from
+  the shared `highlightFloatingMenuButtons.ts` metadata, offering only what applies, the same on desktop and
+  phone: main actions in row 1, the rest in row 2, buttons greyed out in place (with their reason) rather than hidden or moved; a mode-switching tool sits in
   its view's toolbar on every device, with a command and shortcut, not in Quick settings or a
   right-click menu; toolbar groups split by a `Divider`, controls one size.
 - **Shortcuts:** every shortcut string is in `src/config/shortcuts.ts`, and every displayed one goes

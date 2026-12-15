@@ -1,10 +1,10 @@
 import { AppShell, Box, Group } from "@mantine/core";
 import {
-	CompassIcon,
-	MagnifyingGlassIcon,
-	QueueIcon,
-	TrashIcon,
-} from "@phosphor-icons/react";
+	NavigatorIcon,
+	PriorityQueueIcon,
+	SearchIcon,
+	TrashBinIcon,
+} from "../../../config/icons";
 import { useWindowEvent } from "@mantine/hooks";
 import CollapsibleSidebar from "../../../components/CollapsibleSidebar/CollapsibleSidebar";
 import { useSidebarTab } from "../../../components/CollapsibleSidebar/useSidebarTab";
@@ -60,21 +60,21 @@ function Sidebar({ onCollapse, onExpand, onToggle }: SidebarProps) {
 					{
 						value: "tree",
 						title: "Navigator — browse and organize your learning materials",
-						icon: <CompassIcon size={16} />,
+						icon: <NavigatorIcon size={16} />,
 						panel: <NavigatorPanel treeState={treeState} />,
 						padded: false,
 					},
 					{
 						value: "priority-queue",
 						title: "Priority queue - used for reviewing your learning materials",
-						icon: <QueueIcon size={16} />,
+						icon: <PriorityQueueIcon size={16} />,
 						panel: <PriorityQueuePanel />,
 						padded: false,
 					},
 					{
 						value: "search",
 						title: "Search - find text in all your elements",
-						icon: <MagnifyingGlassIcon size={16} />,
+						icon: <SearchIcon size={16} />,
 						panel: <GlobalSearchPanel />,
 						padded: false,
 						scrollable: false,
@@ -82,7 +82,7 @@ function Sidebar({ onCollapse, onExpand, onToggle }: SidebarProps) {
 					{
 						value: "trash",
 						title: "Trash - deleted elements you can still restore",
-						icon: <TrashIcon size={16} />,
+						icon: <TrashBinIcon size={16} />,
 						panel: <TrashPanel />,
 						padded: false,
 					},

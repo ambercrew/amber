@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Stack, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { ErrorIcon } from "../../../config/icons";
 import { useState } from "react";
 import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -53,7 +53,7 @@ function ProfileTab() {
 		<form onSubmit={form.onSubmit(values => void handleSubmit(values))}>
 			<Stack gap="sm" pt="md">
 				{errorMessage && (
-					<Alert color="red" icon={<WarningCircleIcon />}>
+					<Alert color="red" icon={<ErrorIcon />}>
 						{errorMessage}
 					</Alert>
 				)}

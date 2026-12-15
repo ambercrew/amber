@@ -8,7 +8,7 @@ import {
 	Box,
 	FloatingIndicator,
 } from "@mantine/core";
-import { XIcon } from "@phosphor-icons/react";
+import { CloseIcon } from "../../config/icons";
 import { SMALL_SCREEN_BREAKPOINT } from "../../hooks/useIsSmallScreen";
 import { useSidebarTab } from "./useSidebarTab";
 import AppTooltip from "../AppTooltip/AppTooltip";
@@ -133,7 +133,7 @@ function CollapsibleSidebar({
 							position: "absolute",
 							[collapsePosition]: 0,
 						}}>
-						<XIcon size={18} />
+						<CloseIcon size={18} />
 					</ActionIcon>
 				</Group>
 

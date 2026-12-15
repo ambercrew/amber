@@ -1,5 +1,5 @@
 import { Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
-import { UploadSimpleIcon } from "@phosphor-icons/react";
+import { ImportIcon } from "../../../config/icons";
 import { FILE_FORMATS } from "../utils/fileFormats";
 
 interface ImportFilePickerProps {
@@ -18,10 +18,7 @@ function ImportFilePicker({ onBrowse }: ImportFilePickerProps) {
 				borderRadius: "var(--mantine-radius-sm)",
 			}}>
 			<Stack align="center" gap="xs">
-				<UploadSimpleIcon
-					size={24}
-					color="var(--mantine-color-dimmed)"
-				/>
+				<ImportIcon size={24} color="var(--mantine-color-dimmed)" />
 				<Text size="sm" ta="center">
 					<Text
 						span

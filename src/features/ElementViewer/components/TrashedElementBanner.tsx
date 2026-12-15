@@ -1,5 +1,5 @@
 import { Alert, Button, Group, Text } from "@mantine/core";
-import { ArrowCounterClockwiseIcon, TrashIcon } from "@phosphor-icons/react";
+import { RestoreIcon, TrashBinIcon } from "../../../config/icons";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import {
@@ -24,7 +24,7 @@ export default function TrashedElementBanner() {
 	return (
 		<Alert
 			color="yellow"
-			icon={<TrashIcon size={20} />}
+			icon={<TrashBinIcon size={20} />}
 			radius={0}
 			h={TRASHED_ELEMENT_BANNER_HEIGHT}
 			styles={{
@@ -35,7 +35,7 @@ export default function TrashedElementBanner() {
 				<Text size="sm">This element is in the trash.</Text>
 				<Button
 					variant="transparent"
-					leftSection={<ArrowCounterClockwiseIcon size={16} />}
+					leftSection={<RestoreIcon size={16} />}
 					onClick={() =>
 						void dispatch(restoreElementAction(elementId))
 					}>

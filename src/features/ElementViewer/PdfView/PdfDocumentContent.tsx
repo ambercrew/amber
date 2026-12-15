@@ -23,6 +23,8 @@ import PdfSourceReveal from "./highlights/PdfSourceReveal";
 import PdfCaptureMenu from "./highlights/PdfCaptureMenu";
 import PdfSelectionMenu from "./highlights/PdfSelectionMenu";
 import { usePdfHighlightRemoval } from "./highlights/usePdfHighlightRemoval";
+import { usePdfCollectedPieceReveal } from "./highlights/usePdfCollectedPieceReveal";
+import { usePdfCollectedPiecesCommit } from "./highlights/usePdfCollectedPiecesCommit";
 import PdfMarksProvider from "./marks/PdfMarksProvider";
 import PdfMarksScrollbar from "./marks/PdfMarksScrollbar";
 import { usePdfOutline } from "./outline/usePdfOutline";
@@ -104,6 +106,8 @@ function LoadedPdfDocument({
 function PdfReader() {
 	usePdfFindInPage();
 	usePdfOutline();
+	usePdfCollectedPiecesCommit();
+	usePdfCollectedPieceReveal();
 	const { pendingRemoval, requestRemoval, confirmRemoval, cancelRemoval } =
 		usePdfHighlightRemoval();
 	const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -147,6 +151,7 @@ function PdfReader() {
 							<SelectionHandles />
 							<PdfCaptureMenu />
 							<PdfSelectionMenu
+								container={frame}
 								onConfirmRemoval={requestRemoval}
 							/>
 						</>

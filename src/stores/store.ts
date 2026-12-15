@@ -18,6 +18,7 @@ import aiReducer from "./aiContext/aiContextReducer";
 import aiPromptsReducer from "./aiPrompts/aiPromptsReducer";
 import tableOfContentsReducer from "./tableOfContents/tableOfContentsReducer";
 import imageOcclusionReducer from "./imageOcclusion/imageOcclusionReducer";
+import collectedPiecesReducer from "./collectedPieces/collectedPiecesReducer";
 
 const reducers = combineReducers({
 	user: userReducer,
@@ -35,6 +36,7 @@ const reducers = combineReducers({
 	aiPrompts: aiPromptsReducer,
 	tableOfContents: tableOfContentsReducer,
 	imageOcclusion: imageOcclusionReducer,
+	collectedPieces: collectedPiecesReducer,
 });
 
 export const setupStore = (preloadedState?: Partial<RootState>) => {

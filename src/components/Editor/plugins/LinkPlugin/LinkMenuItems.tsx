@@ -1,15 +1,15 @@
 import { Group, Menu, Text } from "@mantine/core";
 import { useClipboard } from "@mantine/hooks";
 import {
-	ArrowBendDownRightIcon,
-	ArrowSquareOutIcon,
-	CaretRightIcon,
-	CopyIcon,
-	LinkBreakIcon,
-	LinkIcon,
-	PencilSimpleIcon,
-	TreeStructureIcon,
-} from "@phosphor-icons/react";
+	CopyTextIcon,
+	DrillInIcon,
+	EditIcon,
+	FollowLinkIcon,
+	HyperlinkIcon,
+	OpenIcon,
+	RemoveLinkIcon,
+	RevealInTreeIcon,
+} from "../../../../config/icons";
 import { useLinkOpener } from "./linkOpenerContext";
 import { type LinkTarget, removeLink } from "./linkTarget";
 import { useLinkImport } from "./useLinkImport";
@@ -31,14 +31,14 @@ export function LinkMenuItems({ link, onEdit }: LinkMenuItemsProps) {
 		<Menu.Sub>
 			<Menu.Sub.Target>
 				<Menu.Sub.Item
-					leftSection={<LinkIcon size={16} />}
+					leftSection={<HyperlinkIcon size={16} />}
 					// Replaces the submenu's chevron, so it draws its own.
 					rightSection={
 						<Group gap={4} wrap="nowrap">
 							<Text size="xs" c="dimmed" truncate maw={160}>
 								{hostname(url)}
 							</Text>
-							<CaretRightIcon size={14} />
+							<DrillInIcon size={14} />
 						</Group>
 					}>
 					Link
@@ -46,22 +46,22 @@ export function LinkMenuItems({ link, onEdit }: LinkMenuItemsProps) {
 			</Menu.Sub.Target>
 			<Menu.Sub.Dropdown>
 				<Menu.Item
-					leftSection={<ArrowSquareOutIcon size={16} />}
+					leftSection={<OpenIcon size={16} />}
 					onClick={() => openLink(url)}>
 					Open link
 				</Menu.Item>
 				<Menu.Item
-					leftSection={<CopyIcon size={16} />}
+					leftSection={<CopyTextIcon size={16} />}
 					onClick={() => clipboard.copy(url)}>
 					Copy link
 				</Menu.Item>
 				<Menu.Item
-					leftSection={<PencilSimpleIcon size={16} />}
+					leftSection={<EditIcon size={16} />}
 					onClick={onEdit}>
 					Edit link
 				</Menu.Item>
 				<Menu.Item
-					leftSection={<LinkBreakIcon size={16} />}
+					leftSection={<RemoveLinkIcon size={16} />}
 					onClick={() => removeLink(link)}>
 					Remove link
 				</Menu.Item>
@@ -69,14 +69,14 @@ export function LinkMenuItems({ link, onEdit }: LinkMenuItemsProps) {
 				{linkImport && <Menu.Divider />}
 				{importAsChild && (
 					<Menu.Item
-						leftSection={<ArrowBendDownRightIcon size={16} />}
+						leftSection={<FollowLinkIcon size={16} />}
 						onClick={() => importAsChild(url)}>
 						Import as child
 					</Menu.Item>
 				)}
 				{linkImport && (
 					<Menu.Item
-						leftSection={<TreeStructureIcon size={16} />}
+						leftSection={<RevealInTreeIcon size={16} />}
 						onClick={() => linkImport.importAsSibling(url)}>
 						Import as sibling
 					</Menu.Item>
