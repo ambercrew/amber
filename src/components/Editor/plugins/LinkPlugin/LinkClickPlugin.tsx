@@ -8,10 +8,11 @@ import {
 	COMMAND_PRIORITY_LOW,
 } from "lexical";
 import { useLinkOpener } from "./linkOpenerContext";
+import type { LinkTarget } from "./linkTarget";
 
 interface LinkClickPluginProps {
-	/** Reports the link the right-click landed on (or `null`), so the context menu can offer to open it. */
-	onContextMenuLink?: (url: string | null) => void;
+	/** Reports the link the right-click landed on (or `null`), so the context menu can act on it. */
+	onContextMenuLink?: (link: LinkTarget | null) => void;
 }
 
 /**
@@ -50,11 +51,17 @@ export function LinkClickPlugin({ onContextMenuLink }: LinkClickPluginProps) {
 
 		const handleContextMenu = (event: MouseEvent) =>
 			onContextMenuLink(
-				editor.read(() =>
-					event.target instanceof Node
-						? ($linkAtDOMNode(event.target)?.getURL() ?? null)
-						: null,
-				),
+				editor.read(() => {
+					if (!(event.target instanceof Node)) return null;
+					const link = $linkAtDOMNode(event.target);
+					return (
+						link && {
+							editor,
+							key: link.getKey(),
+							url: link.getURL(),
+						}
+					);
+				}),
 			);
 
 		return editor.registerRootListener((rootElement, prevRootElement) => {
