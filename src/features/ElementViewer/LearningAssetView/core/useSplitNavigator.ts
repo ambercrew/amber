@@ -1,4 +1,5 @@
-import { RefObject, useCallback, useRef, useState } from "react";
+import { RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { READER_INPUT_EVENTS } from "../../../../hooks/useElementHeadroom";
 import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
 import { isNoReadPoint } from "../../readPoint/readingPosition";
@@ -39,6 +40,14 @@ interface ReturnValue {
 	navigate: Navigate;
 	/** Called when a split's editor content has mounted; runs the navigation waiting on it, if any. */
 	notifySplitReady: (seq: number) => void;
+	/** Ref for the stack's container: keeps the opening's landing in place as the splits around it take their real heights. */
+	holdLandingRef: (stack: HTMLElement | null) => (() => void) | undefined;
+}
+
+interface HeldLanding {
+	seq: number;
+	land: Land;
+	opening: boolean;
 }
 
 interface PendingNavigation {
@@ -73,6 +82,45 @@ export function useSplitNavigator({
 			!splits.some(split => split.seq === initial.split),
 	);
 
+	// The last landing, until the reader first scrolls, types or clicks: from then on the view is theirs to move.
+	const heldRef = useRef<HeldLanding | null>(null);
+	const readerActedRef = useRef(false);
+	useEffect(() => {
+		const release = () => {
+			readerActedRef.current = true;
+			heldRef.current = null;
+		};
+		const options = { capture: true, passive: true };
+		READER_INPUT_EVENTS.forEach(type =>
+			window.addEventListener(type, release, options),
+		);
+		return () =>
+			READER_INPUT_EVENTS.forEach(type =>
+				window.removeEventListener(type, release, options),
+			);
+	}, []);
+	const landAndHold = useCallback(
+		(root: HTMLElement, landing: HeldLanding) => {
+			landing.land(root, scroller, landing.opening);
+			if (!readerActedRef.current) heldRef.current = landing;
+		},
+		[scroller],
+	);
+	const holdLandingRef = useCallback(
+		(stack: HTMLElement | null) => {
+			if (!stack) return;
+			// Runs before the new layout paints, so the text never shows out of place.
+			const observer = new ResizeObserver(() => {
+				const held = heldRef.current;
+				const root = held && getContentRoot(held.seq);
+				if (root) held.land(root, scroller, held.opening);
+			});
+			observer.observe(stack);
+			return () => observer.disconnect();
+		},
+		[getContentRoot, scroller],
+	);
+
 	const finish = useCallback(() => {
 		restoredRef.current = true;
 		setOpened(true);
@@ -91,15 +139,21 @@ export function useSplitNavigator({
 			}
 			requestAnimationFrame(() => {
 				const root = getContentRoot(seq);
-				if (root) land(root, scroller, !restoredRef.current);
+				if (root)
+					landAndHold(root, {
+						seq,
+						land,
+						opening: !restoredRef.current,
+					});
 				finish();
 			});
 		},
-		[getContentRoot, finish, scroller],
+		[getContentRoot, finish, landAndHold],
 	);
 
 	const navigate = useCallback<Navigate>(
 		(seq, land) => {
+			heldRef.current = null;
 			// The split is still mounting: swap in this landing and keep waiting for it to be ready.
 			if (pendingRef.current?.seq === seq) {
 				pendingRef.current = { seq, land };
@@ -112,7 +166,7 @@ export function useSplitNavigator({
 					pendingRef.current = null;
 					finish();
 				}
-				land(root, scroller);
+				landAndHold(root, { seq, land, opening: false });
 				return;
 			}
 			// Pre-scroll to the split's estimated offset while it mounts, so a long jump doesn't visibly snap.
@@ -127,8 +181,22 @@ export function useSplitNavigator({
 			pendingRef.current = { seq, land };
 			lockTo(seq);
 		},
-		[getContentRoot, finish, splits, getHeight, scroller, lockTo],
+		[
+			getContentRoot,
+			finish,
+			landAndHold,
+			splits,
+			getHeight,
+			scroller,
+			lockTo,
+		],
 	);
 
-	return { restoredRef, opened, navigate, notifySplitReady };
+	return {
+		restoredRef,
+		opened,
+		navigate,
+		notifySplitReady,
+		holdLandingRef,
+	};
 }

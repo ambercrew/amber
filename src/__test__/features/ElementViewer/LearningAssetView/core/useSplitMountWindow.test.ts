@@ -46,8 +46,27 @@ function sorted(seqs: Set<number>): number[] {
 	return [...seqs].sort((a, b) => a - b);
 }
 
+/** Lands the opening and lets the frame showing it pass, which mounts the neighbours. */
+function finishOpening(result: {
+	current: ReturnType<typeof useSplitMountWindow>;
+}) {
+	act(() => result.current.unlock());
+	act(() => {
+		vi.advanceTimersToNextFrame();
+		vi.advanceTimersByTime(1);
+	});
+}
+
 describe("useSplitMountWindow", () => {
-	it("Should mount the initial split and its neighbours when it opens", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("Should mount only the initial split when the opening hasn't landed", () => {
 		// Arrange
 
 		const splits = makeSplits(10);
@@ -55,6 +74,64 @@ describe("useSplitMountWindow", () => {
 		// Act
 
 		const { result } = renderSplitMountWindow({ splits, initialSeq: 5 });
+		act(() => {
+			vi.advanceTimersByTime(1000);
+		});
+
+		// Assert
+
+		expect(sorted(result.current.mountedSeqs)).toEqual([5]);
+	});
+
+	it("Should mount the neighbours only after a frame when the opening lands", () => {
+		// Arrange
+
+		const { result } = renderSplitMountWindow({
+			splits: makeSplits(10),
+			initialSeq: 5,
+		});
+
+		// Act
+
+		act(() => result.current.unlock());
+		const atLanding = sorted(result.current.mountedSeqs);
+		act(() => {
+			vi.advanceTimersToNextFrame();
+			vi.advanceTimersByTime(1);
+		});
+
+		// Assert
+
+		expect(atLanding).toEqual([5]);
+		expect(sorted(result.current.mountedSeqs)).toEqual([4, 5, 6]);
+	});
+
+	it("Should mount the neighbours at once when the initial split doesn't exist", () => {
+		// Arrange
+
+		const splits = makeSplits(10);
+
+		// Act
+
+		const { result } = renderSplitMountWindow({ splits, initialSeq: 42 });
+
+		// Assert
+
+		expect(sorted(result.current.mountedSeqs)).toEqual([0, 1]);
+	});
+
+	it("Should mount a later jump's neighbours with its target when the opening has landed", () => {
+		// Arrange
+
+		const { result } = renderSplitMountWindow({
+			splits: makeSplits(10),
+			initialSeq: 0,
+		});
+		finishOpening(result);
+
+		// Act
+
+		act(() => result.current.lockTo(5));
 
 		// Assert
 
@@ -64,15 +141,15 @@ describe("useSplitMountWindow", () => {
 	it("Should also mount kept splits when they're outside the window", () => {
 		// Arrange
 
-		const splits = makeSplits(10);
-
-		// Act
-
 		const { result } = renderSplitMountWindow({
-			splits,
+			splits: makeSplits(10),
 			initialSeq: 5,
 			keptSeqs: [1, 9],
 		});
+
+		// Act
+
+		finishOpening(result);
 
 		// Assert
 
@@ -82,11 +159,14 @@ describe("useSplitMountWindow", () => {
 	it("Should mount only the neighbour below when it opens on the first split", () => {
 		// Arrange
 
-		const splits = makeSplits(10);
+		const { result } = renderSplitMountWindow({
+			splits: makeSplits(10),
+			initialSeq: 0,
+		});
 
 		// Act
 
-		const { result } = renderSplitMountWindow({ splits, initialSeq: 0 });
+		finishOpening(result);
 
 		// Assert
 
@@ -150,7 +230,7 @@ describe("useSplitMountWindow lock/unlock gating", () => {
 		// Assert
 
 		expect(result.current.primarySeq).toBe(5);
-		expect(sorted(result.current.mountedSeqs)).toEqual([4, 5, 6]);
+		expect(sorted(result.current.mountedSeqs)).toEqual([5]);
 	});
 
 	function makeScroller(clientHeight: number) {
@@ -178,8 +258,8 @@ describe("useSplitMountWindow lock/unlock gating", () => {
 			slots.forEach((slot, seq) =>
 				rendered.result.current.registerSlot(seq)(slot),
 			);
-			rendered.result.current.unlock();
 		});
+		finishOpening(rendered.result);
 		return { ...rendered, slots };
 	}
 
@@ -317,9 +397,7 @@ describe("useSplitMountWindow lock/unlock gating", () => {
 
 		const splits = makeSplits(10);
 		const { result } = renderSplitMountWindow({ splits, initialSeq: 0 });
-		act(() => {
-			result.current.unlock();
-		});
+		finishOpening(result);
 		const topSlot = document.createElement("div");
 		act(() => {
 			result.current.registerSlot(0)(topSlot);
@@ -331,7 +409,7 @@ describe("useSplitMountWindow lock/unlock gating", () => {
 			result.current.lockTo(5);
 		});
 
-		// Assert: locking in takes effect immediately, mounting just the target until it lands.
+		// Assert: locking in takes effect immediately.
 
 		expect(result.current.primarySeq).toBe(5);
 		expect(sorted(result.current.mountedSeqs)).toEqual([4, 5, 6]);

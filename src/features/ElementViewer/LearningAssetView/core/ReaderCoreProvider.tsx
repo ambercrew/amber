@@ -6,6 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useMergedRef } from "@mantine/hooks";
 import { HighlightCreatedPayload } from "../../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
@@ -64,7 +65,7 @@ export default function ReaderCoreProvider({
 		() => initialViewPosition && landOnViewPosition(initialViewPosition),
 	);
 	const initialSeq = initialViewPosition?.split ?? initialReadPoint.split;
-	const [contentWidth, containerRef] = useContentWidth();
+	const [contentWidth, contentWidthRef] = useContentWidth();
 	const scrollElement = useMainScrollElement();
 	const [keptByOwner, setKeptByOwner] = useState<
 		ReadonlyMap<string, readonly number[]>
@@ -129,7 +130,7 @@ export default function ReaderCoreProvider({
 	);
 	const slotRef = useKeyedRefCallbacks(registerSlot);
 
-	const { restoredRef, opened, navigate, notifySplitReady } =
+	const { restoredRef, opened, navigate, notifySplitReady, holdLandingRef } =
 		useSplitNavigator({
 			splits,
 			initial: initialViewPosition ?? initialReadPoint,
@@ -139,6 +140,7 @@ export default function ReaderCoreProvider({
 			lockTo,
 			unlock,
 		});
+	const containerRef = useMergedRef(contentWidthRef, holdLandingRef);
 	const { onViewportChange, notifyViewportChange } =
 		useViewportChange(scrollElement);
 	const headerShown = useAppSelector(selectIsHeaderPinned);

@@ -24,7 +24,7 @@ interface Props {
 }
 
 interface ReturnValue {
-	/** seqs that should currently render a live editor: the window's centre, its neighbours and the kept ones. */
+	/** seqs that should currently render a live editor: the window's centre, its neighbours (once the opening has landed) and the kept ones. */
 	mountedSeqs: Set<number>;
 	/** seq of the split currently at the top of the viewport. */
 	primarySeq: number;
@@ -44,8 +44,8 @@ interface ReturnValue {
 function windowAround(
 	splits: LearningAssetSplitMetaDto[],
 	centerSeq: number,
+	reach: number,
 ): Set<number> {
-	const reach = LEARNING_ASSET_SPLIT_MOUNT_NEIGHBORS;
 	const mounted = new Set<number>();
 	const centerIndex = splits.findIndex(split => split.seq === centerSeq);
 	const center = centerIndex === -1 ? 0 : centerIndex;
@@ -66,11 +66,32 @@ export function useSplitMountWindow({
 	// Read from timers and callbacks, which `primarySeq` would reach a render late.
 	const latestPrimaryRef = useRef(initialSeq);
 	const [centerSeq, setCenterSeq] = useState(initialSeq);
+	// The neighbours wait for the opening to show, as building three editors at once would hold it up.
+	// Without the initial split there's no landing to wait for.
+	const [opening, setOpening] = useState(() =>
+		splits.some(split => split.seq === initialSeq),
+	);
+	const [neighborsMounted, setNeighborsMounted] = useState(!opening);
+	useEffect(() => {
+		if (opening || neighborsMounted) return;
+		let timeout: number | undefined;
+		// The timeout runs after the frame has painted.
+		const frame = requestAnimationFrame(() => {
+			timeout = window.setTimeout(() => setNeighborsMounted(true));
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			window.clearTimeout(timeout);
+		};
+	}, [opening, neighborsMounted]);
 	const mountedSeqs = useMemo(() => {
-		const mounted = windowAround(splits, centerSeq);
+		const reach = neighborsMounted
+			? LEARNING_ASSET_SPLIT_MOUNT_NEIGHBORS
+			: 0;
+		const mounted = windowAround(splits, centerSeq, reach);
 		for (const seq of keptSeqs) mounted.add(seq);
 		return mounted;
-	}, [splits, centerSeq, keptSeqs]);
+	}, [splits, centerSeq, keptSeqs, neighborsMounted]);
 	const mountedSeqsRef = useRef(mountedSeqs);
 	useLayoutEffect(() => {
 		mountedSeqsRef.current = mountedSeqs;
@@ -141,6 +162,7 @@ export function useSplitMountWindow({
 
 	const unlock = useCallback(() => {
 		lockedRef.current = false;
+		setOpening(false);
 	}, []);
 
 	const notifySplitReady = useCallback(

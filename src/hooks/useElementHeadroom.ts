@@ -31,8 +31,8 @@ const HEADROOM_SHOW_EVENT = "headroom:show";
 const JUMP_QUIET_MS = 150;
 // How long to wait for a jump's first scroll, which a PDF only applies once its pages lay out.
 const JUMP_SCROLL_WAIT_MS = 1000;
-// What the reader scrolls with; caught on the window, as a PDF's scroller isn't an element.
-const READER_INPUT_EVENTS = ["wheel", "pointerdown", "keydown"] as const;
+/** What the reader scrolls with; caught on the window, as a PDF's scroller isn't an element. */
+export const READER_INPUT_EVENTS = ["wheel", "pointerdown", "keydown"] as const;
 
 /** Hides the chrome observing `element` after a jump, unless the jump landed within `fixedAt` of the top. */
 export function hideHeadroom(element: HeadroomScroller) {

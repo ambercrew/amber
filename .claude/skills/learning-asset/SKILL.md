@@ -87,6 +87,12 @@ editor, the text blur and the feedback.
   lands below the header; the PDF view does the same with `goToPage`'s `opening`.
 - The stack is transparent until the opening landing is done (`opened` from `useSplitNavigator`), as the
   asset's start would otherwise show for a moment before the jump. It's still laid out and measured.
+- On opening, only the initial split mounts; its neighbours follow a painted frame after the landing
+  (or the start showing, without a read point), as building three editors at once held up the text. So
+  don't expect a neighbour's content root right after `restoredRef` flips.
+- Until the reader's first input, `useSplitNavigator` repeats the last landing whenever the stack's height
+  changes (`holdLandingRef`): the splits around it swap estimated heights for real ones, WebKit has no
+  scroll anchoring, and a landing near the end can be clamped short at first. So a `land` must be safe to repeat.
 - While a jump (including the read point restore on open) lands, the mount window is locked onto its
   split and neighbours, so the viewport observer can't move it until the jump has landed.
 - A fast scroll or a long scrollbar drag doesn't mount the splits it flies past: the mount window
