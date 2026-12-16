@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 prost-build = "0.14.6"
-tauri-build = { version = "3.0.0-alpha.4", features = [] }
+tauri-build = { version = "3.0.0-alpha.5", features = [] }
 sqlx = { version = "0.9.1", features = [ "runtime-tokio", "tls-native-tls", "macros", "sqlite" ] }
 tokio = { version = "1.54.1", features = ["full"] }
 
@@ -44,8 +44,8 @@ serde_repr = "0.1.21"
 tauri-plugin-log = "3.0.0-alpha.3"
 sqlx = { version = "0.9.1", features = [ "runtime-tokio", "tls-native-tls", "macros", "sqlite", "chrono", "uuid" ] }
 tauri-plugin-clipboard-manager = "3.0.0-alpha.3"
-# Dialog backend is picked per runtime below: CEF uses GTK 4, which cannot share a process with GTK 3.
-tauri-plugin-dialog = { version = "3.0.0-alpha.4", default-features = false }
+# Linux only: its GTK 3 dialogs can't share a process with CEF's GTK 4, nor a build with Tauri's newer gtk crate.
+tauri-plugin-dialog = { version = "3.0.0-alpha.4", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-opener = "3.0.0-alpha.3"
 tauri-plugin-os = "3.0.0-alpha.3"
 tauri-plugin-process = "3.0.0-alpha.3"
@@ -81,19 +81,19 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 # The runtime is its own crate (not a `tauri` feature) since Tauri v3; each
 # feature pulls one in and `lib.rs` selects it on the builder.
 [dependencies.tauri]
-version = "3.0.0-alpha.6"
+version = "3.0.0-alpha.7"
 default-features = false
 features = [
   "test",
 ]
 
 [dependencies.tauri-runtime-wry]
-version = "3.0.0-alpha.6"
+version = "3.0.0-alpha.7"
 default-features = false
 optional = true
 
 [dependencies.tauri-runtime-cef]
-version = "3.0.0-alpha.7"
+version = "3.0.0-alpha.8"
 optional = true
 
 [dev-dependencies]
@@ -108,8 +108,8 @@ tauri-plugin-window-state = "3.0.0-alpha.2"
 
 [features]
 store = []
-wry = ["dep:tauri-runtime-wry", "tauri-plugin-dialog/gtk3"]
-cef = ["dep:tauri-runtime-cef", "tauri-plugin-dialog/xdg-portal"]
+wry = ["dep:tauri-runtime-wry"]
+cef = ["dep:tauri-runtime-cef"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 openssl = { version = "*", features = ["vendored"] }
