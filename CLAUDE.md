@@ -250,6 +250,8 @@ The editor uses **Lexical**, built via its extension system (`@lexical/extension
 - `Editor.tsx` — the interactive editor (adds its own `AutoFocusExtension` config and dynamic theme entries like Shiki code-block classes)
 - `lexicalJsonConversion.ts` — a headless editor (`runHeadless`) converting HTML/serialized-node fragments to Lexical JSON outside React (e.g. Import, building extract/card content from a highlight)
 
+Highlighting code with Shiki is slow (about 200 ms for a code-heavy learning asset), so in `Editor.tsx` it's `lazy`: past an editor's first 2,000 characters of code, `CodeHighlightExtension` leaves a block plain until it's within a view's height of the screen (`trackCodeNearView`). An update made as the reader scrolls, like that one, needs `SKIP_SCROLL_INTO_VIEW_TAG`, or Lexical scrolls back to the caret, `SKIP_DOM_SELECTION_TAG` while the editor isn't focused, as restoring its caret takes the focus from the field being typed in (`SKIP_SELECTION_FOCUS_TAG` doesn't prevent that), and `HISTORY_MERGE_TAG`, so it isn't saved or undone as an edit.
+
 Keep node types, extension dependencies, and the static theme in sync between these two — a mismatch (e.g. a missing theme key like `tableScrollableWrapper`) causes divergent behavior or dev-only warnings between them. Cell content is stored and transferred as Lexical JSON.
 
 ### Learning Asset View (`src/features/ElementViewer/LearningAssetView/`)

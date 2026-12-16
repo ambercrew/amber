@@ -160,6 +160,7 @@ function EditorContent({
 							colorScheme === "dark"
 								? "gruvbox-dark-medium"
 								: "gruvbox-light-soft",
+						lazy: true,
 					}),
 				],
 				theme: {
