@@ -1,7 +1,7 @@
 import { createContext, use } from "react";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
 import { PdfViewPosition } from "../../../../types/elements/pdfViewPosition";
-import { GoToPage } from "./usePdfNavigator";
+import { GoToPage, PdfArrival } from "./usePdfNavigator";
 
 export interface PdfCoreValue {
 	learningAssetId: string;
@@ -35,7 +35,7 @@ export function usePdfCore(): PdfCoreValue {
 
 /** What a jump leaves behind for the header; apart from `PdfCoreContext`, so each jump only re-renders its readers. */
 export interface PdfArrivalValue {
-	hideRequests: number;
+	arrival: PdfArrival | null;
 }
 
 export const PdfArrivalContext = createContext<PdfArrivalValue | null>(null);

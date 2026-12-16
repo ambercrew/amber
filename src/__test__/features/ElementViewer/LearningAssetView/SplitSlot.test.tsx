@@ -41,6 +41,7 @@ function renderSlot(
 		anchors: { trackCursor: vi.fn(), setMenuAnchor: vi.fn() },
 	} as unknown as ReaderCore;
 	const wiring: SplitStackWiring = {
+		opened: true,
 		contentWidth: 100,
 		containerRef: vi.fn(),
 		slotRef: () => vi.fn(),

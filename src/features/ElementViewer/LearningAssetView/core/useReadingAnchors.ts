@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
 import { isBlockInViewport } from "./blockIndexOf";
-import { viewportTop } from "./viewportTop";
 import { contentTopOf } from "./scrollGeometry";
 import { ViewPosition } from "../../../../types/elements/viewPosition";
 
 interface Props {
+	splits: LearningAssetSplitMetaDto[];
 	/** seq of the split currently at the top of the viewport. */
 	primarySeq: number;
 	getContentRoot: (seq: number) => HTMLElement | undefined;
 	scrollElement: HTMLElement | null;
+	/** Viewport y where the visible text starts. */
+	getViewportTop: () => number;
 }
 
 export interface ReadingAnchors {
@@ -19,7 +22,7 @@ export interface ReadingAnchors {
 	setMenuAnchor: (anchor: ReadingPosition | null) => void;
 	/** The right-clicked block, else the caret while it's on screen, else the block at the top of the viewport. */
 	resolveVisibleAnchor: () => ReadingPosition | null;
-	/** The block at the viewport top; `null` while the top split is unmounted. */
+	/** The block at the top of the visible text, in the split after `primarySeq` when the header covers the rest of that one; `null` while its split is unmounted. */
 	topVisibleBlock: () => ReadingPosition | null;
 	/** `topVisibleBlock` plus the scroll's offset past it, which costs another layout read. */
 	topVisible: () => ViewPosition | null;
@@ -45,11 +48,19 @@ export function topVisibleBlockIndex(
 	return Math.max(0, low);
 }
 
+/** Whether all of the split's blocks sit above the viewport top, e.g. behind the header. */
+function endsAbove(root: HTMLElement, topOffset: number): boolean {
+	const last = root.lastElementChild;
+	return !!last && last.getBoundingClientRect().bottom <= topOffset + 1;
+}
+
 /** Tracks the positions a "here" action (set read point, set mark) can target: caret, right-clicked block, viewport top. */
 export function useReadingAnchors({
+	splits,
 	primarySeq,
 	getContentRoot,
 	scrollElement,
+	getViewportTop,
 }: Props): ReadingAnchors {
 	// Read the latest primary seq from inside stable callbacks.
 	const primarySeqRef = useRef(primarySeq);
@@ -69,14 +80,19 @@ export function useReadingAnchors({
 	}, []);
 
 	const topVisibleBlock = useCallback((): ReadingPosition | null => {
-		const seq = primarySeqRef.current;
-		const root = getContentRoot(seq);
+		const top = getViewportTop();
+		let seq = primarySeqRef.current;
+		let root = getContentRoot(seq);
+		// The primary split touches the scroller's own top, so the header may cover what's left of it.
+		let index = splits.findIndex(split => split.seq === seq);
+		while (root && index + 1 < splits.length && endsAbove(root, top)) {
+			index += 1;
+			seq = splits[index].seq;
+			root = getContentRoot(seq);
+		}
 		if (!root) return null;
-		return {
-			split: seq,
-			block: topVisibleBlockIndex(root, viewportTop(scrollElement)),
-		};
-	}, [getContentRoot, scrollElement]);
+		return { split: seq, block: topVisibleBlockIndex(root, top) };
+	}, [splits, getContentRoot, getViewportTop]);
 
 	const topVisible = useCallback((): ViewPosition | null => {
 		const top = topVisibleBlock();
@@ -101,14 +117,14 @@ export function useReadingAnchors({
 			isBlockInViewport(
 				root,
 				caret.block,
-				viewportTop(scrollElement),
+				getViewportTop(),
 				scrollElement.getBoundingClientRect().bottom,
 			)
 		) {
 			return caret;
 		}
 		return topVisibleBlock();
-	}, [getContentRoot, scrollElement, topVisibleBlock]);
+	}, [getContentRoot, scrollElement, getViewportTop, topVisibleBlock]);
 
 	return useMemo(
 		() => ({

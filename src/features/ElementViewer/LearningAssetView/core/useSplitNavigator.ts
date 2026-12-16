@@ -1,4 +1,4 @@
-import { RefObject, useCallback, useRef } from "react";
+import { RefObject, useCallback, useRef, useState } from "react";
 import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
 import { isNoReadPoint } from "../../readPoint/readingPosition";
@@ -7,10 +7,11 @@ import { estimateOffsetBeforeSplit } from "./heights/estimateCumulativeOffset";
 import { LEARNING_ASSET_VIEWPORT_TOP_OFFSET_IN_PX } from "./learningAssetViewConstants";
 import { landOnBlock } from "./landOnBlock";
 
-/** Scrolls to whatever the caller is after, once `root` (the split's live editor root) is available. */
+/** Scrolls to whatever the caller is after, once `root` (the split's live editor root) is available; `opening` is set for the view's first landing, which keeps the header shown. */
 export type Land = (
 	root: HTMLElement,
 	scrollElement: HTMLElement | null,
+	opening?: boolean,
 ) => void;
 
 export type Navigate = (seq: number, land: Land) => void;
@@ -32,6 +33,8 @@ interface Props {
 interface ReturnValue {
 	/** Flipped to `true` once the first navigation (normally restoring the read point on open) has landed. */
 	restoredRef: RefObject<boolean>;
+	/** `restoredRef` for rendering; `true` from the start when there's nowhere to land, so the text only waits for a jump. */
+	opened: boolean;
 	/** Scrolls into split `seq`, mounting it first if it isn't live yet. */
 	navigate: Navigate;
 	/** Called when a split's editor content has mounted; runs the navigation waiting on it, if any. */
@@ -64,8 +67,15 @@ export function useSplitNavigator({
 			(isNoReadPoint(initial) ? null : landOnBlock(initial.block)),
 	});
 
+	const [opened, setOpened] = useState(
+		() =>
+			(!initialLand && isNoReadPoint(initial)) ||
+			!splits.some(split => split.seq === initial.split),
+	);
+
 	const finish = useCallback(() => {
 		restoredRef.current = true;
+		setOpened(true);
 		unlock();
 	}, [unlock]);
 
@@ -81,7 +91,7 @@ export function useSplitNavigator({
 			}
 			requestAnimationFrame(() => {
 				const root = getContentRoot(seq);
-				if (root) land(root, scroller);
+				if (root) land(root, scroller, !restoredRef.current);
 				finish();
 			});
 		},
@@ -120,5 +130,5 @@ export function useSplitNavigator({
 		[getContentRoot, finish, splits, getHeight, scroller, lockTo],
 	);
 
-	return { restoredRef, navigate, notifySplitReady };
+	return { restoredRef, opened, navigate, notifySplitReady };
 }

@@ -14,6 +14,8 @@ import {
 	useStageState,
 } from "@embedpdf/react/stage";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
+import useAppSelector from "../../../../hooks/useAppSelector";
+import { selectIsHeaderPinned } from "../../../../stores/app/appSelectors";
 import { PdfViewPosition } from "../../../../types/elements/pdfViewPosition";
 import {
 	PdfArrivalContext,
@@ -49,7 +51,7 @@ export default function PdfCoreProvider({
 	children,
 }: PdfCoreProviderProps) {
 	const stage = useStage();
-	const { goToPage, announceJump, hideRequests } = usePdfNavigator(stage);
+	const { goToPage, announceJump, arrival } = usePdfNavigator(stage);
 	// Following a link inside the PDF is a jump too.
 	useLinkEvent(
 		link => link.onActivated,
@@ -85,20 +87,51 @@ export default function PdfCoreProvider({
 
 	// Read as the camera moves, as the Stage may already be gone by unmount.
 	const lastPositionRef = useRef(initialViewPosition ?? null);
+	// Until the reader moves, the position keeps the header state it was left with.
+	const movedRef = useRef(false);
 	const tracking = onLeave !== undefined && layoutReady;
 	useEffect(() => {
 		if (!tracking) return;
-		return stage.onCameraChanged(() => {
+		const record = () => {
 			const { pageIndex, fractionX, fractionY } =
 				stage.getViewpoint().anchor;
-			lastPositionRef.current = { pageIndex, fractionX, fractionY };
-		});
+			lastPositionRef.current = {
+				pageIndex,
+				fractionX,
+				fractionY,
+				currentPageIndex: stage.getCurrentPageIndex(),
+			};
+			movedRef.current = true;
+		};
+		const unsubscribeCamera = stage.onCameraChanged(record);
+		// The Stage updates its current page after the camera.
+		const unsubscribePage = stage.onPageChanged(record);
+		return () => {
+			unsubscribeCamera();
+			unsubscribePage();
+		};
 	}, [tracking, stage]);
+	// A ref, as the header's state is reset while the view unmounts.
+	const headerShown = useAppSelector(selectIsHeaderPinned);
+	const headerShownRef = useRef(headerShown);
+	useEffect(() => {
+		headerShownRef.current = headerShown;
+	}, [headerShown]);
 	const onLeaveRef = useRef(onLeave);
 	useEffect(() => {
 		onLeaveRef.current = onLeave;
 	}, [onLeave]);
-	useEffect(() => () => onLeaveRef.current?.(lastPositionRef.current), []);
+	useEffect(
+		() => () => {
+			const position = lastPositionRef.current;
+			onLeaveRef.current?.(
+				position && movedRef.current
+					? { ...position, headerHidden: !headerShownRef.current }
+					: position,
+			);
+		},
+		[],
+	);
 
 	const getCurrentPage = useCallback(
 		() => stage.getCurrentPageIndex() + 1,
@@ -138,13 +171,13 @@ export default function PdfCoreProvider({
 			setMenuPage,
 		],
 	);
-	const arrival = useMemo(() => ({ hideRequests }), [hideRequests]);
+	const arrivalValue = useMemo(() => ({ arrival }), [arrival]);
 	const { flying } = usePdfScrollPaceTracker(useStageHost());
 	const scrollPace = useMemo(() => ({ flying }), [flying]);
 
 	return (
 		<PdfCoreContext value={value}>
-			<PdfArrivalContext value={arrival}>
+			<PdfArrivalContext value={arrivalValue}>
 				<PdfScrollPaceContext value={scrollPace}>
 					{children}
 				</PdfScrollPaceContext>

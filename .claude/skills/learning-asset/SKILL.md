@@ -80,7 +80,13 @@ editor, the text blur and the feedback.
 - Always scroll with `navigate(seq, land)`: it pre-scrolls to the split's estimated offset, mounts
   it, waits a painted frame, then calls `land(root, scrollElement)`. Use `landOnBlock`. The last request
   wins. Past the header's fixed zone a block lands flush with the top and the header is hidden
-  (`hideHeadroom`); measure "the top" with `viewportTop`, never a fixed header height.
+  (`hideHeadroom`); measure "the top" with `getViewportTop()` from `useReaderCore()`, which is below
+  the header while it's shown, never a fixed header height.
+- **The opening landing** (`land`'s `opening` argument) keeps the header and the study footer shown
+  (`showHeadroom`), so Later and Next are at hand without a scroll that would move the read point. It
+  lands below the header; the PDF view does the same with `goToPage`'s `opening`.
+- The stack is transparent until the opening landing is done (`opened` from `useSplitNavigator`), as the
+  asset's start would otherwise show for a moment before the jump. It's still laid out and measured.
 - While a jump (including the read point restore on open) lands, the mount window is locked onto its
   split and neighbours, so the viewport observer can't move it until the jump has landed.
 - A fast scroll or a long scrollbar drag doesn't mount the splits it flies past: the mount window
@@ -90,14 +96,17 @@ editor, the text blur and the feedback.
   `readPoint` and `tableOfContents` do. It fires once a frame, and also when the top split mounts
   after a fast scroll settles.
 - **Resuming a review.** `initialViewPosition` (a `ViewPosition`: top block plus `scrollTop`'s
-  offset past it) opens there instead of the read point. `onLeave` reports where the reader was on
+  offset past it) opens there instead of the read point, shifted below the header if it was left with
+  the header hidden (`headerHidden`). `onLeave` reports where the reader was on
   unmount (`null` if they never scrolled). Scrolling is only measured while `onLeave` is set, so
   pass it only for the study session's asset under review. Every open of that asset (Return, the
   sidebar, back) uses both through `useReviewResume`; the read point does the same for its
   precedence (`resumeSource`/`onLeave` on `useReadPointPlacement`).
 - `getContentRoot(seq)` is `undefined` for unmounted splits — handle it; don't query the DOM.
 - **Anchors.** For "here" actions use `anchors.resolveVisibleAnchor()`. For the block at the viewport
-  top use `anchors.topVisibleBlock()`, as the read point does. `anchors.topVisible()` adds the scroll
+  top use `anchors.topVisibleBlock()`, as the read point and the table of contents do, never
+  `primarySeq` with a block of your own: the header can cover the rest of `primarySeq`'s split, and the
+  top block is then in the next one. `anchors.topVisible()` adds the scroll
   offset past it, at the cost of another layout read, for the remembered view position.
 - Land with `scrollGeometry.ts`'s `contentTopOf`/`jumpTo`, which hide the header past its fixed
   zone like every other landing.

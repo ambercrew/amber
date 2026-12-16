@@ -6,8 +6,8 @@ export function landOnBlock(
 	block: number,
 	onLanded?: (element: Element) => void,
 ): Land {
-	return (root, scrollElement) => {
-		const landed = scrollBlockIntoView(root, block, scrollElement);
+	return (root, scrollElement, opening) => {
+		const landed = scrollBlockIntoView(root, block, scrollElement, opening);
 		if (landed) onLanded?.(landed);
 	};
 }

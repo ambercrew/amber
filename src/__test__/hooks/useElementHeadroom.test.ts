@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import {
 	hideHeadroom,
+	showHeadroom,
 	useElementHeadroom,
 } from "../../hooks/useElementHeadroom";
 
@@ -353,5 +354,75 @@ describe("useElementHeadroom", () => {
 
 			expect(result.current.pinned).toBe(true);
 		});
+	});
+
+	describe("showHeadroom", () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		function openAt(scrollTop: number) {
+			element.scrollTop = scrollTop;
+			act(() => {
+				showHeadroom(element);
+				element.dispatchEvent(new Event("scroll"));
+			});
+		}
+
+		it("Should stay pinned when a jump lands past the fixed zone", () => {
+			// Arrange
+
+			const { result } = render();
+
+			// Act
+
+			openAt(1000);
+
+			// Assert
+
+			expect(result.current.pinned).toBe(true);
+		});
+
+		it("Should hide when scrolling down by hand after the jump has settled", () => {
+			// Arrange
+
+			const { result } = render();
+			openAt(1000);
+			act(() => {
+				vi.advanceTimersByTime(1000);
+			});
+
+			// Act
+
+			scrollTo(1100);
+
+			// Assert
+
+			expect(result.current.pinned).toBe(false);
+		});
+
+		it.each(["wheel", "pointerdown", "keydown"])(
+			"Should hide when the reader scrolls down before the jump has settled, starting with %s",
+			type => {
+				// Arrange
+
+				const { result } = render();
+				openAt(1000);
+
+				// Act
+
+				window.dispatchEvent(new Event(type));
+				scrollTo(1050);
+				scrollTo(1100);
+
+				// Assert
+
+				expect(result.current.pinned).toBe(false);
+			},
+		);
 	});
 });

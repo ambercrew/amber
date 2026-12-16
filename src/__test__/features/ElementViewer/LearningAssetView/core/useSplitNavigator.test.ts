@@ -87,6 +87,48 @@ describe("useSplitNavigator", () => {
 		vi.useRealTimers();
 	});
 
+	describe("opened", () => {
+		it("Should open only once the read point has been landed on when there is one", () => {
+			// Arrange
+
+			const root = makeRoot(3);
+			(root.children[1] as HTMLElement).scrollIntoView = vi.fn();
+			const { result } = renderNavigator({
+				initial: { split: 2, block: 1 },
+				getContentRoot: () => root,
+			});
+			const before = result.current.opened;
+
+			// Act
+
+			act(() => {
+				result.current.notifySplitReady(2);
+				vi.runAllTimers();
+			});
+
+			// Assert
+
+			expect(before).toBe(false);
+			expect(result.current.opened).toBe(true);
+		});
+
+		it.each([
+			["there is no read point", { split: 0, block: 0 }],
+			["the read point's split is gone", { split: 99, block: 3 }],
+		])("Should be open from the start when %s", (_case, initial) => {
+			// Arrange & Act
+
+			const { result } = renderNavigator({
+				initial,
+				getContentRoot: () => undefined,
+			});
+
+			// Assert
+
+			expect(result.current.opened).toBe(true);
+		});
+	});
+
 	describe("restore on open", () => {
 		it("Should not restore when the ready split is not the target split", () => {
 			// Arrange
@@ -137,7 +179,7 @@ describe("useSplitNavigator", () => {
 
 			// Assert
 
-			expect(initialLand).toHaveBeenCalledWith(root, null);
+			expect(initialLand).toHaveBeenCalledWith(root, null, true);
 			expect(scrollIntoView).not.toHaveBeenCalled();
 			expect(result.current.restoredRef.current).toBe(true);
 		});
@@ -334,7 +376,7 @@ describe("useSplitNavigator", () => {
 			// Assert
 
 			expect(landedEarly).toBe(0);
-			expect(laterLand).toHaveBeenCalledWith(root, null);
+			expect(laterLand).toHaveBeenCalledWith(root, null, true);
 			expect(restoreScroll).not.toHaveBeenCalled();
 		});
 

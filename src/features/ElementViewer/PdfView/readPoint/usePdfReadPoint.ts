@@ -79,16 +79,23 @@ export function usePdfReadPoint({
 	const restore = useEffectEvent(() => {
 		restoredRef.current = true;
 		// A page the document no longer has falls back to the read point.
-		if (initialViewPosition && initialViewPosition.pageIndex < pageCount) {
-			goToPage(initialViewPosition.pageIndex + 1, {
+		if (
+			initialViewPosition &&
+			initialViewPosition.pageIndex < pageCount &&
+			initialViewPosition.currentPageIndex < pageCount
+		) {
+			// The page being read, not the one at the view's top, as it's saved as the read point.
+			goToPage(initialViewPosition.currentPageIndex + 1, {
 				behavior: "instant",
 				position: initialViewPosition,
+				opening: true,
 			});
 			return;
 		}
 		if (isNoReadPoint(initial)) return;
 		goToPage(Math.min(Math.max(initial.split, 1), pageCount), {
 			behavior: "instant",
+			opening: true,
 		});
 	});
 	// Once per document: `layoutReady` never turns false again, as the Viewer remounts per document.

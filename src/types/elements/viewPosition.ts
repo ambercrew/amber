@@ -3,4 +3,6 @@ export interface ViewPosition {
 	split: number;
 	block: number;
 	offset: number;
+	/** Whether the header was hidden, so what it covers once shown was being read. */
+	headerHidden?: boolean;
 }

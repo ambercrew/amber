@@ -27,9 +27,11 @@ export interface ReaderCore {
 	navigate: Navigate;
 	/** `true` once the read point restore on open has landed; scrolling before then isn't the reader's. */
 	restoredRef: RefObject<boolean>;
+	/** Viewport y where the visible text starts, below the header while it's shown. */
+	getViewportTop: () => number;
 	/** Where the reader is: the caret, the right-clicked block and the top visible block, for "set here" actions. */
 	anchors: ReadingAnchors;
-	/** Calls back at most once a frame when what's at the viewport top may have changed: a scroll, or a split mounting after one settles. */
+	/** Calls back at most once a frame when what's at the viewport top may have changed: a scroll, the header showing or hiding, or a split mounting after a scroll settles. */
 	onViewportChange: OnViewportChange;
 	/** Calls back with a split's seq and the content saved each time its edits have been; returns the unsubscribe. */
 	onSplitSaved: OnSplitSaved;

@@ -26,14 +26,22 @@ export interface UseElementHeadroomReturnValue {
 }
 
 const HEADROOM_HIDE_EVENT = "headroom:hide";
-// How long after the last scroll a jump counts as finished, so a smooth scroll's events don't reveal it.
-const HIDE_QUIET_MS = 150;
+const HEADROOM_SHOW_EVENT = "headroom:show";
+// How long after the last scroll a jump counts as finished, so a smooth scroll's events don't move it.
+const JUMP_QUIET_MS = 150;
 // How long to wait for a jump's first scroll, which a PDF only applies once its pages lay out.
-const HIDE_SCROLL_WAIT_MS = 1000;
+const JUMP_SCROLL_WAIT_MS = 1000;
+// What the reader scrolls with; caught on the window, as a PDF's scroller isn't an element.
+const READER_INPUT_EVENTS = ["wheel", "pointerdown", "keydown"] as const;
 
 /** Hides the chrome observing `element` after a jump, unless the jump landed within `fixedAt` of the top. */
 export function hideHeadroom(element: HeadroomScroller) {
 	element.dispatchEvent(new Event(HEADROOM_HIDE_EVENT));
+}
+
+/** Shows the chrome observing `element` after a jump, wherever it landed, until the reader scrolls down. */
+export function showHeadroom(element: HeadroomScroller) {
+	element.dispatchEvent(new Event(HEADROOM_SHOW_EVENT));
 }
 
 /**
@@ -71,37 +79,46 @@ export function useElementHeadroom({
 	useEffect(() => {
 		if (!element) return;
 
-		// Restarts tracking from wherever the jump ends, hidden unless it ends within `fixedAt`.
-		let hiding = false;
-		let hideTimeout: number | undefined;
-		const settleHidden = () => {
+		// Restarts tracking from wherever the jump ends: shown if asked, or if it ends within `fixedAt`.
+		let jump: { shown: boolean } | null = null;
+		let jumpTimeout: number | undefined;
+		const settle = (shown: boolean) => {
 			const { scrollTop } = element;
 			const fixed = scrollTop <= fixedAt;
+			const pinnedAfter = fixed || shown;
 			previousScrollTop.current = scrollTop;
 			previousScrollHeight.current = element.scrollHeight;
 			previouslyFixed.current = fixed;
 			previouslyScrollingUp.current = false;
 			directionChangeScrollTop.current = scrollTop;
-			progressAtDirectionChange.current = fixed ? 1 : 0;
-			setPinned(fixed);
+			progressAtDirectionChange.current = pinnedAfter ? 1 : 0;
+			setPinned(pinnedAfter);
 		};
-		const stopHidingAfter = (ms: number) => {
-			window.clearTimeout(hideTimeout);
-			hideTimeout = window.setTimeout(() => {
-				hiding = false;
+		const endJumpAfter = (ms: number) => {
+			window.clearTimeout(jumpTimeout);
+			jumpTimeout = window.setTimeout(() => {
+				jump = null;
 			}, ms);
 		};
-		const onHide = () => {
-			hiding = true;
-			settleHidden();
-			stopHidingAfter(HIDE_SCROLL_WAIT_MS);
+		const startJump = (shown: boolean) => {
+			jump = { shown };
+			settle(shown);
+			endJumpAfter(JUMP_SCROLL_WAIT_MS);
+		};
+		const onHide = () => startJump(false);
+		const onShow = () => startJump(true);
+		// Else the reader's own scroll would count as the jump's, holding the chrome over the text.
+		const onReaderInput = () => {
+			if (!jump?.shown) return;
+			window.clearTimeout(jumpTimeout);
+			jump = null;
 		};
 
 		const onScroll = () => {
 			// Checked before `suppressed`, so a zoom's pause can't swallow the jump's scroll.
-			if (hiding) {
-				settleHidden();
-				stopHidingAfter(HIDE_QUIET_MS);
+			if (jump) {
+				settle(jump.shown);
+				endJumpAfter(JUMP_QUIET_MS);
 				return;
 			}
 			// Skip programmatic scrolls (resize, or `pause` from a caller),
@@ -180,13 +197,26 @@ export function useElementHeadroom({
 		onScroll();
 		element.addEventListener("scroll", onScroll, { passive: true });
 		element.addEventListener(HEADROOM_HIDE_EVENT, onHide);
+		element.addEventListener(HEADROOM_SHOW_EVENT, onShow);
 		window.addEventListener("resize", onResize);
+		READER_INPUT_EVENTS.forEach(type =>
+			window.addEventListener(type, onReaderInput, {
+				capture: true,
+				passive: true,
+			}),
+		);
 
 		return () => {
 			element.removeEventListener("scroll", onScroll);
 			element.removeEventListener(HEADROOM_HIDE_EVENT, onHide);
+			element.removeEventListener(HEADROOM_SHOW_EVENT, onShow);
 			window.removeEventListener("resize", onResize);
-			window.clearTimeout(hideTimeout);
+			READER_INPUT_EVENTS.forEach(type =>
+				window.removeEventListener(type, onReaderInput, {
+					capture: true,
+				}),
+			);
+			window.clearTimeout(jumpTimeout);
 		};
 	}, [element, fixedAt, scrollDistance, pause]);
 

@@ -144,13 +144,19 @@ describe("usePdfReadPoint", () => {
 
 		expect(goToPage).toHaveBeenCalledWith(4, {
 			behavior: "instant",
+			opening: true,
 		});
 	});
 
 	it("Should land on the view position instead of the read point when one is given", () => {
 		// Arrange
 
-		const position = { pageIndex: 6, fractionX: 0, fractionY: 0.3 };
+		const position = {
+			pageIndex: 6,
+			fractionX: 0,
+			fractionY: 0.3,
+			currentPageIndex: 6,
+		};
 		renderPdfReadPoint({
 			initial: { split: 4, block: 0 },
 			initialViewPosition: position,
@@ -165,15 +171,22 @@ describe("usePdfReadPoint", () => {
 		expect(goToPage).toHaveBeenCalledWith(7, {
 			behavior: "instant",
 			position,
+			opening: true,
 		});
 	});
 
-	it("Should fall back to the read point when the view position's page is gone", () => {
+	it("Should go to the page being read when the view position's top is on the page before", () => {
 		// Arrange
 
+		const position = {
+			pageIndex: 6,
+			fractionX: 0,
+			fractionY: 0.95,
+			currentPageIndex: 7,
+		};
 		renderPdfReadPoint({
-			initial: { split: 4, block: 0 },
-			initialViewPosition: { pageIndex: 40, fractionX: 0, fractionY: 0 },
+			initial: { split: 8, block: 0 },
+			initialViewPosition: position,
 		});
 
 		// Act
@@ -182,7 +195,36 @@ describe("usePdfReadPoint", () => {
 
 		// Assert
 
-		expect(goToPage).toHaveBeenCalledWith(4, { behavior: "instant" });
+		expect(goToPage).toHaveBeenCalledWith(8, {
+			behavior: "instant",
+			position,
+			opening: true,
+		});
+	});
+
+	it("Should fall back to the read point when the view position's page is gone", () => {
+		// Arrange
+
+		renderPdfReadPoint({
+			initial: { split: 4, block: 0 },
+			initialViewPosition: {
+				pageIndex: 40,
+				fractionX: 0,
+				fractionY: 0,
+				currentPageIndex: 40,
+			},
+		});
+
+		// Act
+
+		finishLayout();
+
+		// Assert
+
+		expect(goToPage).toHaveBeenCalledWith(4, {
+			behavior: "instant",
+			opening: true,
+		});
 	});
 
 	it("Should clamp the restored page to the document's total page count", () => {
@@ -198,6 +240,7 @@ describe("usePdfReadPoint", () => {
 
 		expect(goToPage).toHaveBeenCalledWith(10, {
 			behavior: "instant",
+			opening: true,
 		});
 	});
 
