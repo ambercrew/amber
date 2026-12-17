@@ -303,11 +303,11 @@ impl LearningAssetRepository for SqliteLearningAssetRepository {
             .collect())
     }
 
-    async fn find_highlight(
+    async fn find_highlights(
         &self,
         learning_asset_id: Uuid,
         element_id: Uuid,
-    ) -> Result<Option<ReadingPosition>, RepositoryError> {
+    ) -> Result<Vec<ReadingPosition>, RepositoryError> {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
 
@@ -323,12 +323,15 @@ impl LearningAssetRepository for SqliteLearningAssetRepository {
         .fetch_all(&mut *tx)
         .await?;
 
-        Ok(rows.into_iter().find_map(|row| {
-            find_highlight_block(&row.content, &element_id).map(|block| ReadingPosition {
-                split: row.seq as u32,
-                block,
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                find_highlight_block(&row.content, &element_id).map(|block| ReadingPosition {
+                    split: row.seq as u32,
+                    block,
+                })
             })
-        }))
+            .collect())
     }
 
     async fn get_split_content(
@@ -779,6 +782,60 @@ mod tests {
         // Assert
 
         assert!(!actual);
+    }
+
+    #[tokio::test]
+    async fn find_highlights_highlight_in_several_splits_returns_each_in_order() {
+        // Arrange
+
+        let element_id = Uuid::new_v4();
+        let highlighted = || {
+            format!(
+                r#"{{"root":{{"children":[{{"type":"highlight","ids":["{}"],"children":[]}}]}}}}"#,
+                element_id.hyphenated()
+            )
+        };
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let learning_asset_repo = scope.resolve::<dyn LearningAssetRepository>().await;
+
+        let folder = Folder {
+            meta: folder_meta(),
+        };
+        let learning_asset = LearningAsset {
+            r#type: Default::default(),
+            interval_multiplier: 1.2,
+            meta: Meta {
+                parent: Some(folder.meta.element_id),
+                ..learning_asset_meta()
+            },
+            read_point: ReadingPosition::default(),
+        };
+        folder_repo.create(folder).await.unwrap();
+        learning_asset_repo
+            .create(
+                learning_asset.clone(),
+                LearningAssetContent::Extracted(vec![
+                    LearningAssetSplit::new(1, highlighted()),
+                    LearningAssetSplit::new(0, split_content_json("ab")),
+                    LearningAssetSplit::new(2, highlighted()),
+                ]),
+            )
+            .await
+            .unwrap();
+
+        // Act
+
+        let actual = learning_asset_repo
+            .find_highlights(learning_asset.meta.element_id.id(), element_id)
+            .await
+            .unwrap();
+
+        // Assert
+
+        let splits: Vec<_> = actual.iter().map(|position| position.split).collect();
+        assert_eq!(vec![1, 2], splits);
     }
 
     #[tokio::test]

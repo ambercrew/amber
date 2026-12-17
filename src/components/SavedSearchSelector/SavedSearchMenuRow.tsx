@@ -1,11 +1,11 @@
 import { ActionIcon, Menu, Text } from "@mantine/core";
 import {
-	CheckIcon,
-	CopySimpleIcon,
-	DotsThreeIcon,
-	PencilSimpleIcon,
-	TrashIcon,
-} from "@phosphor-icons/react";
+	DeleteIcon,
+	DuplicateIcon,
+	EditIcon,
+	RowActionsIcon,
+	SelectedIcon,
+} from "../../config/icons";
 import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
 
 interface SavedSearchMenuRowProps {
@@ -31,7 +31,7 @@ export default function SavedSearchMenuRow({
 			onClick={onSelect}
 			leftSection={
 				selected ? (
-					<CheckIcon size={14} />
+					<SelectedIcon size={14} />
 				) : (
 					<span style={{ width: 14, display: "inline-block" }} />
 				)
@@ -44,23 +44,23 @@ export default function SavedSearchMenuRow({
 							size="sm"
 							aria-label={`${savedSearch.name} actions`}
 							onClick={event => event.stopPropagation()}>
-							<DotsThreeIcon size={16} weight="bold" />
+							<RowActionsIcon size={16} weight="bold" />
 						</ActionIcon>
 					</Menu.Target>
 					<Menu.Dropdown onClick={event => event.stopPropagation()}>
 						<Menu.Item
-							leftSection={<PencilSimpleIcon size={14} />}
+							leftSection={<EditIcon size={14} />}
 							onClick={onRename}>
 							Rename
 						</Menu.Item>
 						<Menu.Item
-							leftSection={<CopySimpleIcon size={14} />}
+							leftSection={<DuplicateIcon size={14} />}
 							onClick={onDuplicate}>
 							Duplicate
 						</Menu.Item>
 						<Menu.Item
 							color="red"
-							leftSection={<TrashIcon size={14} />}
+							leftSection={<DeleteIcon size={14} />}
 							onClick={onDelete}>
 							Delete
 						</Menu.Item>

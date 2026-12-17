@@ -1,14 +1,20 @@
 import type { Land } from "./useSplitNavigator";
-import { contentTopOf, hidesHeaderAt, jumpTo } from "./scrollGeometry";
+import { headerCoverInPx } from "../../utils/headerSpace";
+import { contentTopOf, jumpTo } from "./scrollGeometry";
 import { ViewPosition } from "../../../../types/elements/viewPosition";
 
-/** A landing that puts `scrollTop` back where `anchors.topVisible()` found it, relative to its block. */
-export function landOnViewPosition({ block, offset }: ViewPosition): Land {
+/** The opening landing that puts `scrollTop` back where `anchors.topVisible()` found it, with the header shown, clear of what was being read. */
+export function landOnViewPosition({
+	block,
+	offset,
+	headerHidden,
+}: ViewPosition): Land {
 	return (root, scrollElement) => {
 		const target =
 			root.children[block] ?? root.children[root.children.length - 1];
 		if (!target || !scrollElement) return;
 		const top = contentTopOf(target, scrollElement) + offset;
-		jumpTo(scrollElement, top, hidesHeaderAt(top));
+		const cover = headerHidden ? headerCoverInPx(scrollElement) : 0;
+		jumpTo(scrollElement, top - cover, false);
 	};
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Spotlight, spotlight } from "@mantine/spotlight";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { SearchIcon } from "../config/icons";
 import GlobalHotkeys from "./GlobalHotkeys";
 import {
 	filterCommandActions,
@@ -37,7 +37,7 @@ function CommandPalette() {
 				overlayProps={{ blur: 0 }}
 				nothingFound="No matching commands"
 				searchProps={{
-					leftSection: <MagnifyingGlassIcon size={18} />,
+					leftSection: <SearchIcon size={18} />,
 					placeholder: "Search commands...",
 				}}
 				tagsToIgnore={[]}

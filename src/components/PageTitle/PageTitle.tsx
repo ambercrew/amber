@@ -1,5 +1,5 @@
 import { Box, Group, Stack, Text, Title } from "@mantine/core";
-import { IconProps } from "@phosphor-icons/react";
+import type { IconProps } from "@phosphor-icons/react";
 import { cloneElement, ReactElement, ReactNode } from "react";
 
 const ICON_SIZE = 22;

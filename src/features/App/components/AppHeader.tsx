@@ -1,5 +1,4 @@
 import { ActionIcon, Box, Group, Text } from "@mantine/core";
-import { SidebarSimpleIcon } from "@phosphor-icons/react";
 import { ReactNode } from "react";
 import { useLocation } from "react-router";
 import ElementNodeIcon from "../../../components/ElementNodeIcon/ElementNodeIcon";
@@ -12,7 +11,7 @@ import {
 import StudyModeToggle from "../../Study/components/StudyModeToggle";
 import QuickSettings from "./QuickSettings";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
-import { BrowserIcon, HomeIcon } from "../../../config/icons";
+import { BrowserIcon, HomeIcon, SidebarIcon } from "../../../config/icons";
 import { paths } from "../../../paths";
 
 const ICON_SIZE = 18;
@@ -66,7 +65,7 @@ function AppHeader({ onToggleSidebar, onToggleAside }: AppHeaderProps) {
 						aria-label="Toggle left sidebar"
 						style={{ flexShrink: 0 }}
 						onClick={onToggleSidebar}>
-						<SidebarSimpleIcon size={18} />
+						<SidebarIcon size={18} />
 					</ActionIcon>
 				</AppTooltip>
 
@@ -96,7 +95,7 @@ function AppHeader({ onToggleSidebar, onToggleAside }: AppHeaderProps) {
 						size="lg"
 						aria-label="Toggle right sidebar"
 						onClick={onToggleAside}>
-						<SidebarSimpleIcon
+						<SidebarIcon
 							size={18}
 							style={{ transform: "scaleX(-1)" }}
 						/>

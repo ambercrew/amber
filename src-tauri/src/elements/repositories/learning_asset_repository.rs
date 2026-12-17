@@ -58,12 +58,13 @@ pub trait LearningAssetRepository: Send + Sync {
         learning_asset_id: Uuid,
         seqs: RangeInclusive<u32>,
     ) -> Result<Vec<LearningAssetSplitContent>, RepositoryError>;
-    /// Where the highlight of `element_id`, an extract or card made from this learning asset, is.
-    async fn find_highlight(
+    /// Where the highlights of `element_id`, an extract or card made from this learning asset, are: the
+    /// first block in each split holding one, ordered by `seq`.
+    async fn find_highlights(
         &self,
         learning_asset_id: Uuid,
         element_id: Uuid,
-    ) -> Result<Option<ReadingPosition>, RepositoryError>;
+    ) -> Result<Vec<ReadingPosition>, RepositoryError>;
     async fn update_content(
         &self,
         learning_asset_id: Uuid,

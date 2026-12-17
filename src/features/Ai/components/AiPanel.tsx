@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActionIcon, Alert, Anchor, Group, Menu, Stack } from "@mantine/core";
 import {
-	DotsThreeVerticalIcon,
-	PencilSimpleIcon,
-	TrashIcon,
-	WarningIcon,
-} from "@phosphor-icons/react";
-import { AiPromptLibraryIcon } from "../../../config/icons";
+	AiPromptLibraryIcon,
+	CautionIcon,
+	DeleteIcon,
+	EditIcon,
+	MoreActionsIcon,
+} from "../../../config/icons";
 import useAiChats from "../hooks/useAiChats";
 import useAiStreaming from "../hooks/useAiStreaming";
 import useAiDocumentUpload from "../hooks/useAiDocumentUpload";
@@ -157,20 +157,20 @@ function AiPanel() {
 							variant="subtle"
 							size="lg"
 							aria-label="Chat actions">
-							<DotsThreeVerticalIcon size={18} weight="bold" />
+							<MoreActionsIcon size={18} weight="bold" />
 						</ActionIcon>
 					</Menu.Target>
 
 					<Menu.Dropdown>
 						<Menu.Item
-							leftSection={<PencilSimpleIcon size={14} />}
+							leftSection={<EditIcon size={14} />}
 							disabled={!selectedChat}
 							onClick={() => setIsRenaming(true)}>
 							Rename chat
 						</Menu.Item>
 						<Menu.Item
 							color="red"
-							leftSection={<TrashIcon size={14} />}
+							leftSection={<DeleteIcon size={14} />}
 							disabled={!selectedChat}
 							onClick={() => setIsDeleting(true)}>
 							Delete chat
@@ -190,7 +190,7 @@ function AiPanel() {
 			{(errorMessage ?? streamError) && (
 				<Alert
 					color="red"
-					icon={<WarningIcon size={16} />}
+					icon={<CautionIcon size={16} />}
 					mb="xs"
 					withCloseButton
 					// Long unbroken errors (URLs, JSON) must wrap or they push the close button off-screen.

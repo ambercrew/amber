@@ -2,7 +2,10 @@ import { useEffect } from "react";
 import { HEADROOM_FIXED_AT } from "../../../../config/layout";
 import useAppDispatch from "../../../../hooks/useAppDispatch";
 import { headroomOverrideSet } from "../../../../stores/app/appReducer";
-import { hideHeadroom } from "../../../../hooks/useElementHeadroom";
+import {
+	hideHeadroom,
+	showHeadroom,
+} from "../../../../hooks/useElementHeadroom";
 import { usePdfArrival } from "./pdfCoreContext";
 import { usePdfToolbarHeadroom } from "./usePdfToolbarHeadroom";
 
@@ -14,15 +17,17 @@ interface PdfHeadroomBridgeProps {
 export default function PdfHeadroomBridge({
 	onPinnedChange,
 }: PdfHeadroomBridgeProps) {
-	const { hideRequests } = usePdfArrival();
+	const { arrival } = usePdfArrival();
 	const { pinned, scroller } = usePdfToolbarHeadroom({
 		fixedAt: HEADROOM_FIXED_AT,
 	});
 	const dispatch = useAppDispatch();
 
 	useEffect(() => {
-		if (hideRequests > 0) hideHeadroom(scroller);
-	}, [hideRequests, scroller]);
+		if (!arrival) return;
+		if (arrival.headerShown) showHeadroom(scroller);
+		else hideHeadroom(scroller);
+	}, [arrival, scroller]);
 
 	useEffect(() => {
 		onPinnedChange(pinned);

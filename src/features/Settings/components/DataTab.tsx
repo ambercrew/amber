@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router";
 import { Button, Group, NumberInput, Stack, Switch } from "@mantine/core";
-import { FolderOpenIcon } from "@phosphor-icons/react";
+import { ChooseFolderIcon } from "../../../config/icons";
 import { open } from "@tauri-apps/plugin-dialog";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -66,7 +66,7 @@ function DataTab() {
 					/>
 					<Button
 						variant="default"
-						leftSection={<FolderOpenIcon />}
+						leftSection={<ChooseFolderIcon />}
 						onClick={() => void handleChangeDirectory()}>
 						Change…
 					</Button>

@@ -27,6 +27,7 @@ import {
 import { CREATE_HIGHLIGHT_COMMAND } from "../../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { useElementViewerButtons } from "../../../../features/ElementViewer/hooks/useElementViewerButtons";
 import { FloatingMenuButton } from "../../../../components/Editor/plugins/FloatingMenuPlugin";
+import { COLLECT_SELECTION_COMMAND } from "../../../../features/ElementViewer/LearningAssetView/plugins/collect/collectCommands";
 import { setupStore } from "../../../../stores/store";
 import SettingsDto from "../../../../api/settings/dto/settingsDto";
 import type { trashElementAction } from "../../../../stores/trash/trashActions";
@@ -126,7 +127,7 @@ function makeWrapper(store: ReturnType<typeof makeStore>) {
 function renderViewerButtons(
 	store: ReturnType<typeof makeStore> = makeStore(),
 ) {
-	return renderHook(() => useElementViewerButtons(), {
+	return renderHook(() => useElementViewerButtons({ collect: false }), {
 		wrapper: makeWrapper(store),
 	}).result;
 }
@@ -251,6 +252,43 @@ function getMarkTagNames(editor: LexicalEditor): string[] {
 }
 
 describe("useElementViewerButtons", () => {
+	it("Should ask the editor to collect its selection when Collect is clicked", () => {
+		// Arrange
+		const { result } = renderHook(
+			() => useElementViewerButtons({ collect: true }),
+			{ wrapper: makeWrapper(makeStore()) },
+		);
+		const button = result.current.buttons.find(
+			item => item.name === "collect",
+		) as FloatingMenuButton;
+		const editor = createTestEditor();
+		const collected = vi.fn(() => true);
+		editor.registerCommand(
+			COLLECT_SELECTION_COMMAND,
+			collected,
+			COMMAND_PRIORITY_EDITOR,
+		);
+
+		// Act
+		button.onClick(editor, false, vi.fn());
+
+		// Assert
+		expect(collected).toHaveBeenCalledTimes(1);
+	});
+
+	it("Should leave out Collect and the collected pieces when collecting isn't offered", () => {
+		// Arrange & Act
+		const { result } = renderHook(
+			() => useElementViewerButtons({ collect: false }),
+			{ wrapper: makeWrapper(makeStore()) },
+		);
+
+		// Assert
+		const names = result.current.buttons.map(item => item.name);
+		expect(names).not.toContain("collect");
+		expect(names).not.toContain("collected-pieces");
+	});
+
 	afterEach(() => {
 		mockNavigate.mockReset();
 		mockTrashElementAction.mockClear();
@@ -276,7 +314,8 @@ describe("useElementViewerButtons", () => {
 			editor.registerCommand(
 				CREATE_HIGHLIGHT_COMMAND,
 				color => {
-					capturedColor = color;
+					capturedColor =
+						typeof color === "string" ? color : color.color;
 					return true;
 				},
 				COMMAND_PRIORITY_EDITOR,
@@ -312,7 +351,8 @@ describe("useElementViewerButtons", () => {
 			editor.registerCommand(
 				CREATE_HIGHLIGHT_COMMAND,
 				color => {
-					capturedColor = color;
+					capturedColor =
+						typeof color === "string" ? color : color.color;
 					return true;
 				},
 				COMMAND_PRIORITY_EDITOR,
@@ -342,7 +382,7 @@ describe("useElementViewerButtons", () => {
 			});
 		}
 
-		it("Should not be visible when selection has no highlight", () => {
+		it("Should be disabled when selection has no highlight", () => {
 			// Arrange
 
 			const button = getButton("remove-highlight");
@@ -352,16 +392,16 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(false);
+			expect(isEnabled).toBe(false);
 		});
 
-		it("Should be visible when selection touches a highlight", () => {
+		it("Should be enabled when selection touches a highlight", () => {
 			// Arrange
 
 			const button = getButton("remove-highlight");
@@ -373,13 +413,13 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(true);
+			expect(isEnabled).toBe(true);
 		});
 
 		it("Should unwrap without confirming when no element of the highlight exists", () => {
@@ -519,7 +559,7 @@ describe("useElementViewerButtons", () => {
 	});
 
 	describe("open-highlight button", () => {
-		it("Should not be visible when selection has no highlight", () => {
+		it("Should be disabled when selection has no highlight", () => {
 			// Arrange
 
 			const button = getButton("open-highlight");
@@ -529,16 +569,16 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(false);
+			expect(isEnabled).toBe(false);
 		});
 
-		it("Should be visible when the highlight under selection is an extract", () => {
+		it("Should be enabled when the highlight under selection is an extract", () => {
 			// Arrange
 
 			const button = getButton("open-highlight");
@@ -550,16 +590,16 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(true);
+			expect(isEnabled).toBe(true);
 		});
 
-		it("Should be visible when the highlight under selection is a cloze", () => {
+		it("Should be enabled when the highlight under selection is a cloze", () => {
 			// Arrange
 
 			const button = getButton("open-highlight");
@@ -571,13 +611,13 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(true);
+			expect(isEnabled).toBe(true);
 		});
 
 		it("Should navigate to the extract when clicked on an extract highlight", () => {

@@ -29,7 +29,7 @@ describe("viewportTop", () => {
 
 		// Act
 
-		const actual = viewportTop(scrollElement);
+		const actual = viewportTop(scrollElement, false);
 
 		// Assert
 
@@ -43,7 +43,7 @@ describe("viewportTop", () => {
 
 		// Act
 
-		const actual = viewportTop(scrollElement);
+		const actual = viewportTop(scrollElement, false);
 
 		// Assert
 
@@ -57,11 +57,25 @@ describe("viewportTop", () => {
 
 		// Act
 
-		const actual = viewportTop(scrollElement);
+		const actual = viewportTop(scrollElement, false);
 
 		// Assert
 
 		expect(actual).toBe(0);
+	});
+
+	it("Should be below the header when it's shown past its fixed zone", () => {
+		// Arrange
+
+		const scrollElement = makeScrollElement(0, "56px", 1000);
+
+		// Act
+
+		const actual = viewportTop(scrollElement, true);
+
+		// Assert
+
+		expect(actual).toBe(56);
 	});
 
 	it("Should be below the status bar when the header is hidden on a phone", () => {
@@ -72,7 +86,7 @@ describe("viewportTop", () => {
 
 		// Act
 
-		const actual = viewportTop(scrollElement);
+		const actual = viewportTop(scrollElement, false);
 
 		// Assert
 
@@ -82,7 +96,7 @@ describe("viewportTop", () => {
 	it("Should fall back to the default header height when there is no scroller", () => {
 		// Act
 
-		const actual = viewportTop(null);
+		const actual = viewportTop(null, false);
 
 		// Assert
 

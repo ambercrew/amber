@@ -16,25 +16,23 @@ import {
 	VisuallyHidden,
 } from "@mantine/core";
 import { spotlight } from "@mantine/spotlight";
+import type { Icon } from "@phosphor-icons/react";
 import {
-	ArrowsHorizontalIcon,
-	ArrowsInLineHorizontalIcon,
-	ArrowsOutLineHorizontalIcon,
-	CommandIcon,
-	EraserIcon,
-	GearIcon,
-	Icon,
-	KeyboardIcon,
-	MagnifyingGlassIcon,
-	MinusIcon,
-	PlusIcon,
-	TextAlignLeftIcon,
-} from "@phosphor-icons/react";
-import {
-	QuickSettingsIcon,
+	ClearReadPointIcon,
+	CommandsIcon,
+	DecreaseIcon,
 	GoToIcon,
+	IncreaseIcon,
+	LineWidthIcon,
 	MarkIcon,
+	MediumLinesIcon,
+	NarrowLinesIcon,
+	OnScreenKeyboardIcon,
+	QuickSettingsIcon,
 	ReadPointIcon,
+	SettingsIcon,
+	WideLinesIcon,
+	ZoomIcon,
 } from "../../../config/icons";
 import MarkSplitButton from "../../ElementViewer/marks/MarkSplitButton";
 import { MARKS_DESCRIPTION } from "../../ElementViewer/marks/markLogic";
@@ -92,7 +90,7 @@ const SOURCE_LABELS: Record<
 	},
 	extract: {
 		status: "Follows extracts",
-		description: "Moves with your extracts and clozes.",
+		description: "Moves with your extracts, clozes and collected pieces.",
 	},
 	lookup: {
 		status: "Kept in place",
@@ -112,20 +110,24 @@ const READ_POINT_ACTIONS = [
 		Icon: ReadPointIcon,
 	},
 	{ id: "go-to-read-point", label: "Go to the read point", Icon: GoToIcon },
-	{ id: "clear-read-point", label: "Clear the read point", Icon: EraserIcon },
+	{
+		id: "clear-read-point",
+		label: "Clear the read point",
+		Icon: ClearReadPointIcon,
+	},
 ] as const;
 
 const LINE_WIDTHS: { value: LineWidth; tooltip: string; Icon: Icon }[] = [
 	{
 		value: "Narrow",
 		tooltip: "Narrow lines, easiest to read",
-		Icon: ArrowsInLineHorizontalIcon,
+		Icon: NarrowLinesIcon,
 	},
-	{ value: "Medium", tooltip: "Medium lines", Icon: ArrowsHorizontalIcon },
+	{ value: "Medium", tooltip: "Medium lines", Icon: MediumLinesIcon },
 	{
 		value: "Wide",
 		tooltip: "Wide lines, fitting the most on screen",
-		Icon: ArrowsOutLineHorizontalIcon,
+		Icon: WideLinesIcon,
 	},
 ];
 
@@ -383,7 +385,7 @@ function ZoomRow() {
 
 	return (
 		<SettingRow
-			icon={<MagnifyingGlassIcon {...ICONS.row} />}
+			icon={<ZoomIcon {...ICONS.row} />}
 			label="Zoom"
 			tooltip={disabled ? "This page has its own zoom." : undefined}
 			disabled={disabled}>
@@ -393,7 +395,7 @@ function ZoomRow() {
 					shortcut={ZOOM_OUT_SHORTCUT}
 					disabled={disabled || current <= ZOOM_MIN}
 					onClick={() => runCommand("zoom-out")}>
-					<MinusIcon {...ICONS.button} />
+					<DecreaseIcon {...ICONS.button} />
 				</IconButton>
 				<IconButton
 					label="Reset zoom"
@@ -410,7 +412,7 @@ function ZoomRow() {
 					shortcut={ZOOM_IN_SHORTCUT}
 					disabled={disabled || current >= ZOOM_MAX}
 					onClick={() => runCommand("zoom-in")}>
-					<PlusIcon {...ICONS.button} />
+					<IncreaseIcon {...ICONS.button} />
 				</IconButton>
 			</ActionIcon.Group>
 		</SettingRow>
@@ -428,9 +430,7 @@ function LineWidthRow() {
 	if (smallScreen) return null;
 
 	return (
-		<SettingRow
-			icon={<TextAlignLeftIcon {...ICONS.row} />}
-			label="Line width">
+		<SettingRow icon={<LineWidthIcon {...ICONS.row} />} label="Line width">
 			<SegmentedControl
 				size={SIZES.choice}
 				aria-label="Line width"
@@ -473,7 +473,7 @@ function KeyboardRow() {
 
 	return (
 		<SettingRow
-			icon={<KeyboardIcon {...ICONS.row} />}
+			icon={<OnScreenKeyboardIcon {...ICONS.row} />}
 			label="On-screen keyboard"
 			tooltip={disabled ? "Only used with a touch screen." : undefined}
 			disabled={disabled}>
@@ -506,7 +506,7 @@ function PanelFooter({ onClose }: QuickSettingsPanelProps) {
 					variant="default"
 					size={SIZES.button}
 					fullWidth
-					leftSection={<CommandIcon {...ICONS.button} />}
+					leftSection={<CommandsIcon {...ICONS.button} />}
 					onClick={() => {
 						onClose();
 						spotlight.open();
@@ -519,7 +519,7 @@ function PanelFooter({ onClose }: QuickSettingsPanelProps) {
 					variant="default"
 					size={SIZES.button}
 					fullWidth
-					leftSection={<GearIcon {...ICONS.button} />}
+					leftSection={<SettingsIcon {...ICONS.button} />}
 					onClick={() => {
 						onClose();
 						runCommand("open-settings");

@@ -87,11 +87,11 @@ export function getLearningAssetHeadings(
 	return invoke("get_learning_asset_headings", { learningAssetId });
 }
 
-export function findLearningAssetHighlight(
+export function findLearningAssetHighlights(
 	learningAssetId: string,
 	elementId: string,
-): Promise<ReadingPosition | null> {
-	return invoke("find_learning_asset_highlight", {
+): Promise<ReadingPosition[]> {
+	return invoke("find_learning_asset_highlights", {
 		learningAssetId,
 		elementId,
 	});

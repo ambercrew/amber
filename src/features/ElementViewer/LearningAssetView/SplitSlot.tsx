@@ -43,6 +43,7 @@ export default function SplitSlot({
 		splitBoxRef,
 		notifyContentReady,
 		notifySplitSaved,
+		notifySplitLoadFailed,
 		onHighlightCreated,
 	} = useSplitStackWiring();
 	const mounted = mountedSeqs.has(seq);
@@ -71,12 +72,14 @@ export default function SplitSlot({
 				if (!cancelled) setContent(loaded);
 			})
 			.catch(() => {
-				if (!cancelled) setContent("");
+				if (cancelled) return;
+				notifySplitLoadFailed(seq);
+				setContent("");
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [mounted, learningAssetId, seq, content]);
+	}, [mounted, learningAssetId, seq, content, notifySplitLoadFailed]);
 
 	// Once per mount, not on every edit.
 	const ready = mounted && content !== null;
@@ -116,7 +119,7 @@ export default function SplitSlot({
 				splitId: { learningAssetId, seq },
 				content: updated,
 			});
-			notifySplitSaved(seq);
+			notifySplitSaved(seq, updated);
 		},
 		[learningAssetId, seq, notifySplitSaved],
 	);

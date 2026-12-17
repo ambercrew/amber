@@ -15,6 +15,7 @@ import {
 import { AnyElementDto } from "../../../api/elements/dto/anyElementDto";
 import { useElementViewerButtons } from "../hooks/useElementViewerButtons";
 import { useHighlightCreatedHandler } from "../hooks/useHighlightCreatedHandler";
+import { useCollectedPieces } from "../hooks/useCollectedPieces";
 
 type ContentElement = Exclude<AnyElementDto, { type: "folder" }>;
 
@@ -33,7 +34,12 @@ export default function ElementContentViewer({
 		pendingHighlightRemoval,
 		confirmHighlightRemoval,
 		cancelHighlightRemoval,
-	} = useElementViewerButtons();
+	} = useElementViewerButtons({
+		collect:
+			currentElement.type === "learningAsset" &&
+			currentElement.data.type !== "pdf",
+	});
+	useCollectedPieces(elementId);
 	const handleHighlightCreated = useHighlightCreatedHandler(elementId);
 
 	const frontContentRef = useRef("");
@@ -97,7 +103,10 @@ export default function ElementContentViewer({
 	return (
 		<SearchHighlightRegistryContext value={searchHighlightRegistry}>
 			<FindInPageBar />
-			<SearchHighlightOverlay />
+			{/* A learning asset's search plugin paints its own, as they blur with its text. */}
+			{currentElement.type !== "learningAsset" && (
+				<SearchHighlightOverlay />
+			)}
 			<RemoveHighlightModal
 				removal={pendingHighlightRemoval}
 				onConfirm={confirmHighlightRemoval}

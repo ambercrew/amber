@@ -42,6 +42,7 @@ use crate::elements::services::element_details_service::ElementDetailsService;
 use crate::elements::services::element_move_service::ElementMoveService;
 use crate::elements::services::element_naming_service::ElementNamingService;
 use crate::elements::services::element_tree_service::ElementTreeService;
+use crate::elements::services::pdf_highlights_service::PdfHighlightsService;
 use crate::elements::services::priority_service::PriorityService;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::name_source::NameSource;
@@ -129,13 +130,21 @@ pub async fn create_learning_asset(
 #[tauri::command]
 pub async fn create_extract(
     injector: State<'_, Arc<Injector>>,
-    dto: CreateExtractDto,
+    mut dto: CreateExtractDto,
 ) -> Result<(), ApiError> {
     let scope = injector.start_write_scope().await?;
+    let parent = dto.meta.parent;
+    let pdf_regions = std::mem::take(&mut dto.pdf_regions);
     scope
         .resolve::<dyn ElementCreationService>()
         .await
         .create_extract(dto)
+        .await?;
+    // Keep a captured figure and its source region in the same transaction.
+    scope
+        .resolve::<dyn PdfHighlightsService>()
+        .await
+        .add_capture_regions(parent, pdf_regions)
         .await?;
     scope.save_changes().await?;
     Ok(())
@@ -250,20 +259,20 @@ pub async fn get_learning_asset_headings(
         .collect())
 }
 
-/// Where in the learning asset the highlight that became `element_id` is, if it's still there.
+/// Where in the learning asset the highlights that became `element_id` are: the first block in each split, in order.
 #[tauri::command]
-pub async fn find_learning_asset_highlight(
+pub async fn find_learning_asset_highlights(
     injector: State<'_, Arc<Injector>>,
     learning_asset_id: Uuid,
     element_id: Uuid,
-) -> Result<Option<ReadingPosition>, ApiError> {
+) -> Result<Vec<ReadingPosition>, ApiError> {
     let scope = injector.start_scope();
-    let position = scope
+    let positions = scope
         .resolve::<dyn LearningAssetRepository>()
         .await
-        .find_highlight(learning_asset_id, element_id)
+        .find_highlights(learning_asset_id, element_id)
         .await?;
-    Ok(position)
+    Ok(positions)
 }
 
 #[tauri::command]
@@ -317,9 +326,13 @@ pub async fn update_pdf_highlights(
 ) -> Result<(), ApiError> {
     let scope = injector.start_write_scope().await?;
     scope
-        .resolve::<dyn LearningAssetRepository>()
+        .resolve::<dyn PdfHighlightsService>()
         .await
-        .update_pdf_highlights(dto.learning_asset_id, dto.highlights_json)
+        .save(
+            dto.learning_asset_id,
+            dto.highlights_json,
+            dto.previous_highlights_json,
+        )
         .await?;
     scope.save_changes().await?;
     Ok(())

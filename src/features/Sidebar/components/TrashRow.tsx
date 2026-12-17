@@ -1,6 +1,6 @@
 import { ActionIcon, Anchor, Group, NavLink } from "@mantine/core";
 import { useId } from "@mantine/hooks";
-import { ArrowCounterClockwiseIcon, TrashIcon } from "@phosphor-icons/react";
+import { DeleteIcon, RestoreIcon } from "../../../config/icons";
 import { memo, MouseEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { TrashedElementDto } from "../../../api/trash/dto/trashedElementDto";
@@ -78,7 +78,7 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 							onClick={withoutOpening(() => {
 								void dispatch(restoreElementAction(elementId));
 							})}>
-							<ArrowCounterClockwiseIcon size={16} />
+							<RestoreIcon size={16} />
 						</ActionIcon>
 					</AppTooltip>
 					<AppTooltip label="Delete permanently">
@@ -87,7 +87,7 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 							color="red"
 							aria-label={`Delete permanently ${item.name}`}
 							onClick={withoutOpening(() => onDelete(item))}>
-							<TrashIcon size={16} />
+							<DeleteIcon size={16} />
 						</ActionIcon>
 					</AppTooltip>
 				</Group>

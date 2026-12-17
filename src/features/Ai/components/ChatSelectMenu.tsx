@@ -1,5 +1,5 @@
 import { Box, Group, Select, SelectProps, Text } from "@mantine/core";
-import { CheckIcon, PlusIcon } from "@phosphor-icons/react";
+import { AddIcon, SelectedIcon } from "../../../config/icons";
 import ChatResponseDto from "../../../api/aiIntegration/dto/chatResponseDto";
 import { groupChatsByDate } from "../utils/groupChatsByDate";
 
@@ -14,13 +14,13 @@ const renderOption: SelectProps["renderOption"] = ({ option, checked }) => {
 		<Group gap="xs" wrap="nowrap" flex={1} miw={0}>
 			<Box w={ICON_SIZE} display="flex" style={{ flexShrink: 0 }}>
 				{isNewChat ? (
-					<PlusIcon
+					<AddIcon
 						size={ICON_SIZE}
 						weight="bold"
 						color={NEW_CHAT_COLOR}
 					/>
 				) : (
-					checked && <CheckIcon size={ICON_SIZE} />
+					checked && <SelectedIcon size={ICON_SIZE} />
 				)}
 			</Box>
 			{/* The option and this group are both flex rows, so each needs `miw={0}` to let the title shrink and truncate. */}

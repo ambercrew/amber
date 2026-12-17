@@ -1,5 +1,5 @@
 import { Group, Paper, Skeleton, Stack, Text, ThemeIcon } from "@mantine/core";
-import { IconProps } from "@phosphor-icons/react";
+import type { IconProps } from "@phosphor-icons/react";
 import { ComponentType } from "react";
 
 interface StatCardProps {

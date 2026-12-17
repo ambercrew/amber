@@ -1,5 +1,10 @@
-import { DatabaseIcon, InfoIcon, PaletteIcon } from "@phosphor-icons/react";
-import { AiIcon, AnkiIcon } from "../../../config/icons";
+import {
+	AiIcon,
+	AnkiIcon,
+	AppearanceIcon,
+	DataIcon,
+	InformationIcon,
+} from "../../../config/icons";
 import SectionedModal, {
 	ModalSection,
 } from "../../../components/AppModal/SectionedModal";
@@ -18,13 +23,13 @@ const SECTIONS: ModalSection[] = [
 	{
 		value: "appearance",
 		label: "Appearance",
-		icon: <PaletteIcon />,
+		icon: <AppearanceIcon />,
 		render: () => <AppearanceTab />,
 	},
 	{
 		value: "data",
 		label: "Data",
-		icon: <DatabaseIcon />,
+		icon: <DataIcon />,
 		render: () => <DataTab />,
 	},
 	// AnkiConnect only runs inside Anki desktop.
@@ -47,7 +52,7 @@ const SECTIONS: ModalSection[] = [
 	{
 		value: "about",
 		label: "About",
-		icon: <InfoIcon />,
+		icon: <InformationIcon />,
 		render: () => <AboutTab />,
 	},
 ];

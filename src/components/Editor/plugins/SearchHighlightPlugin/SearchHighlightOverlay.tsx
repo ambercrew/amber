@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { CSSProperties, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { LineRect, mergeLineRects } from "./mergeLineRects";
 import { SEARCH_HIGHLIGHT_HOST_ATTRIBUTE } from "./searchHighlightHost";
+import { SearchHighlightRegistry } from "./searchHighlightRegistry";
 import { useSearchHighlightRegistry } from "./searchHighlightRegistryContext";
 import styles from "./SearchHighlightOverlay.module.css";
 
@@ -79,16 +81,59 @@ function sameGroups(a: BoxGroup[], b: BoxGroup[]): boolean {
 	);
 }
 
-function boxClassName(box: Box) {
+type Variant = "search" | "collected";
+
+function boxClassName(box: Box, variant: Variant) {
+	if (variant === "collected")
+		return `${styles.box} ${box.current ? styles.collectedCurrent : styles.collected}`;
 	return `${styles.box} ${box.current ? styles.current : styles.all}`;
 }
 
 /**
  * Paints find-in-page matches as boxes, as some WebViews lack the CSS Custom Highlight API; inside a
- * host they sit in a layer in the scrolled content, so they scroll with the text.
+ * host they sit in a layer in the scrolled content, so they scroll with the text. Given a `registry`,
+ * it paints that one's ranges instead (the collected pieces, as `variant` "collected").
  */
-export default function SearchHighlightOverlay() {
-	const searchHighlightRegistry = useSearchHighlightRegistry();
+export default function SearchHighlightOverlay({
+	registry,
+	variant = "search",
+	boxStyle,
+}: {
+	registry?: SearchHighlightRegistry;
+	variant?: Variant;
+	/** Put on every box, e.g. to blur them along with the text. */
+	boxStyle?: CSSProperties;
+}) {
+	return registry ? (
+		<RegistryOverlay
+			registry={registry}
+			variant={variant}
+			boxStyle={boxStyle}
+		/>
+	) : (
+		<ContextRegistryOverlay variant={variant} boxStyle={boxStyle} />
+	);
+}
+
+interface RegistryOverlayProps {
+	registry: SearchHighlightRegistry;
+	variant: Variant;
+	boxStyle?: CSSProperties;
+}
+
+function ContextRegistryOverlay(
+	props: Pick<RegistryOverlayProps, "variant" | "boxStyle">,
+) {
+	return (
+		<RegistryOverlay registry={useSearchHighlightRegistry()} {...props} />
+	);
+}
+
+function RegistryOverlay({
+	registry: searchHighlightRegistry,
+	variant,
+	boxStyle,
+}: RegistryOverlayProps) {
 	const [groups, setGroups] = useState<BoxGroup[]>([]);
 
 	useEffect(() => {
@@ -170,6 +215,7 @@ export default function SearchHighlightOverlay() {
 					clip.getBoundingClientRect(),
 				);
 				const current = range === currentRange;
+				const clipped: LineRect[] = [];
 				for (const rect of range.getClientRects()) {
 					let { top, left, right, bottom } = rect;
 					for (const clip of clipRects) {
@@ -179,6 +225,11 @@ export default function SearchHighlightOverlay() {
 						bottom = Math.min(bottom, clip.bottom);
 					}
 					if (right <= left || bottom <= top) continue;
+					clipped.push({ top, left, right, bottom });
+				}
+				for (const { top, left, right, bottom } of mergeLineRects(
+					clipped,
+				)) {
 					group.boxes.push({
 						top: top - originTop,
 						left: left - originLeft,
@@ -299,8 +350,9 @@ export default function SearchHighlightOverlay() {
 		const rendered = boxes.map((box, index) => (
 			<div
 				key={index}
-				className={boxClassName(box)}
+				className={boxClassName(box, variant)}
 				style={{
+					...boxStyle,
 					position: layer ? "absolute" : "fixed",
 					top: box.top,
 					left: box.left,

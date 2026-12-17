@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	ActionIcon,
 	Divider,
@@ -7,7 +7,19 @@ import {
 	Text,
 	TextInput,
 } from "@mantine/core";
-import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
+import {
+	useInteraction,
+	useInteractionState,
+} from "@embedpdf/react/interaction";
+import { SNAPSHOT_TOOL } from "@embedpdf/react/render";
+import { useSelection } from "@embedpdf/react/selection";
+import { useReadingCommand } from "../../../../commands/readingCommands";
+import {
+	CaptureAreaIcon,
+	CloseIcon,
+	DecreaseIcon,
+	IncreaseIcon,
+} from "../../../../config/icons";
 import { useStage, useStageState } from "@embedpdf/react/stage";
 import { SAFE_AREA_BOTTOM } from "../../../../utils/safeArea";
 import { useChromeInsets } from "../../../../hooks/useChromeInsets";
@@ -17,6 +29,7 @@ import {
 	useAppHotkeys,
 } from "../../../../commands/useAppHotkeys";
 import {
+	CAPTURE_AREA_SHORTCUT,
 	RESET_ZOOM_SHORTCUT,
 	ZOOM_IN_ALT_SHORTCUT,
 	ZOOM_IN_SHORTCUT,
@@ -26,9 +39,25 @@ import { usePdfCore } from "../core/pdfCoreContext";
 
 interface PdfToolbarProps {
 	pinned: boolean;
+	draftActions?: ReactNode;
 }
 
-export default function PdfToolbar({ pinned }: PdfToolbarProps) {
+export default function PdfToolbar({ pinned, draftActions }: PdfToolbarProps) {
+	const interaction = useInteraction();
+	const capturing = useInteractionState(
+		state => state.activeToolId === SNAPSHOT_TOOL,
+	);
+	const selection = useSelection();
+	function toggleCapture() {
+		if (capturing) {
+			interaction.activateDefaultTool();
+			return;
+		}
+		// Closes the selection's menu, whose extract shortcut would also fire on the captured area.
+		selection.clear();
+		interaction.activateTool(SNAPSHOT_TOOL);
+	}
+	useReadingCommand("capture-area", toggleCapture);
 	const zoom = useStage();
 	const zoomLevel = useStageState(state => state.zoomLevel);
 	const currentPage = useStageState(state => state.currentPageIndex + 1);
@@ -90,19 +119,41 @@ export default function PdfToolbar({ pinned }: PdfToolbarProps) {
 				gap="md"
 				px="sm"
 				py="xs"
-				wrap="nowrap"
+				maw="100%"
+				justify="center"
 				style={{
 					pointerEvents: "auto",
 					borderRadius: "var(--mantine-radius-md)",
 					boxShadow: "var(--mantine-shadow-md)",
 					border: "1px solid var(--mantine-color-default-border)",
 					backgroundColor: "var(--mantine-color-body)",
-					transform: pinned
-						? "translateY(0)"
-						: `translateY(calc(100% + var(--mantine-spacing-md) + ${SAFE_AREA_BOTTOM}))`,
+					transform:
+						pinned || capturing
+							? "translateY(0)"
+							: `translateY(calc(100% + var(--mantine-spacing-md) + ${SAFE_AREA_BOTTOM}))`,
 					transitionProperty: "transform",
 					transitionDuration: "var(--app-shell-transition-duration)",
 				}}>
+				<AppTooltip
+					touch
+					label={capturing ? "Cancel capture" : "Capture area"}
+					shortcut={CAPTURE_AREA_SHORTCUT}>
+					<ActionIcon
+						aria-label={
+							capturing ? "Cancel capture" : "Capture area"
+						}
+						variant="subtle"
+						size="lg"
+						onClick={toggleCapture}>
+						{capturing ? (
+							<CloseIcon size={18} />
+						) : (
+							<CaptureAreaIcon size={18} />
+						)}
+					</ActionIcon>
+				</AppTooltip>
+				{draftActions}
+				<Divider orientation="vertical" />
 				<Group gap={4} wrap="nowrap">
 					<TextInput
 						size="xs"
@@ -131,7 +182,7 @@ export default function PdfToolbar({ pinned }: PdfToolbarProps) {
 							variant="subtle"
 							size="lg"
 							onClick={() => zoom.zoomOut()}>
-							<MinusIcon size={18} />
+							<DecreaseIcon size={18} />
 						</ActionIcon>
 					</AppTooltip>
 					<NumberInput
@@ -157,7 +208,7 @@ export default function PdfToolbar({ pinned }: PdfToolbarProps) {
 							variant="subtle"
 							size="lg"
 							onClick={() => zoom.zoomIn()}>
-							<PlusIcon size={18} />
+							<IncreaseIcon size={18} />
 						</ActionIcon>
 					</AppTooltip>
 				</Group>

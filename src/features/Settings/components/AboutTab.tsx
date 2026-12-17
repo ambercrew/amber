@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Group, Stack, Text } from "@mantine/core";
 import {
-	BugIcon,
-	DiscordLogoIcon,
-	GithubLogoIcon,
-	GlobeIcon,
-} from "@phosphor-icons/react";
+	BugReportIcon,
+	DiscordIcon,
+	GithubIcon,
+	WebsiteIcon,
+} from "../../../config/icons";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAppVersion } from "../../../utils/tauriUtils";
 
@@ -34,7 +34,7 @@ function AboutTab() {
 				<Text size="sm">Feedback</Text>
 				<Button
 					variant="default"
-					leftSection={<BugIcon />}
+					leftSection={<BugReportIcon />}
 					onClick={() => void openUrl(FEEDBACK_URL)}>
 					Send feedback
 				</Button>
@@ -47,19 +47,19 @@ function AboutTab() {
 				<Group gap="sm">
 					<Button
 						variant="default"
-						leftSection={<GlobeIcon />}
+						leftSection={<WebsiteIcon />}
 						onClick={() => void openUrl(WEBSITE_URL)}>
 						Website
 					</Button>
 					<Button
 						variant="default"
-						leftSection={<DiscordLogoIcon />}
+						leftSection={<DiscordIcon />}
 						onClick={() => void openUrl(DISCORD_URL)}>
 						Discord
 					</Button>
 					<Button
 						variant="default"
-						leftSection={<GithubLogoIcon />}
+						leftSection={<GithubIcon />}
 						onClick={() => void openUrl(GITHUB_URL)}>
 						GitHub
 					</Button>

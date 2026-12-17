@@ -22,10 +22,7 @@ import {
 	useTree,
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
-import {
-	ArrowsInLineVerticalIcon,
-	ArrowsOutLineVerticalIcon,
-} from "@phosphor-icons/react";
+import { CollapseAllIcon, ExpandAllIcon } from "../../config/icons";
 import AppTooltip from "../AppTooltip/AppTooltip";
 import DisclosureCaret from "../DisclosureCaret/DisclosureCaret";
 import { useRowIndexes } from "../VirtualTree/useRowIndexes";
@@ -273,7 +270,7 @@ function EntryTreeView({
 							variant="subtle"
 							aria-label="Expand all"
 							onClick={() => setAllExpanded(true)}>
-							<ArrowsOutLineVerticalIcon size={CARET_SIZE} />
+							<ExpandAllIcon size={CARET_SIZE} />
 						</ActionIcon>
 					</AppTooltip>
 					<AppTooltip label="Collapse all">
@@ -281,7 +278,7 @@ function EntryTreeView({
 							variant="subtle"
 							aria-label="Collapse all"
 							onClick={() => setAllExpanded(false)}>
-							<ArrowsInLineVerticalIcon size={CARET_SIZE} />
+							<CollapseAllIcon size={CARET_SIZE} />
 						</ActionIcon>
 					</AppTooltip>
 				</Group>

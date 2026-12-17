@@ -1,5 +1,6 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getLearningAssetSplitContent } from "../../../../api/elements/api/elementsApi";
 import SplitSlot from "../../../../features/ElementViewer/LearningAssetView/SplitSlot";
 import {
 	ReaderCore,
@@ -29,7 +30,10 @@ vi.mock("../../../../features/ElementViewer/components/ElementEditor", () => ({
 	},
 }));
 
-function renderSlot(mounted: boolean) {
+function renderSlot(
+	mounted: boolean,
+	overrides: Partial<SplitStackWiring> = {},
+) {
 	const core = {
 		learningAssetId: "asset",
 		mountedSeqs: new Set(mounted ? [1] : []),
@@ -37,6 +41,7 @@ function renderSlot(mounted: boolean) {
 		anchors: { trackCursor: vi.fn(), setMenuAnchor: vi.fn() },
 	} as unknown as ReaderCore;
 	const wiring: SplitStackWiring = {
+		opened: true,
 		contentWidth: 100,
 		containerRef: vi.fn(),
 		slotRef: () => vi.fn(),
@@ -45,6 +50,8 @@ function renderSlot(mounted: boolean) {
 		splitBoxRef: () => vi.fn(),
 		notifyContentReady: vi.fn(),
 		notifySplitSaved: vi.fn(),
+		notifySplitLoadFailed: vi.fn(),
+		...overrides,
 	};
 	return (
 		<ReaderCoreContext value={core}>
@@ -84,5 +91,45 @@ describe("SplitSlot", () => {
 		// Assert
 
 		expect(editorProps.current?.initialContent).toBe("edited");
+	});
+
+	it("Should report the failed load before mounting the empty editor when the content can't be loaded", async () => {
+		// Arrange
+
+		vi.mocked(getLearningAssetSplitContent).mockRejectedValueOnce(
+			new Error("busy"),
+		);
+		const notifySplitLoadFailed = vi.fn(() =>
+			expect(editorProps.current).toBeNull(),
+		);
+
+		// Act
+
+		render(renderSlot(true, { notifySplitLoadFailed }));
+
+		// Assert
+
+		await waitFor(() =>
+			expect(editorProps.current?.initialContent).toBe(""),
+		);
+		expect(notifySplitLoadFailed).toHaveBeenCalledWith(1);
+	});
+
+	it("Should tell what was saved when an edit is saved", async () => {
+		// Arrange
+
+		const notifySplitSaved = vi.fn();
+		render(renderSlot(true, { notifySplitSaved }));
+		await waitFor(() => expect(editorProps.current).not.toBeNull());
+
+		// Act
+
+		await act(async () => {
+			await editorProps.current!.onChange("edited");
+		});
+
+		// Assert
+
+		expect(notifySplitSaved).toHaveBeenCalledWith(1, "edited");
 	});
 });

@@ -894,6 +894,7 @@ mod tests {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
             content: String::new(),
+            pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
 
@@ -927,6 +928,7 @@ mod tests {
                 ..dto_meta(None)
             },
             content: r#"{"root":{"children":[{"type":"paragraph","children":[{"type":"text","text":"Cell biology"}]}]}}"#.into(),
+            pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
 
@@ -958,6 +960,7 @@ mod tests {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
             content: String::new(),
+            pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
 
@@ -1076,6 +1079,7 @@ mod tests {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
             content: String::new(),
+            pdf_regions: Vec::new(),
         };
         let extract_id = dto.id;
 
@@ -1115,6 +1119,7 @@ mod tests {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
             content: String::new(),
+            pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
 
@@ -1373,6 +1378,7 @@ mod tests {
             id: Uuid::new_v4(),
             meta: dto_meta(Some(parent_id)),
             content: String::new(),
+            pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
 

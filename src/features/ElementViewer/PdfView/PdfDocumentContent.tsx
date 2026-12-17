@@ -20,8 +20,11 @@ import PdfScrollbar from "./core/PdfScrollbar";
 import PdfStatus from "./core/PdfStatus";
 import PdfHighlightsProvider from "./highlights/PdfHighlightsProvider";
 import PdfSourceReveal from "./highlights/PdfSourceReveal";
+import PdfCaptureMenu from "./highlights/PdfCaptureMenu";
 import PdfSelectionMenu from "./highlights/PdfSelectionMenu";
 import { usePdfHighlightRemoval } from "./highlights/usePdfHighlightRemoval";
+import { usePdfCollectedPieceReveal } from "./highlights/usePdfCollectedPieceReveal";
+import { usePdfCollectedPiecesCommit } from "./highlights/usePdfCollectedPiecesCommit";
 import PdfMarksProvider from "./marks/PdfMarksProvider";
 import PdfMarksScrollbar from "./marks/PdfMarksScrollbar";
 import { usePdfOutline } from "./outline/usePdfOutline";
@@ -90,7 +93,6 @@ function LoadedPdfDocument({
 			initialViewPosition={resume?.pdfViewPosition}
 			onLeave={underReview ? handleLeave : undefined}>
 			<PdfHighlightsProvider learningAssetId={learningAssetId}>
-				<PdfSourceReveal />
 				<PdfReadPointProvider>
 					<PdfMarksProvider>
 						<PdfReader />
@@ -104,6 +106,8 @@ function LoadedPdfDocument({
 function PdfReader() {
 	usePdfFindInPage();
 	usePdfOutline();
+	usePdfCollectedPiecesCommit();
+	usePdfCollectedPieceReveal();
 	const { pendingRemoval, requestRemoval, confirmRemoval, cancelRemoval } =
 		usePdfHighlightRemoval();
 	const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -145,7 +149,9 @@ function PdfReader() {
 						<>
 							<PdfScrollbar hovered={hovered} />
 							<SelectionHandles />
+							<PdfCaptureMenu />
 							<PdfSelectionMenu
+								container={frame}
 								onConfirmRemoval={requestRemoval}
 							/>
 						</>
@@ -159,7 +165,7 @@ function PdfReader() {
 				onConfirm={confirmRemoval}
 				onClose={cancelRemoval}
 			/>
-			<PdfToolbar pinned={pinned} />
+			<PdfToolbar pinned={pinned} draftActions={<PdfSourceReveal />} />
 			<PdfMarksScrollbar container={frame} />
 		</div>
 	);

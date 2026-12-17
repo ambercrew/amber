@@ -1,6 +1,6 @@
 import { ActionIcon, Badge } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
-import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
+import { ResetIcon } from "../../../config/icons";
 import { useEffect, useRef, useState } from "react";
 import { setElementNameSource } from "../../../api/elements/api/elementsApi";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
@@ -99,7 +99,7 @@ function ElementNameField({
 								color="gray"
 								aria-label="Reset to automatic name"
 								onClick={handleReset}>
-								<ArrowCounterClockwiseIcon size={16} />
+								<ResetIcon size={16} />
 							</ActionIcon>
 						</AppTooltip>
 					)

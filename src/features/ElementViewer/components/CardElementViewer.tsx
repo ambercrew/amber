@@ -1,7 +1,11 @@
 import { useMemo } from "react";
 import { useLocation } from "react-router";
 import { Alert, Container, Divider, Group, Stack, Text } from "@mantine/core";
-import { QuestionIcon, CheckCircleIcon, InfoIcon } from "@phosphor-icons/react";
+import {
+	CardBackIcon,
+	CardFrontIcon,
+	InformationIcon,
+} from "../../../config/icons";
 import ContentOriginPanel from "./ContentOriginPanel";
 import ElementEditor from "./ElementEditor";
 import SearchHighlightPlugin from "../../../components/Editor/plugins/SearchHighlightPlugin/SearchHighlightPlugin";
@@ -63,7 +67,7 @@ export default function CardElementViewer({
 		<Container {...containerProps} py="lg">
 			<Stack key={`card-${elementId.id}-${refreshCount}`} gap="xl">
 				{fromAnki && !inReview && (
-					<Alert variant="light" icon={<InfoIcon />} p="xs">
+					<Alert variant="light" icon={<InformationIcon />} p="xs">
 						<Text size="sm">
 							Imported from Anki. Edit this card in Anki: changes
 							made here are replaced when its note changes there.
@@ -72,7 +76,7 @@ export default function CardElementViewer({
 				)}
 				<Stack gap="md">
 					<Group gap="xs">
-						<QuestionIcon size={18} />
+						<CardFrontIcon size={18} />
 						<Text size="sm" c="dimmed" tt="uppercase">
 							Front
 						</Text>
@@ -98,7 +102,7 @@ export default function CardElementViewer({
 				<Divider />
 				<Stack gap="md">
 					<Group gap="xs">
-						<CheckCircleIcon size={18} />
+						<CardBackIcon size={18} />
 						<Text size="sm" c="dimmed" tt="uppercase">
 							Back
 						</Text>

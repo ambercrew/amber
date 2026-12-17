@@ -12,7 +12,7 @@ import {
 	TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { GoogleLogoIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { ErrorIcon, GoogleIcon } from "../../../config/icons";
 import { useNavigate } from "react-router";
 import AppModal from "../../../components/AppModal/AppModal";
 import useApi from "../../../hooks/useApi";
@@ -116,7 +116,7 @@ function SignInTab({ onSuccess }: { onSuccess: () => void }) {
 		<form onSubmit={form.onSubmit(values => void handleSubmit(values))}>
 			<Stack gap="sm" mt="md">
 				{errorMessage && (
-					<Alert color="red" icon={<WarningCircleIcon />}>
+					<Alert color="red" icon={<ErrorIcon />}>
 						{errorMessage}
 					</Alert>
 				)}
@@ -141,7 +141,7 @@ function SignInTab({ onSuccess }: { onSuccess: () => void }) {
 				<Button
 					type="button"
 					variant="default"
-					leftSection={<GoogleLogoIcon />}
+					leftSection={<GoogleIcon />}
 					loading={isSendingRequest}
 					onClick={() => void handleGoogleSignIn()}
 					fullWidth>
@@ -207,7 +207,7 @@ function SignUpTab({ onSuccess }: { onSuccess: () => void }) {
 		<form onSubmit={form.onSubmit(values => void handleSubmit(values))}>
 			<Stack gap="sm" mt="md">
 				{errorMessage && (
-					<Alert color="red" icon={<WarningCircleIcon />}>
+					<Alert color="red" icon={<ErrorIcon />}>
 						{errorMessage}
 					</Alert>
 				)}
@@ -272,7 +272,7 @@ function SignUpTab({ onSuccess }: { onSuccess: () => void }) {
 				<Button
 					type="button"
 					variant="default"
-					leftSection={<GoogleLogoIcon />}
+					leftSection={<GoogleIcon />}
 					loading={isSendingRequest}
 					onClick={() => void handleGoogleSignIn()}
 					fullWidth>

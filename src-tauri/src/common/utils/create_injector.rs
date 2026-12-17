@@ -92,7 +92,9 @@ use crate::elements::services::implementations::default_element_details_service:
 use crate::elements::services::implementations::default_element_index_service::DefaultElementIndexService;
 use crate::elements::services::implementations::default_element_move_service::DefaultElementMoveService;
 use crate::elements::services::implementations::default_element_tree_service::DefaultElementTreeService;
+use crate::elements::services::implementations::default_pdf_highlights_service::DefaultPdfHighlightsService;
 use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+use crate::elements::services::pdf_highlights_service::PdfHighlightsService;
 use crate::elements::services::priority_service::PriorityService;
 use crate::infrastructure::clients::amber_backend_http_client::AmberBackendHttpClient;
 use crate::infrastructure::managers::sqlite::sqlite_database_connection_manager::SqliteDatabaseConnectionManager;
@@ -392,6 +394,11 @@ pub async fn create_injector<R: tauri::Runtime>(
     register_scope!(injector, dyn ElementTreeService, DefaultElementTreeService);
     register_scope!(injector, dyn ElementMoveService, DefaultElementMoveService);
     register_scope!(injector, dyn PriorityService, DefaultPriorityService);
+    register_scope!(
+        injector,
+        dyn PdfHighlightsService,
+        DefaultPdfHighlightsService
+    );
     register_scope!(
         injector,
         dyn ElementDetailsService,

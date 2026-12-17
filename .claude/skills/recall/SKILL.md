@@ -149,7 +149,9 @@ after typing for drafts. Only the attempts that aren't the objects last saved ar
 - **Typography:** the anchor is inside Mantine's `Typography`, which spaces every `<p>` and `<h3>` as
   prose, so `RecallCheckpointCard.module.css` resets that inside the card.
 - **Blur:** while the reader writes, every mounted split's root is blurred (`blurText` →
-  `textBlurred`, applied by `useBlurredText`). That's only while writing, never on reopening.
+  `textBlurred`, applied by `useBlurredText`). That's only while writing, never on reopening. What's
+  painted over the text, like the collected pieces' boxes (`CollectOverlay`) and find in page's matches (`SearchOverlay`), isn't in the root, so it
+  blurs itself with `textBlurStyle`.
     - Writing ends on Esc, or on a click outside the card (`useClickOutside` on `mousedown`/`click`, as
       a `touchstart` also starts a scroll). It doesn't end on blur, which the card's own buttons cause.
     - "Try again" focuses the box a frame later, as the accordion panel shows only then.
@@ -193,7 +195,8 @@ after typing for drafts. Only the attempts that aren't the objects last saved ar
 
 ### Look and accessibility
 
-- **Icons:** every recall icon is `RecallIcon` (`config/icons.ts`) or a tone glyph in a light,
+- **Icons:** every recall icon is `RecallIcon` or a tone glyph (`RecalledIcon`, `PartlyRecalledIcon`,
+  `MissedIcon`), all from `config/icons.ts`, in a light,
   circular `ThemeIcon` with `toneIconTint` or `RECALL_ICON_TINT` (Mantine's light background barely shows on the card).
   Glyphs are `THEME_ICON_GLYPH_SIZE` of their icon. Use Mantine sizes and relative units, not pixels.
 - **Gutter marker:** the card's lightbulb icon (simple enough to read at gutter size, unlike the brain it replaced), one look for every point, as its menu labels each one. The menu (`shadow="md"`, like the app's other menus) shows each point's tone icon by its first line, as the card's rows do.

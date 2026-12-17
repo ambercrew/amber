@@ -5,11 +5,17 @@ import {
 	$getSelection,
 	$isNodeSelection,
 	$isRangeSelection,
+	type LexicalNode,
 } from "lexical";
 
 interface CursorTrackerPluginProps {
 	/** Called with the top-level block index containing the caret. */
 	onCursorMove: (blockIndex: number) => void;
+}
+
+/** The index of the block holding `node`; `null` for the root itself, e.g. a press in the gap between blocks. */
+function $blockIndexOf(node: LexicalNode): number | null {
+	return node.getTopLevelElement()?.getIndexWithinParent() ?? null;
 }
 
 /**
@@ -25,22 +31,13 @@ export default function CursorTrackerPlugin({
 		return editor.registerUpdateListener(({ editorState }) => {
 			editorState.read(() => {
 				const selection = $getSelection();
-				if ($isRangeSelection(selection)) {
-					const blockIndex = selection.focus
-						.getNode()
-						.getTopLevelElementOrThrow()
-						.getIndexWithinParent();
-					onCursorMove(blockIndex);
-					return;
-				}
-				if ($isNodeSelection(selection)) {
-					const node = selection.getNodes()[0];
-					if (!node) return;
-					const blockIndex = node
-						.getTopLevelElementOrThrow()
-						.getIndexWithinParent();
-					onCursorMove(blockIndex);
-				}
+				const node = $isRangeSelection(selection)
+					? selection.focus.getNode()
+					: $isNodeSelection(selection)
+						? selection.getNodes()[0]
+						: undefined;
+				const blockIndex = node ? $blockIndexOf(node) : null;
+				if (blockIndex !== null) onCursorMove(blockIndex);
 			});
 		});
 	}, [editor, onCursorMove]);
@@ -51,11 +48,8 @@ export default function CursorTrackerPlugin({
 		function handleContextMenu(event: MouseEvent) {
 			editor.read(() => {
 				const node = $getNearestNodeFromDOMNode(event.target as Node);
-				if (!node) return;
-				const blockIndex = node
-					.getTopLevelElementOrThrow()
-					.getIndexWithinParent();
-				onCursorMove(blockIndex);
+				const blockIndex = node ? $blockIndexOf(node) : null;
+				if (blockIndex !== null) onCursorMove(blockIndex);
 			});
 		}
 

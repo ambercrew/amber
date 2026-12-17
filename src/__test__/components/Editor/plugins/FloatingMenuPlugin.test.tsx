@@ -560,6 +560,42 @@ describe("FloatingMenuPlugin", () => {
 		expect(getMenuPaper()).toHaveStyle({ visibility: "visible" });
 	});
 
+	it("Should hide while the selection is extended with the keyboard, then open once it pauses", async () => {
+		// Arrange
+
+		const { editor } = renderPlugin([makeButton()]);
+		await setTextAndSelectAll(editor, "Hello world");
+		vi.useFakeTimers();
+
+		// Act
+
+		fireEvent.keyDown(document, { key: "ArrowLeft", shiftKey: true });
+		selectRange(editor, 0, 10);
+
+		// Assert
+
+		expect(getMenuPaper()).toHaveStyle({ visibility: "hidden" });
+		await act(() => vi.advanceTimersByTimeAsync(300));
+		expect(getMenuPaper()).toHaveStyle({ visibility: "visible" });
+		vi.useRealTimers();
+	});
+
+	it("Should stay open when a shortcut leaves the selection as it was", async () => {
+		// Arrange
+
+		const { editor } = renderPlugin([makeButton()]);
+		await setTextAndSelectAll(editor, "Hello world");
+
+		// Act
+
+		fireEvent.keyDown(document, { key: "y", ctrlKey: true });
+		selectRange(editor, 0, 11);
+
+		// Assert
+
+		expect(getMenuPaper()).toHaveStyle({ visibility: "visible" });
+	});
+
 	it("Should hide while a single click starts a new selection", async () => {
 		// Arrange
 

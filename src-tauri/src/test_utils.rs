@@ -40,7 +40,7 @@ pub async fn create_temp_directory() -> PathBuf {
     path
 }
 
-/// A test injector's temp directory, removed when the injector drops it.
+/// Best-effort cleanup of a test injector's temp directory; close file-backed pools before dropping it.
 struct TestDirectory(PathBuf);
 
 impl Drop for TestDirectory {
@@ -150,7 +150,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn create_file_backed_test_injector_injector_dropped_removes_its_directory() {
+    async fn create_file_backed_test_injector_closed_pool_drop_removes_directory() {
         // Arrange
 
         let injector = create_file_backed_test_injector().await;
@@ -164,6 +164,14 @@ mod tests {
 
         // Act
 
+        // SQLx closes asynchronously; Windows cannot remove a database while its connections are open.
+        injector
+            .singleton::<DbPool>()
+            .unwrap()
+            .pool()
+            .await
+            .close()
+            .await;
         drop(injector);
 
         // Assert

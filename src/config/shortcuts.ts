@@ -74,7 +74,12 @@ export const CREATE_EXTRACT_SHORTCUT = "mod+shift+X";
 export const CREATE_CLOZE_SHORTCUT = "mod+shift+C";
 export const OPEN_HIGHLIGHT_SHORTCUT = "mod+shift+O";
 export const REMOVE_HIGHLIGHT_SHORTCUT = "mod+shift+H";
+export const COLLECT_SELECTION_SHORTCUT = "mod+shift+Y";
+export const CREATE_COLLECTED_EXTRACT_SHORTCUT = "mod+shift+Enter";
 export const SLASH_MENU_SHORTCUT = "/";
+
+// PDF view
+export const CAPTURE_AREA_SHORTCUT = "mod+shift+K";
 
 // Image occlusion editor
 export const OCCLUSION_SELECT_TOOL_SHORTCUT = "V";

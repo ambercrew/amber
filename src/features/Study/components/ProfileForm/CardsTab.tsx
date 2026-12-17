@@ -12,7 +12,7 @@ import {
 	TextInput,
 } from "@mantine/core";
 import { UseFormReturnType } from "@mantine/form";
-import { MagicWandIcon } from "@phosphor-icons/react";
+import { OptimizeIcon } from "../../../../config/icons";
 import { FsrsVersion } from "../../../../api/study/dto/fsrsVersion";
 import FieldLabel from "../../../../components/FieldLabel/FieldLabel";
 import {
@@ -231,7 +231,7 @@ function CardsTab({ form, optimization }: CardsTabProps) {
 							type="button"
 							variant="default"
 							size="xs"
-							leftSection={<MagicWandIcon />}
+							leftSection={<OptimizeIcon />}
 							loading={optimization.isOptimizing}
 							onClick={() => void optimization.optimize()}>
 							Optimize

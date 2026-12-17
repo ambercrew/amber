@@ -70,18 +70,16 @@ jobs:
           - platform: "ubuntu-24.04"
             args: ""
             # Linux builds with the CEF runtime, bundled by a source-built Tauri
-            # CLI with a pinned AppImage script. See the install step below.
+            # CLI. See the install step below.
             tauriScript: "cargo tauri"
           - platform: "windows-latest"
             args: ""
 
     runs-on: ${{ matrix.platform }}
-    # The `@tauri-apps/cli-v3.0.0-alpha.5` tag, matching the `@tauri-apps/cli` in
+    # The `@tauri-apps/cli-v3.0.0-alpha.7` tag, matching the `@tauri-apps/cli` in
     # package.json; the Linux job builds it from source (see below).
-    # QUICK_SHARUN_REV: the upstream AppImage bundling script v0.16.0 was built with.
     env:
-      TAURI_CLI_REV: 1991873f5e2baa68773f21465f61baa93077498f
-      QUICK_SHARUN_REV: fcfa5b42a69cb88636a284c661f0b0d3309775fe
+      TAURI_CLI_REV: 9d9ca8d622c336acb07342e1511a963f4f1ca4c5
     steps:
       - uses: actions/checkout@v5
       - name: setup node
@@ -113,24 +111,15 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-tauri
-          key: cargo-tauri-${{ runner.os }}-${{ env.TAURI_CLI_REV }}-${{ env.QUICK_SHARUN_REV }}-no-angle
+          key: cargo-tauri-${{ runner.os }}-${{ env.TAURI_CLI_REV }}
 
       - name: install tauri CLI from source (ubuntu only)
         if: matrix.platform == 'ubuntu-24.04' && steps.tauri-cli-cache.outputs.cache-hit != 'true'
-        # The bundler downloads quick-sharun.sh from a moving branch of a stale fork (which drops the NSS
-        # modules CEF needs); pin it to the upstream commit v0.16.0 was built with.
         # --force: rust-cache also restores ~/.cargo/bin, which may hold a stale cargo-tauri.
         run: |
           src="$RUNNER_TEMP/tauri"
           git clone --filter=blob:none https://github.com/tauri-apps/tauri "$src"
           git -C "$src" checkout "$TAURI_CLI_REV"
-          f="$src/crates/tauri-bundler/src/bundle/linux/appimage/sharun_cef.rs"
-          sed -i "s|[A-Za-z]*/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh|pkgforge-dev/Anylinux-AppImages/$QUICK_SHARUN_REV/useful-tools/quick-sharun.sh|" "$f"
-          grep -q "pkgforge-dev/Anylinux-AppImages/$QUICK_SHARUN_REV/useful-tools/quick-sharun.sh" "$f"
-          # TODO: (Next three lines) CEF 152+ builds ANGLE into libcef.so, but the Linux bundlers still copy its old files; drop once tauri#16338 lands.
-          linux="$src/crates/tauri-bundler/src/bundle/linux"
-          sed -i -e '/^\s*\/\/ ANGLE support$/d' -e '/^\s*"libEGL\.so",$/d' -e '/^\s*"libGLESv2\.so",$/d' "$f" "$linux/debian.rs" "$linux/rpm.rs"
-          ! grep -q 'libEGL\|libGLESv2' "$f" "$linux/debian.rs" "$linux/rpm.rs"
           cargo install --path "$src/crates/tauri-cli" --locked --force
 
       - name: install protoc

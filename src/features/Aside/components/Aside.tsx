@@ -1,5 +1,8 @@
-import { InfoIcon, ListBulletsIcon } from "@phosphor-icons/react";
-import { AiIcon } from "../../../config/icons";
+import {
+	AiIcon,
+	InformationIcon,
+	TableOfContentsIcon,
+} from "../../../config/icons";
 import { useWindowEvent } from "@mantine/hooks";
 import { useSidebarTab } from "../../../components/CollapsibleSidebar/useSidebarTab";
 import { useFocusRequested } from "../../../hooks/useFocusRequest";
@@ -48,13 +51,13 @@ function Aside({ onCollapse, onExpand, onToggle }: AsideProps) {
 		{
 			value: "tableOfContents",
 			title: "Table of contents",
-			icon: <ListBulletsIcon size={16} />,
+			icon: <TableOfContentsIcon size={16} />,
 			panel: <TableOfContentsPanel onCollapse={onCollapse} />,
 		},
 		{
 			value: "info",
 			title: "Element info",
-			icon: <InfoIcon size={16} />,
+			icon: <InformationIcon size={16} />,
 			panel: <ElementInfoPanel />,
 		},
 	];

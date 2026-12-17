@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Group, Menu, Text } from "@mantine/core";
 import {
-	BookmarkSimpleIcon,
-	CaretDownIcon,
-	PlusIcon,
-	XIcon,
-} from "@phosphor-icons/react";
+	AddIcon,
+	CloseIcon,
+	DropdownIcon,
+	SavedSearchIcon,
+} from "../../config/icons";
 import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
 import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
 import {
@@ -178,8 +178,8 @@ export default function SavedSearchSelector({
 							}>
 							<Button
 								variant="default"
-								leftSection={<BookmarkSimpleIcon size={16} />}
-								rightSection={<CaretDownIcon size={14} />}>
+								leftSection={<SavedSearchIcon size={16} />}
+								rightSection={<DropdownIcon size={14} />}>
 								<Group gap={6} wrap="nowrap">
 									<Text truncate maw={200}>
 										{loadedSavedSearch?.name ??
@@ -213,7 +213,7 @@ export default function SavedSearchSelector({
 						))}
 						<Menu.Divider />
 						<Menu.Item
-							leftSection={<PlusIcon size={14} />}
+							leftSection={<AddIcon size={14} />}
 							onClick={() => {
 								setMenuOpened(false);
 								setIsSaveModalOpen(true);
@@ -222,7 +222,7 @@ export default function SavedSearchSelector({
 						</Menu.Item>
 						{loadedSavedSearchId !== null && (
 							<Menu.Item
-								leftSection={<XIcon size={14} />}
+								leftSection={<CloseIcon size={14} />}
 								onClick={handleClear}>
 								Unload saved search
 							</Menu.Item>

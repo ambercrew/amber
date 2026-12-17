@@ -19,11 +19,16 @@ function placedAt(y: number, placement: "top" | "bottom") {
 	});
 }
 
-function flipBoundary() {
+/** What `flip` was given for a menu `height` px tall. */
+function flipOptions(height = 100) {
 	const middleware = vi.mocked(computePosition).mock.lastCall?.[2]
 		?.middleware as Middleware[];
 	const flip = middleware.find(item => item.name === "flip");
-	return (flip?.options as { boundary?: unknown }).boundary;
+	const options = flip?.options as (state: object) => {
+		boundary?: unknown;
+		padding: { bottom: number };
+	};
+	return options({ rects: { floating: { height } } });
 }
 
 describe("useFloatingMenuPosition", () => {
@@ -59,7 +64,7 @@ describe("useFloatingMenuPosition", () => {
 		);
 	}
 
-	async function renderOpen(onRender = () => {}) {
+	async function renderOpen(onRender = () => {}, growing = false) {
 		const rendered = renderHook(
 			() => {
 				onRender();
@@ -68,6 +73,7 @@ describe("useFloatingMenuPosition", () => {
 					floating,
 					reference,
 					placement: "bottom",
+					growing,
 				});
 			},
 			{ wrapper },
@@ -75,6 +81,40 @@ describe("useFloatingMenuPosition", () => {
 		await act(async () => {});
 		return rendered;
 	}
+
+	it("Should measure the room beside the reference before shifting when a tall menu is placed", async () => {
+		// Arrange
+
+		placedAt(40, "bottom");
+
+		// Act
+
+		await renderOpen();
+
+		// Assert
+
+		const names = (
+			vi.mocked(computePosition).mock.lastCall?.[2]
+				?.middleware as Middleware[]
+		).map(({ name }) => name);
+		expect(names.indexOf("size")).toBeLessThan(names.indexOf("shift"));
+	});
+
+	it("Should pick the same side whatever its height when the menu may grow", async () => {
+		// Arrange
+
+		placedAt(40, "bottom");
+
+		// Act
+
+		await renderOpen(undefined, true);
+
+		// Assert
+
+		const heightNeeded = (height: number) =>
+			height + flipOptions(height).padding.bottom;
+		expect(heightNeeded(100)).toBe(heightNeeded(300));
+	});
 
 	it("Should flip against the visible area when the reference is in the main content area", async () => {
 		// Arrange
@@ -87,7 +127,7 @@ describe("useFloatingMenuPosition", () => {
 
 		// Assert
 
-		expect(flipBoundary()).toBe(visibleArea);
+		expect(flipOptions().boundary).toBe(visibleArea);
 	});
 
 	it("Should flip against its clipping ancestors when the reference is outside the main content area", async () => {
@@ -102,7 +142,7 @@ describe("useFloatingMenuPosition", () => {
 
 		// Assert
 
-		expect(flipBoundary()).toBe("clippingAncestors");
+		expect(flipOptions().boundary).toBe("clippingAncestors");
 	});
 
 	it("Should move the menu without rendering again when the page scrolls", async () => {

@@ -14,11 +14,7 @@ import {
 	TextInput,
 	Title,
 } from "@mantine/core";
-import {
-	CaretDownIcon,
-	CaretRightIcon,
-	MagnifyingGlassIcon,
-} from "@phosphor-icons/react";
+import { CollapsedIcon, ExpandedIcon, SearchIcon } from "../../../config/icons";
 import AppModal from "../../../components/AppModal/AppModal";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -169,6 +165,10 @@ const CONTEXT_SECTIONS: ContextSection[] = [
 			{
 				shortcuts: [keys.CREATE_CLOZE_SHORTCUT],
 				description: "Create cloze from the selection",
+			},
+			{
+				shortcuts: [keys.COLLECT_SELECTION_SHORTCUT],
+				description: "Collect the selection as a piece of one extract",
 			},
 			{
 				shortcuts: [keys.OPEN_HIGHLIGHT_SHORTCUT],
@@ -452,9 +452,9 @@ function ShortcutSectionTable({ section, query }: ShortcutSectionTableProps) {
 							justify="flex-start"
 							leftSection={
 								standardOpened ? (
-									<CaretDownIcon />
+									<ExpandedIcon />
 								) : (
-									<CaretRightIcon />
+									<CollapsedIcon />
 								)
 							}
 							aria-expanded={standardOpened}
@@ -508,7 +508,7 @@ function ShortcutsModal() {
 				data-autofocus
 				placeholder="Search shortcuts"
 				aria-label="Search shortcuts"
-				leftSection={<MagnifyingGlassIcon />}
+				leftSection={<SearchIcon />}
 				value={query}
 				onChange={event => setQuery(event.currentTarget.value)}
 				mb="xs"

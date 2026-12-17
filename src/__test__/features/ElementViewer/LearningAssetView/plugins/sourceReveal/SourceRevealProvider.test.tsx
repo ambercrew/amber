@@ -7,7 +7,7 @@ import {
 	ReaderCore,
 	ReaderCoreContext,
 } from "../../../../../../features/ElementViewer/LearningAssetView/core/readerCoreContext";
-import { findLearningAssetHighlight } from "../../../../../../api/elements/api/elementsApi";
+import { findLearningAssetHighlights } from "../../../../../../api/elements/api/elementsApi";
 import { ReadingPosition } from "../../../../../../types/elements/readingPosition";
 import { spotNavigationState } from "../../../../../../types/elements/spotNavigationState";
 
@@ -33,8 +33,8 @@ describe("SourceRevealProvider", () => {
 	it("Should scroll to the highlight's split when navigate changes while the lookup runs", async () => {
 		// Arrange
 
-		let resolve: (position: ReadingPosition) => void = () => {};
-		vi.mocked(findLearningAssetHighlight).mockReturnValue(
+		let resolve: (positions: ReadingPosition[]) => void = () => {};
+		vi.mocked(findLearningAssetHighlights).mockReturnValue(
 			new Promise(r => (resolve = r)),
 		);
 		const firstNavigate = vi.fn();
@@ -44,11 +44,16 @@ describe("SourceRevealProvider", () => {
 
 		// Act
 
-		await act(async () => resolve({ split: 3, block: 7 }));
+		await act(async () =>
+			resolve([
+				{ split: 3, block: 7 },
+				{ split: 5, block: 0 },
+			]),
+		);
 
 		// Assert
 
-		expect(findLearningAssetHighlight).toHaveBeenCalledWith(
+		expect(findLearningAssetHighlights).toHaveBeenCalledWith(
 			"asset-1",
 			"card-1",
 		);

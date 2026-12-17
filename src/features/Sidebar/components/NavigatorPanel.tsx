@@ -7,8 +7,7 @@ import {
 	NavLink,
 	Stack,
 } from "@mantine/core";
-import { PlusSquareIcon } from "@phosphor-icons/react";
-import { BrowserIcon, HomeIcon } from "../../../config/icons";
+import { BrowserIcon, HomeIcon, NewElementIcon } from "../../../config/icons";
 import { Link, useLocation } from "react-router";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -113,7 +112,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 					title="Elements"
 					actions={[
 						{
-							icon: <PlusSquareIcon />,
+							icon: <NewElementIcon />,
 							label: "New element",
 							menu: <CreateElementDropDown elementId={null} />,
 						},

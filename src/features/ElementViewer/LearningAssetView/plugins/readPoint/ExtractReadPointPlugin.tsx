@@ -5,7 +5,7 @@ import { HIGHLIGHT_CREATED_COMMAND } from "../../../../../components/Editor/plug
 import { useSplit } from "../../core/readerCoreContext";
 import { useRecordExtractReadPoint } from "../../../readPoint/readPointContext";
 
-/** Moves the read point to the end of each extract or cloze made in this split. */
+/** Moves the read point to the end of each extract or cloze made in this split; collecting a piece already did for its extract. */
 export default function ExtractReadPointPlugin() {
 	const [editor] = useLexicalComposerContext();
 	const seq = useSplit();
@@ -15,7 +15,8 @@ export default function ExtractReadPointPlugin() {
 			editor.registerCommand(
 				HIGHLIGHT_CREATED_COMMAND,
 				payload => {
-					recordExtractReadPoint(seq, payload.endBlockIndex);
+					if (!payload.existingElement)
+						recordExtractReadPoint(seq, payload.endBlockIndex);
 					return false;
 				},
 				COMMAND_PRIORITY_LOW,

@@ -1,12 +1,12 @@
 import { Button, Group, Menu, Text } from "@mantine/core";
 import {
-	CaretDownIcon,
-	SignInIcon,
-	SignOutIcon,
-	UserCircleGearIcon,
-	UserCircleIcon,
-	UserPlusIcon,
-} from "@phosphor-icons/react";
+	AccountIcon,
+	DropdownIcon,
+	LogInIcon,
+	LogOutIcon,
+	ManageAccountIcon,
+	SignUpIcon,
+} from "../../../config/icons";
 import { useNavigate } from "react-router";
 import { CommandMenuItem } from "../../../commands/CommandMenuItem";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -40,14 +40,14 @@ function AccountMenu() {
 					c="bright"
 					fullWidth
 					justify="flex-start"
-					leftSection={<UserCircleIcon size={18} />}>
+					leftSection={<AccountIcon size={18} />}>
 					<Group gap={4} wrap="nowrap" miw={0}>
 						<Text truncate="end">
 							{(isSignedIn || isSessionEnded) && userInformation
 								? `${userInformation.firstName} ${userInformation.lastName}${accountStatus(isOffline, isSessionEnded)}`
 								: "Sign in"}
 						</Text>
-						<CaretDownIcon size={12} />
+						<DropdownIcon size={12} />
 					</Group>
 				</Button>
 			</Menu.Target>
@@ -55,13 +55,13 @@ function AccountMenu() {
 				{isSignedIn ? (
 					<>
 						<Menu.Item
-							leftSection={<UserCircleGearIcon size={16} />}
+							leftSection={<ManageAccountIcon size={16} />}
 							onClick={() => dispatch(openManageAccountModal())}>
 							Manage account
 						</Menu.Item>
 						<Menu.Item
 							color="red"
-							leftSection={<SignOutIcon size={16} />}
+							leftSection={<LogOutIcon size={16} />}
 							onClick={() => void dispatch(signOut(navigate))}>
 							Sign out
 						</Menu.Item>
@@ -73,7 +73,7 @@ function AccountMenu() {
 				) : (
 					<>
 						<Menu.Item
-							leftSection={<SignInIcon size={16} />}
+							leftSection={<LogInIcon size={16} />}
 							onClick={() => dispatch(openAuthModal("sign-in"))}>
 							{isSessionEnded ? "Sign in again" : "Sign in"}
 						</Menu.Item>
@@ -81,7 +81,7 @@ function AccountMenu() {
 							// Leaves this account's database for the signed-out one.
 							<Menu.Item
 								color="red"
-								leftSection={<SignOutIcon size={16} />}
+								leftSection={<LogOutIcon size={16} />}
 								onClick={() =>
 									void dispatch(signOut(navigate))
 								}>
@@ -89,7 +89,7 @@ function AccountMenu() {
 							</Menu.Item>
 						) : (
 							<Menu.Item
-								leftSection={<UserPlusIcon size={16} />}
+								leftSection={<SignUpIcon size={16} />}
 								onClick={() =>
 									dispatch(openAuthModal("sign-up"))
 								}>

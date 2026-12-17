@@ -8,10 +8,10 @@ import {
 } from "@mantine/core";
 import { ReactNode, useRef } from "react";
 import {
-	CaretDownIcon,
-	CaretUpDownIcon,
-	CaretUpIcon,
-} from "@phosphor-icons/react";
+	SortAscendingIcon,
+	SortDescendingIcon,
+	SortableIcon,
+} from "../../config/icons";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import { ElementId } from "../../types/elements/elementId";
 import { elementKey } from "../../utils/elementKey";
@@ -50,10 +50,10 @@ function SortableTh({
 }: SortableThProps) {
 	const sorted = sort.column === column;
 	const Icon = !sorted
-		? CaretUpDownIcon
+		? SortableIcon
 		: sort.direction === "asc"
-			? CaretUpIcon
-			: CaretDownIcon;
+			? SortAscendingIcon
+			: SortDescendingIcon;
 
 	return (
 		<Table.Th

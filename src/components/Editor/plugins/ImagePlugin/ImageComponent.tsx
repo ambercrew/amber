@@ -11,7 +11,7 @@ import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection"
 import { useLexicalEditable } from "@lexical/react/useLexicalEditable";
 import { calculateZoomLevel } from "@lexical/utils";
 import { Box, Image, Portal, Transition } from "@mantine/core";
-import { ArrowsOutIcon } from "@phosphor-icons/react";
+import { ViewImageIcon } from "../../../../config/icons";
 import {
 	$getNodeByKey,
 	$getSelection,
@@ -262,7 +262,7 @@ export default function ImageComponent({
 													title: "View image",
 													label: "View",
 													showLabel: true,
-													Icon: ArrowsOutIcon,
+													Icon: ViewImageIcon,
 													onClick: openLightbox,
 												},
 											]
