@@ -12,7 +12,10 @@ use crate::elements::dto::create_folder_dto::CreateFolderDto;
 use crate::elements::dto::create_meta_dto::CreateMetaDto;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::services::element_creation_service::ElementCreationService;
+use crate::elements::value_objects::card_content::CardContent;
+use crate::elements::value_objects::card_sides::CardSides;
 use crate::elements::value_objects::element_id::ElementId;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::new_card_due::NewCardDue;
 use crate::elements::value_objects::origin::Origin;
 use crate::image_occlusion::dto::create_image_occlusion_dto::CreateImageOcclusionDto;
@@ -140,6 +143,7 @@ impl DefaultAnkiImportService {
         let mut next_content = || {
             contents
                 .next()
+                .map(LexicalDocument::from)
                 .ok_or(ImportedHtmlConverterError::InvalidResponse)
         };
 
@@ -196,8 +200,10 @@ impl DefaultAnkiImportService {
                         parent: deck_parent,
                         origin: origin(),
                     },
-                    front: next_content()?,
-                    back: next_content()?,
+                    content: CardContent::from_sides(CardSides {
+                        front: next_content()?,
+                        back: next_content()?,
+                    }),
                 });
             }
             let ids: Vec<Uuid> = dtos.iter().map(|dto| dto.id).collect();
@@ -280,6 +286,7 @@ mod tests {
     use crate::elements::services::element_creation_service::{
         ElementCreationError, MockElementCreationService,
     };
+    use crate::elements::value_objects::card_type::CardType;
     use crate::image_occlusion::entities::image_occlusion_card_link::ImageOcclusionCardLink;
     use crate::image_occlusion::repositories::image_occlusion_repository::MockImageOcclusionRepository;
     use crate::image_occlusion::services::image_occlusion_service::MockImageOcclusionService;
@@ -289,11 +296,12 @@ mod tests {
 
     use super::*;
 
-    /// Each folder created as (name, parent, id), and each card as (parent, front).
+    /// Each folder created as (name, parent, id), and each card as (parent, front) with its type.
     #[derive(Default)]
     struct Created {
         folders: Vec<(String, Option<ElementId>, ElementId)>,
         cards: Vec<(Option<ElementId>, String)>,
+        card_types: Vec<CardType>,
     }
 
     fn recording_creation_service(created: Arc<Mutex<Created>>) -> MockElementCreationService {
@@ -312,18 +320,28 @@ mod tests {
         mock.expect_create_cards().returning(move |dtos, _| {
             let mut created = created.lock().unwrap();
             for dto in dtos {
-                created.cards.push((dto.meta.parent, dto.front.clone()));
+                let front = dto.content.sides().front;
+                created.cards.push((dto.meta.parent, front.into()));
+                created.card_types.push(dto.content.card_type());
             }
             Box::pin(async { Ok(()) })
         });
         mock
     }
 
-    /// Prefixes each fragment, standing in for the frontend's Lexical conversion.
+    /// Prefixes each fragment but a cloze's front, standing in for the frontend's Lexical conversion.
     fn prefixing_converter() -> MockImportedHtmlConverter {
         let mut mock = MockImportedHtmlConverter::new();
         mock.expect_convert().returning(|htmls| {
-            let contents = htmls.iter().map(|html| format!("lexical {html}")).collect();
+            let contents = htmls
+                .iter()
+                .map(|html| {
+                    if html.contains("data-cloze-hidden") {
+                        return r#"{"root":{"children":[{"type":"cloze-hidden"}]}}"#.to_string();
+                    }
+                    format!("lexical {html}")
+                })
+                .collect();
             Box::pin(async move { Ok(contents) })
         });
         mock
@@ -407,6 +425,10 @@ mod tests {
                 .all(|(parent, _)| *parent == Some(*verbs_id))
         );
         assert_eq!("lexical hablar", created.cards[0].1);
+        assert_eq!(
+            vec![CardType::Basic, CardType::Cloze, CardType::Cloze],
+            created.card_types
+        );
         assert_eq!(1, tagged.lock().unwrap().len());
         assert_eq!(3, linked.lock().unwrap().len());
     }

@@ -505,8 +505,7 @@ mod tests {
                         priority: priority.clone(),
                         ..make_meta(card_id)
                     },
-                    front: String::new(),
-                    back: String::new(),
+                    content: Default::default(),
                 })
                 .await
                 .unwrap();
@@ -527,7 +526,7 @@ mod tests {
         extract_repo
             .create(Extract {
                 meta: make_meta(extract_id),
-                content: String::new(),
+                content: String::new().into(),
                 interval_multiplier: 1.0,
             })
             .await
@@ -555,8 +554,7 @@ mod tests {
                         priority: priority.clone(),
                         ..make_meta(card_id)
                     },
-                    front: String::new(),
-                    back: String::new(),
+                    content: Default::default(),
                 })
                 .await
                 .unwrap();
@@ -610,8 +608,7 @@ mod tests {
                     name: name.into(),
                     ..make_meta(card_id)
                 },
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -658,8 +655,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_meta(card_id),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -1717,8 +1713,7 @@ mod tests {
                         priority: priority.clone(),
                         ..make_meta(card_id)
                     },
-                    front: String::new(),
-                    back: String::new(),
+                    content: Default::default(),
                 })
                 .await
                 .unwrap();

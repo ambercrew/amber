@@ -44,7 +44,9 @@ split; seq from `useSplit()`), `ContextMenuItems` (a menu section; the host adds
 
 ## Collect
 
-`plugins/collect/` handles Collect in the text view: Collect (`COLLECT_SELECTION_COMMAND`, sent by the
+`plugins/collect/` handles Collect in the text view, on the code every text view shares (`../collect/`: `CollectPlugin` in each
+editor, `CollectedPiecesOverlay`; extracts and cards use `useElementCollect` where this has `CollectProvider` and
+`useSourceEdits`, as their editors don't mount on demand): Collect (`COLLECT_SELECTION_COMMAND`, sent by the
 selection menu) stores the selection's split, its offsets in the split's text and the text in and around it
 (`pieceLocation.ts`, which counts an equation or image as one character, unlike find in page's
 `buildOffsetMap`). `findPieceStart` finds it again by those after edits elsewhere moved it, while a piece whose
@@ -54,12 +56,12 @@ reader is moving along; making the extract later doesn't move it again (`existin
 `CollectProvider` handles
 `reveal-collected-piece`: it navigates to the piece's split and lands on the start of its drawn range (`landOnRange`), found by the
 piece's place among that split's pieces in list order (`collectRangesKey`). Pieces are
-painted by the plugin's own `SearchHighlightRegistry` and overlay (`variant="collected"`), never written
+painted from the view's own `SearchHighlightRegistry` (`useCollectedPieceRanges`) by `CollectedPiecesOverlay`, never written
 into the split. Their splits mount and unmount like any other while collecting, as a kept one is a whole live
 editor. Highlights can only change in a mounted editor, so they're queued per asset as source edits
 (`utils/pendingSourceEdits.ts`, in local storage): those to add, queued when the extract is made, and those to
 remove, on the `remove-highlights` command, as one extract can have highlights in several splits.
-`useSourceEdits` works through the queue in order, through what each split registered (`registerSplit`),
+`useSourceEdits` works through the queue in order, through what each split registered (`registerEditor`),
 mounting one that isn't live just for that with `ReaderCore.keepMounted`, and resumes it when the asset is
 opened again. An edit leaves the queue only once `onSplitSaved` reports
 content that has it (`isSourceEditSaved`), or when it has nothing to change, so a failed save is made up for on

@@ -11,6 +11,7 @@ import {
 	insertTreeNode,
 	newTreeNode,
 } from "../../utils/elementTree";
+import { CardContent } from "../../types/elements/cardContent";
 import { ElementId } from "../../types/elements/elementId";
 import { NameSource } from "../../types/elements/nameSource";
 
@@ -139,6 +140,19 @@ const elementsSlice = createSlice({
 			if (current?.elementId.id === elementId.id)
 				current.nameSource = nameSource;
 		},
+		/** The open card was turned into another type, here, holding `content` now. */
+		cardTypeChanged: (
+			state,
+			action: PayloadAction<{ cardId: string; content: CardContent }>,
+		) => {
+			const { cardId, content } = action.payload;
+			const current = state.currentElement;
+			if (
+				current?.type === "card" &&
+				current.data.meta.elementId.id === cardId
+			)
+				current.data.content = content;
+		},
 		setCurrentElementMeta: (
 			state,
 			action: PayloadAction<Partial<MetaResponseDto>>,
@@ -160,6 +174,7 @@ export const {
 	setTreeError,
 	clearTreeError,
 	setCurrentElement,
+	cardTypeChanged,
 	setCurrentElementMeta,
 	setElementName,
 	setElementNameSource,

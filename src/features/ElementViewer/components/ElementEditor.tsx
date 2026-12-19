@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { Alert } from "@mantine/core";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
@@ -10,10 +10,11 @@ import {
 } from "../../../components/Editor/plugins/FloatingMenuPlugin";
 import { stripCodeThemes } from "../../../components/Editor/plugins/CodeHighlightPlugin/CodeHighlightExtension";
 import { HighlightCreatedPayload } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
+import { RenderOcclusionOverlay } from "../../../components/Editor/plugins/ImagePlugin/imageOcclusionOverlayContext";
 import RootElementPlugin from "../../../components/Editor/plugins/RootElementPlugin";
 import useApi from "../../../hooks/useApi";
 import { useImageOcclusionMenuItems } from "../../ImageOcclusion/hooks/useImageOcclusionMenuItems";
-import { renderOcclusionOverlay } from "../../ImageOcclusion/review/renderOcclusionOverlay";
+import { renderOcclusionOverlay as renderStoredOcclusion } from "../../ImageOcclusion/review/renderOcclusionOverlay";
 import useAutoSave from "../hooks/useAutoSave";
 
 interface ElementEditorProps {
@@ -29,6 +30,10 @@ interface ElementEditorProps {
 	onContextMenuClose?: () => void;
 	/** Receives the Lexical editor, for reading its live content. */
 	editorRef?: React.RefObject<LexicalEditor | null>;
+	/** Draws an occlusion's masks; by default as its image was stored, masked or revealed. */
+	renderOcclusionOverlay?: RenderOcclusionOverlay;
+	/** Shown while the editor is empty (see `Editor`). */
+	placeholder?: string;
 	/** Extra Lexical plugins (e.g. `SearchHighlightPlugin`). */
 	children?: React.ReactNode;
 }
@@ -42,16 +47,28 @@ export default function ElementEditor({
 	contextMenuItems,
 	onContextMenuClose,
 	editorRef,
+	renderOcclusionOverlay = renderStoredOcclusion,
+	placeholder,
 	children,
 }: ElementEditorProps) {
 	const { callApi, errorMessage, clearErrorMessage } = useApi();
 	const imageMenuItems = useImageOcclusionMenuItems();
+	const savedContent = useRef(initialContent);
 	const handleSave = useCallback(
 		async (content: string) => {
-			if (content === initialContent) return;
-			await onChange(content);
+			const previous = savedContent.current;
+			if (content === previous) return;
+			// Set before saving, as an undo meanwhile must be saved too.
+			savedContent.current = content;
+			try {
+				await onChange(content);
+			} catch (e) {
+				if (savedContent.current === content)
+					savedContent.current = previous;
+				throw e;
+			}
 		},
-		[onChange, initialContent],
+		[onChange],
 	);
 	const { onContentUpdate } = useAutoSave({
 		onSave: handleSave,
@@ -86,7 +103,8 @@ export default function ElementEditor({
 				contextMenuItems={contextMenuItems}
 				onContextMenuClose={onContextMenuClose}
 				imageMenuItems={imageMenuItems}
-				renderOcclusionOverlay={renderOcclusionOverlay}>
+				renderOcclusionOverlay={renderOcclusionOverlay}
+				placeholder={placeholder}>
 				<FloatingMenuPlugin buttons={buttons} />
 				{editorRef && <EditorRefPlugin editorRef={editorRef} />}
 				<OnChangePlugin

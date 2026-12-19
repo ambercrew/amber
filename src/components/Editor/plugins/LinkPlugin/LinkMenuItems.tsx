@@ -55,16 +55,21 @@ export function LinkMenuItems({ link, onEdit }: LinkMenuItemsProps) {
 					onClick={() => clipboard.copy(url)}>
 					Copy link
 				</Menu.Item>
-				<Menu.Item
-					leftSection={<EditIcon size={16} />}
-					onClick={onEdit}>
-					Edit link
-				</Menu.Item>
-				<Menu.Item
-					leftSection={<RemoveLinkIcon size={16} />}
-					onClick={() => removeLink(link)}>
-					Remove link
-				</Menu.Item>
+				{/* A read-only editor's changes aren't saved. */}
+				{link.editor.isEditable() && (
+					<>
+						<Menu.Item
+							leftSection={<EditIcon size={16} />}
+							onClick={onEdit}>
+							Edit link
+						</Menu.Item>
+						<Menu.Item
+							leftSection={<RemoveLinkIcon size={16} />}
+							onClick={() => removeLink(link)}>
+							Remove link
+						</Menu.Item>
+					</>
+				)}
 				{/* Sets the actions that create elements apart from those on the link itself. */}
 				{linkImport && <Menu.Divider />}
 				{importAsChild && (

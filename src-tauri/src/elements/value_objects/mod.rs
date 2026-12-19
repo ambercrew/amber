@@ -1,3 +1,6 @@
+pub mod card_content;
+pub mod card_sides;
+pub mod card_type;
 pub mod element_id;
 pub mod learning_asset_block;
 pub mod learning_asset_content;
@@ -7,6 +10,7 @@ pub mod learning_asset_split_id;
 pub mod learning_asset_split_meta;
 pub mod learning_asset_split_text;
 pub mod learning_asset_type;
+pub mod lexical_document;
 pub mod mark_slot;
 pub mod meta;
 pub mod name_source;

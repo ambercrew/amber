@@ -23,6 +23,7 @@ use crate::elements::dto::new_element_priority_dto::NewElementPriorityResponseDt
 use crate::elements::dto::pdf_bytes_dto::PdfBytesDto;
 use crate::elements::dto::pdf_highlights_dto::{PdfHighlightsDto, UpdatePdfHighlightsDto};
 use crate::elements::dto::priority_neighbors_dto::PriorityNeighborsResponseDto;
+use crate::elements::dto::set_card_type_dto::SetCardTypeDto;
 use crate::elements::dto::tag_dto::TagResponseDto;
 use crate::elements::dto::tree_dto::NodeDto;
 use crate::elements::dto::update_card_dto::UpdateCardDto;
@@ -44,6 +45,7 @@ use crate::elements::services::element_naming_service::ElementNamingService;
 use crate::elements::services::element_tree_service::ElementTreeService;
 use crate::elements::services::pdf_highlights_service::PdfHighlightsService;
 use crate::elements::services::priority_service::PriorityService;
+use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::name_source::NameSource;
 use crate::elements::value_objects::reading_position::ReadingPosition;
@@ -286,7 +288,7 @@ pub async fn get_learning_asset_split_content(
         .await
         .get_split_content(dto.into())
         .await?;
-    Ok(content)
+    Ok(content.into())
 }
 
 #[tauri::command]
@@ -464,6 +466,21 @@ pub async fn update_card(
         .await?;
     scope.save_changes().await?;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_card_type(
+    injector: State<'_, Arc<Injector>>,
+    dto: SetCardTypeDto,
+) -> Result<CardContent, ApiError> {
+    let scope = injector.start_write_scope().await?;
+    let content = scope
+        .resolve::<dyn ElementContentService>()
+        .await
+        .set_card_type(dto)
+        .await?;
+    scope.save_changes().await?;
+    Ok(content)
 }
 
 #[tauri::command]

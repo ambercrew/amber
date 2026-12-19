@@ -1,17 +1,17 @@
-use crate::elements::utils::block_counter::count_top_level_blocks;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 
 /// One chunk of a learning asset's content, reviewed on its own (an unsplit asset has one, `seq = 0`).
 /// Content is only set through `new`, so `block_count` can't drift from it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearningAssetSplit {
     pub seq: u32,
-    content: String,
+    content: LexicalDocument,
     block_count: u32,
 }
 
 impl LearningAssetSplit {
-    pub fn new(seq: u32, content: String) -> Self {
-        let block_count = count_top_level_blocks(&content);
+    pub fn new(seq: u32, content: LexicalDocument) -> Self {
+        let block_count = content.top_level_block_count();
         Self {
             seq,
             content,
@@ -19,8 +19,7 @@ impl LearningAssetSplit {
         }
     }
 
-    /// Serialized Lexical editor state.
-    pub fn content(&self) -> &str {
+    pub fn content(&self) -> &LexicalDocument {
         &self.content
     }
 
@@ -42,11 +41,11 @@ mod tests {
 
         // Act
 
-        let actual = LearningAssetSplit::new(0, content.to_string());
+        let actual = LearningAssetSplit::new(0, content.into());
 
         // Assert
 
         assert_eq!(2, actual.block_count());
-        assert_eq!(content, actual.content());
+        assert_eq!(content, actual.content().as_str());
     }
 }

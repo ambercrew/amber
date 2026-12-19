@@ -59,8 +59,7 @@ const cardElement: AnyElementDto = {
 			bibliographicalSourceId: null,
 			derivedFrom: null,
 		},
-		front: "Front",
-		back: "Back",
+		content: { type: "basic", front: "Front", back: "Back" },
 	},
 };
 

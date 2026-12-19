@@ -230,6 +230,7 @@ pub async fn run() {
             update_pdf_highlights,
             update_extract,
             update_card,
+            set_card_type,
             update_interval_multiplier,
             // Trash
             trash_element,

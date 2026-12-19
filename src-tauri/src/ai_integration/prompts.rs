@@ -148,8 +148,9 @@ such as a key term, name, number, date or the key step of a process. Use `create
 when a question tests the idea better, e.g. a contrast, a \"why\" or a misconception.
 
 Hide one key part that's worth remembering, never a trivial word, and keep enough of the \
-passage around it that the hidden part can only be one thing. To hide several parts of one \
-passage, create one card for each.";
+passage around it that the hidden part can only be one thing; if it still could be several, \
+add a hint. To hide several parts of one passage, create one card for each, unless they only \
+make sense recalled together.";
 
 /// The `search_documents` tool's description.
 pub(in crate::ai_integration) const SEARCH_DOCUMENTS_DESCRIPTION: &str = "\

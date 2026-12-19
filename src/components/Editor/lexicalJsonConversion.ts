@@ -72,7 +72,7 @@ export function lexicalJsonToText(json: string): string {
 	const editor = buildHeadlessEditor("headless-lexical-text");
 	try {
 		editor.setEditorState(editor.parseEditorState(json));
-		// Spells out each cloze's hidden phrase in the AI's cloze syntax, as its placeholder hides the answer.
+		// Marks each cloze with the syntax the AI's cloze tools take, which plain text would lose.
 		editor.update(
 			() => {
 				for (const { node } of $dfs()) {

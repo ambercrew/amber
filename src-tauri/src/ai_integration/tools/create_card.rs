@@ -18,6 +18,7 @@ use crate::elements::dto::create_meta_dto::CreateMetaDto;
 use crate::elements::services::element_creation_service::{
     ElementCreationError, ElementCreationService,
 };
+use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::origin::Origin;
 
@@ -97,8 +98,7 @@ impl Tool for CreateCard {
                 parent: self.parent,
                 origin: Origin::Inherited,
             },
-            front,
-            back,
+            content: CardContent::basic(front, back),
         };
 
         self.element_creation_service.create_card(dto).await?;
@@ -374,8 +374,10 @@ pub(super) mod tests {
         let cards = card_repository.get_all().await.unwrap();
         assert_eq!(1, cards.len());
         assert_eq!(cards[0].meta.element_id.id(), actual.card_id);
-        assert_eq!("What is the capital of France?", cards[0].front);
-        assert_eq!("Paris", cards[0].back);
+        assert_eq!(
+            CardContent::basic("What is the capital of France?", "Paris"),
+            cards[0].content
+        );
     }
 
     #[tokio::test]

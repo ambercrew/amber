@@ -1,6 +1,6 @@
 import { Collapse, Group, Stack, Text, UnstyledButton } from "@mantine/core";
-import { useLocalStorage } from "@mantine/hooks";
 import DisclosureCaret from "../../../components/DisclosureCaret/DisclosureCaret";
+import { useInfoGroupOpened } from "../hooks/useInfoGroupOpened";
 
 interface InfoGroupProps {
 	title: string;
@@ -15,10 +15,7 @@ function InfoGroup({
 	defaultOpened = true,
 	children,
 }: InfoGroupProps) {
-	const [opened, setOpened] = useLocalStorage({
-		key: `element-info-panel.${storageKey}.opened`,
-		defaultValue: defaultOpened,
-	});
+	const [opened, setOpened] = useInfoGroupOpened(storageKey, defaultOpened);
 
 	return (
 		<Stack gap="sm">

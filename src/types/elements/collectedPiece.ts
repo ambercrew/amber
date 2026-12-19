@@ -2,7 +2,7 @@
 export type CollectedPieceSource =
 	| {
 			kind: "text";
-			/** The split of the text learning asset view it was taken from. */
+			/** Which editor of the element it was taken from: a learning asset's split, 0 in an extract, 0 or 1 for a card's front or back. */
 			seq: number;
 			/** Where it was in the split's text when collected, an equation or image counting as one character. */
 			start: number;

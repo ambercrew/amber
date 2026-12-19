@@ -37,8 +37,7 @@ const CARD_ELEMENT: AnyElementDto = {
 			bibliographicalSourceId: null,
 			derivedFrom: null,
 		},
-		front: "Front",
-		back: "Back",
+		content: { type: "basic", front: "Front", back: "Back" },
 	},
 };
 

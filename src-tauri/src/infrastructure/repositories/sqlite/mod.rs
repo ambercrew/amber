@@ -1,3 +1,4 @@
+pub mod data_migrations;
 pub mod escape_like;
 pub mod ids_json;
 pub mod sqlite_ai_document_repository;

@@ -87,8 +87,7 @@ function cardElement(id: string): AnyElementDto {
 				name: `Card ${id}`,
 				...META_FIELDS,
 			},
-			front: "Front",
-			back: "Back",
+			content: { type: "basic", front: "Front", back: "Back" },
 		},
 	};
 }

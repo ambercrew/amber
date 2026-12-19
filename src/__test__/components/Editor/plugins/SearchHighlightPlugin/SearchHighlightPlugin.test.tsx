@@ -2,6 +2,7 @@ import { act } from "@testing-library/react";
 import { createDOMRange } from "@lexical/selection";
 import { describe, expect, it, vi } from "vitest";
 import Editor from "../../../../../components/Editor/Editor";
+import { ClozeSyntaxPlugin } from "../../../../../components/Editor/plugins/ClozePlugin/ClozeSyntaxPlugin";
 import SearchHighlightPlugin from "../../../../../components/Editor/plugins/SearchHighlightPlugin/SearchHighlightPlugin";
 import { SearchHighlightRegistry } from "../../../../../components/Editor/plugins/SearchHighlightPlugin/searchHighlightRegistry";
 import { SearchHighlightRegistryContext } from "../../../../../components/Editor/plugins/SearchHighlightPlugin/searchHighlightRegistryContext";
@@ -44,6 +45,8 @@ const CONTENT = JSON.stringify({
 	},
 });
 
+const CLOZE_CONTENT = CONTENT.replace("a cat and a cat", "a {{cat}} and a cat");
+
 describe("SearchHighlightPlugin", () => {
 	let searchHighlightRegistry: SearchHighlightRegistry;
 
@@ -62,6 +65,35 @@ describe("SearchHighlightPlugin", () => {
 		renderWithProviders(
 			<SearchHighlightRegistryContext value={searchHighlightRegistry}>
 				<Editor initialContent={CONTENT}>
+					<SearchHighlightPlugin
+						editorKey="split"
+						query="cat"
+						caseSensitive={false}
+						currentMatchLocalIndex={null}
+						onMatches={onMatches}
+					/>
+				</Editor>
+			</SearchHighlightRegistryContext>,
+		);
+		await act(async () => {});
+
+		// Assert
+
+		expect(onMatches).toHaveBeenLastCalledWith("split", 2);
+	});
+
+	it("Should count the matches when the text holds a cloze", async () => {
+		// Arrange
+
+		vi.mocked(createDOMRange).mockReturnValue(null);
+		const onMatches = vi.fn();
+
+		// Act
+
+		renderWithProviders(
+			<SearchHighlightRegistryContext value={searchHighlightRegistry}>
+				<Editor initialContent={CLOZE_CONTENT}>
+					<ClozeSyntaxPlugin answerHidden={false} />
 					<SearchHighlightPlugin
 						editorKey="split"
 						query="cat"

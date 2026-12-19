@@ -6,15 +6,15 @@ use serde_json::Value;
 use crate::ai_integration::entities::message::Message;
 use crate::ai_integration::prompts::UPDATE_CLOZE_CARD_DESCRIPTION;
 use crate::ai_integration::tools::app_tool::AppTool;
-use crate::ai_integration::tools::create_cloze_card::{CLOZE_PLACEHOLDER, Cloze};
+use crate::ai_integration::tools::create_cloze_card::Cloze;
 use crate::ai_integration::tools::update_card::{
-    CardRewriter, UpdateCardError, UpdateCardOutput, card_rewritten_markdown,
+    CardRewriter, RewriteCardError, UpdateCardOutput, card_rewritten_markdown,
 };
 
 #[derive(Deserialize, Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct UpdateClozeCardArgs {
     #[schemars(
-        description = "The card's new text, with exactly one part to hide wrapped in double curly braces, e.g. \"The capital of France is {{Paris}}.\""
+        description = "The card's new text, with the part to hide wrapped in double curly braces, e.g. \"The capital of France is {{Paris}}.\", or {{Paris::city}} to show a hint in its place"
     )]
     pub text: String,
 }
@@ -32,7 +32,7 @@ impl UpdateClozeCard {
 impl Tool for UpdateClozeCard {
     const NAME: &'static str = "update_cloze_card";
 
-    type Error = UpdateCardError;
+    type Error = RewriteCardError;
     type Args = UpdateClozeCardArgs;
     type Output = UpdateCardOutput;
 
@@ -49,10 +49,9 @@ impl Tool for UpdateClozeCard {
         _context: &mut ToolContext,
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
-        let cloze = Cloze::parse(&args.text).ok_or(UpdateCardError::InvalidCloze)?;
-        self.rewriter
-            .rewrite(&cloze.front_markdown(), cloze.hidden)
-            .await
+        let cloze = Cloze::parse(&args.text).ok_or(RewriteCardError::InvalidCloze)?;
+        let text = self.rewriter.to_lexical(&cloze.text_markdown()).await?;
+        self.rewriter.rewrite_cloze(text).await
     }
 }
 
@@ -66,10 +65,7 @@ impl AppTool for UpdateClozeCard {
     /// Malformed text falls back to the raw arguments; the call then fails and tells the model why.
     fn approval_markdown(&self, args: &Self::Args) -> Option<String> {
         let cloze = Cloze::parse(&args.text)?;
-        Some(self.rewriter.approval_markdown(
-            &cloze.with(&format!("**{CLOZE_PLACEHOLDER}**")),
-            cloze.hidden,
-        ))
+        Some(self.rewriter.approval_markdown(&cloze.approval_markdown()))
     }
 
     fn approved_markdown(&self, _args: &Self::Args, output: &Self::Output) -> Option<String> {
@@ -82,12 +78,13 @@ mod tests {
     use uuid::Uuid;
 
     use crate::ai_integration::tools::update_card::tests::recording_rewriter;
+    use crate::elements::value_objects::card_content::CardContent;
     use crate::elements::value_objects::element_id::ElementId;
 
     use super::*;
 
     #[tokio::test]
-    async fn call_valid_cloze_saves_hidden_front_and_hidden_part_as_back() {
+    async fn call_valid_cloze_saves_its_text() {
         // Arrange
 
         let card_id = Uuid::new_v4();
@@ -103,12 +100,11 @@ mod tests {
 
         // Assert
 
-        let saved = recorder.saved.lock().unwrap();
-        assert_eq!(
-            "The capital of France is <mark data-cloze-hidden=\"Paris\">[...]</mark>.",
-            saved[0].1
-        );
-        assert_eq!("Paris", saved[0].2);
+        let content = CardContent::Cloze {
+            text: "The capital of France is {{Paris}}.".into(),
+            extra: None,
+        };
+        assert_eq!(vec![(card_id, content)], *recorder.saved.lock().unwrap());
     }
 
     #[tokio::test]
@@ -127,7 +123,7 @@ mod tests {
 
         // Assert
 
-        assert!(matches!(result, Err(UpdateCardError::InvalidCloze)));
+        assert!(matches!(result, Err(RewriteCardError::InvalidCloze)));
         assert!(recorder.saved.lock().unwrap().is_empty());
     }
 }

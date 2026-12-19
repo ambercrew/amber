@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import CardElementViewer from "./CardElementViewer";
 import ExtractElementViewer from "./ExtractElementViewer";
 import FindInPageBar from "./FindInPageBar";
@@ -15,7 +15,9 @@ import {
 import { AnyElementDto } from "../../../api/elements/dto/anyElementDto";
 import { useElementViewerButtons } from "../hooks/useElementViewerButtons";
 import { useHighlightCreatedHandler } from "../hooks/useHighlightCreatedHandler";
+import { CardContent } from "../../../types/elements/cardContent";
 import { useCollectedPieces } from "../hooks/useCollectedPieces";
+import { useCardViewerKey } from "../hooks/useCardViewerKey";
 
 type ContentElement = Exclude<AnyElementDto, { type: "folder" }>;
 
@@ -26,6 +28,7 @@ export default function ElementContentViewer({
 	currentElement: ContentElement;
 }) {
 	const elementId = currentElement.data.meta.elementId;
+	const cardViewerKey = useCardViewerKey(elementId.id);
 	const [searchHighlightRegistry] = useState(
 		() => new SearchHighlightRegistry(),
 	);
@@ -34,23 +37,9 @@ export default function ElementContentViewer({
 		pendingHighlightRemoval,
 		confirmHighlightRemoval,
 		cancelHighlightRemoval,
-	} = useElementViewerButtons({
-		collect:
-			currentElement.type === "learningAsset" &&
-			currentElement.data.type !== "pdf",
-	});
+	} = useElementViewerButtons();
 	useCollectedPieces(elementId);
 	const handleHighlightCreated = useHighlightCreatedHandler(elementId);
-
-	const frontContentRef = useRef("");
-	const backContentRef = useRef("");
-
-	useEffect(() => {
-		if (currentElement.type !== "card") return;
-		frontContentRef.current = currentElement.data.front;
-		backContentRef.current = currentElement.data.back;
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- only reset refs when navigating to a different card
-	}, [elementId.id]);
 
 	const handleChange = useCallback(
 		async (content: string) => {
@@ -60,28 +49,10 @@ export default function ElementContentViewer({
 		[elementId],
 	);
 
-	const handleFrontChange = useCallback(
-		async (content: string) => {
+	const handleCardChange = useCallback(
+		async (content: CardContent) => {
 			if (elementId.type !== "card") return;
-			frontContentRef.current = content;
-			await updateCard({
-				id: elementId.id,
-				front: content,
-				back: backContentRef.current,
-			});
-		},
-		[elementId],
-	);
-
-	const handleBackChange = useCallback(
-		async (content: string) => {
-			if (elementId.type !== "card") return;
-			backContentRef.current = content;
-			await updateCard({
-				id: elementId.id,
-				front: frontContentRef.current,
-				back: content,
-			});
+			await updateCard({ id: elementId.id, content });
 		},
 		[elementId],
 	);
@@ -114,11 +85,11 @@ export default function ElementContentViewer({
 			/>
 			{currentElement.type === "card" && (
 				<CardElementViewer
+					key={cardViewerKey}
 					elementId={elementId}
 					card={currentElement.data}
 					buttons={buttons}
-					onFrontChange={handleFrontChange}
-					onBackChange={handleBackChange}
+					onChange={handleCardChange}
 					onHighlightCreated={handleHighlightCreated}
 				/>
 			)}

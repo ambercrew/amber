@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent } from "react";
 import useAppDispatch from "../hooks/useAppDispatch";
 import { MarkSlot } from "../types/elements/learningAssetMark";
 
-/** Commands carried out by whichever learning asset view (text or PDF) is open. */
+/** Commands carried out by whichever learning asset view (text or PDF) is open; an extract or card handles the collecting ones too. */
 export type ReadingCommand =
 	| { type: "set-read-point" }
 	| { type: "clear-read-point" }
@@ -17,7 +17,7 @@ export type ReadingCommand =
 	| { type: "create-collected-extract" }
 	/** Throws the collected pieces away, with an Undo. */
 	| { type: "discard-collected-pieces" }
-	/** Text only: removes these highlights from every split, as one extract can be made from several. */
+	/** Not for PDFs: removes these highlights from every editor of the element, as one extract can be made from several. */
 	| { type: "remove-highlights"; highlightIds: string[] }
 	/** Scrolls to where a collected piece was taken from. */
 	| { type: "reveal-collected-piece"; pieceId: string };

@@ -277,7 +277,7 @@ mod tests {
                 parent: Some(folder.meta.element_id),
                 ..extract_meta()
             },
-            content: String::new(),
+            content: String::new().into(),
         };
         folder_repo.create(folder.clone()).await.unwrap();
         extract_repo.create(extract.clone()).await.unwrap();
@@ -314,8 +314,7 @@ mod tests {
                 parent: Some(folder.meta.element_id),
                 ..card_meta()
             },
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
         folder_repo.create(folder.clone()).await.unwrap();
         card_repo.create(card.clone()).await.unwrap();

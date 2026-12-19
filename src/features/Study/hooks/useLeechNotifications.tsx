@@ -16,12 +16,29 @@ import {
 	addAiContextSnippet,
 	requestAiPrompt,
 } from "../../../stores/aiContext/aiContextReducer";
+import {
+	CardContent,
+	cardDocuments,
+} from "../../../types/elements/cardContent";
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
+import {
+	CARD_FIELD_LABELS,
+	cardTypeLabel,
+} from "../../../utils/cardTypeOptions";
 import useApi from "../../../hooks/useApi";
 import { REWRITE_LEECH_CARD_PROMPT } from "../../Ai/utils/aiPrompts";
 import LeechNotificationMessage from "../components/LeechNotificationMessage";
 
 const LEECH_AUTO_CLOSE_IN_MILLISECONDS = 12000;
+
+/** The card as the AI's card tools describe it, its type first, as it decides which tool rewrites it. */
+function cardSnippet(content: CardContent): string {
+	const [main, other] = cardDocuments(content).map(lexicalJsonToText);
+	const labels = CARD_FIELD_LABELS[content.type];
+	const fields = [`${labels.main}: ${main}`];
+	if (other) fields.push(`${labels.other}: ${other}`);
+	return [`${cardTypeLabel(content.type)} card`, ...fields].join("\n\n");
+}
 
 // Tells the user when a grade makes a card a leech, and offers to rewrite or open it.
 export function useLeechNotifications() {
@@ -41,17 +58,8 @@ export function useLeechNotifications() {
 		return callApi(async () => {
 			const element = await getElementById({ type: "card", id: cardId });
 			if (element.type !== "card") return;
-			const { front, back } = element.data;
 			void navigate(paths.element("card", cardId));
-			// A cloze card keeps everything on its front.
-			const backText = lexicalJsonToText(back);
-			dispatch(
-				addAiContextSnippet(
-					backText
-						? `Front: ${lexicalJsonToText(front)}\n\nBack: ${backText}`
-						: `Front: ${lexicalJsonToText(front)}`,
-				),
-			);
+			dispatch(addAiContextSnippet(cardSnippet(element.data.content)));
 			// Tied to the leech, as the open element is still the queue's next card until the leech loads.
 			dispatch(
 				requestAiPrompt(REWRITE_LEECH_CARD_PROMPT, {

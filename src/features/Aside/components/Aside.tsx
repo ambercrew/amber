@@ -35,6 +35,10 @@ function Aside({ onCollapse, onExpand, onToggle }: AsideProps) {
 		onExpand();
 		setTab("ai");
 	});
+	useFocusRequested("cardType", () => {
+		onExpand();
+		setTab("info");
+	});
 
 	const tabs: SidebarTab[] = [
 		...(aiEnabled

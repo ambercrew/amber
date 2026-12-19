@@ -9,7 +9,7 @@ import {
 	RangeSelection,
 	TextNode,
 } from "lexical";
-import { TextPieceSource } from "../../../utils/pendingSourceEdits";
+import { TextPieceSource } from "../utils/pendingSourceEdits";
 
 /** Stands for an equation or image, which has no text of its own, so a piece can start, end or consist of one. */
 const OBJECT_CHARACTER = "￼";

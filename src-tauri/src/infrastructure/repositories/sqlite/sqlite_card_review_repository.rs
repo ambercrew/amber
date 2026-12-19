@@ -344,8 +344,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_card_meta(card_id),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -374,8 +373,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_card_meta(card_id),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -410,8 +408,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_card_meta(new_card_id),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -420,8 +417,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_card_meta(overdue_card_id),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -436,8 +432,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_card_meta(future_card_id),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();
@@ -481,8 +476,7 @@ mod tests {
                     suspended: true,
                     ..make_card_meta(card_id)
                 },
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();

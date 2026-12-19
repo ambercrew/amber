@@ -9,3 +9,4 @@ pub mod element_tree_service;
 pub mod implementations;
 pub mod pdf_highlights_service;
 pub mod priority_service;
+pub mod update_card_error;

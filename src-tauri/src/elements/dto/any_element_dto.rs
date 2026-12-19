@@ -7,8 +7,10 @@ use crate::elements::entities::card::Card;
 use crate::elements::entities::extract::Extract;
 use crate::elements::entities::folder::Folder;
 use crate::elements::entities::learning_asset::LearningAsset;
+use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::learning_asset_type::LearningAssetType;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::meta::Meta;
 use crate::elements::value_objects::name_source::NameSource;
 use crate::elements::value_objects::reading_position::ReadingPosition;
@@ -66,7 +68,7 @@ pub struct LearningAssetResponseDto {
 #[serde(rename_all = "camelCase")]
 pub struct ExtractResponseDto {
     pub meta: MetaResponseDto,
-    pub content: String,
+    pub content: LexicalDocument,
     pub interval_multiplier: f32,
 }
 
@@ -74,8 +76,7 @@ pub struct ExtractResponseDto {
 #[serde(rename_all = "camelCase")]
 pub struct CardResponseDto {
     pub meta: MetaResponseDto,
-    pub front: String,
-    pub back: String,
+    pub content: CardContent,
 }
 
 #[derive(Serialize)]
@@ -133,8 +134,7 @@ impl From<Card> for AnyElementDto {
     fn from(card: Card) -> Self {
         AnyElementDto::Card(CardResponseDto {
             meta: card.meta.into(),
-            front: card.front,
-            back: card.back,
+            content: card.content,
         })
     }
 }

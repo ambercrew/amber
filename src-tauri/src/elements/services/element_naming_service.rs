@@ -2,6 +2,7 @@ use async_trait::async_trait;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::name_source::NameSource;
 
 /// Keeps `NameSource::Automatic` names in step with their element's content.
@@ -11,7 +12,7 @@ pub trait ElementNamingService: Send + Sync {
     async fn rename_from_content(
         &self,
         id: ElementId,
-        contents: &[&str],
+        contents: &[&LexicalDocument],
     ) -> Result<(), RepositoryError>;
 
     /// Switches how the element is named; switching to `Automatic` renames it after its current content.

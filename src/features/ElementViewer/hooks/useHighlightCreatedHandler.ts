@@ -1,15 +1,18 @@
 import { useCallback } from "react";
-import { $createTextNode } from "lexical";
 import { $unwrapMarkNode } from "@lexical/mark";
 import { $dfs } from "@lexical/utils";
+import { $createTextNode } from "lexical";
 import { serializedNodesToLexicalJson } from "../../../components/Editor/lexicalJsonConversion";
 import { HighlightCreatedPayload } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import {
-	$createClozeHiddenNode,
-	$isClozeHiddenNode,
-} from "../../../components/Editor/plugins/ClozePlugin/ClozeHiddenNode";
-import { $isHighlightNode } from "../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
-import { $isImageNode } from "../../../components/Editor/plugins/ImagePlugin/ImageNode";
+	escapeClozeAnswer,
+	escapeClozeText,
+} from "../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
+import { $isSyntaxText } from "../../../components/Editor/plugins/ClozePlugin/clozeText";
+import {
+	$isHighlightNode,
+	type HighlightNode,
+} from "../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import {
 	createCardAction,
@@ -17,6 +20,7 @@ import {
 } from "../../../stores/elements/elementsActions";
 import { ElementId } from "../../../types/elements/elementId";
 import { CLOZE_COLOR } from "../utils/highlightColors";
+import { $prepareCopiedContent } from "../utils/prepareCopiedContent";
 
 export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 	const dispatch = useAppDispatch();
@@ -39,13 +43,17 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 							parent: elementId!,
 							origin: { type: "inherited" },
 						},
-						front: serializedNodesToLexicalJson(fullNodes, () => {
-							$stripOtherHighlights(id);
-							$buildClozeFront(id);
-						}),
-						back: serializedNodesToLexicalJson(selectionNodes, () =>
-							$stripOtherHighlights(id),
-						),
+						content: {
+							type: "cloze",
+							text: serializedNodesToLexicalJson(
+								fullNodes,
+								() => {
+									$prepareCopiedContent(id);
+									$turnHighlightIntoCloze(id);
+								},
+							),
+							extra: null,
+						},
 					}),
 				);
 				return;
@@ -60,7 +68,7 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 						origin: { type: "inherited" },
 					},
 					content: serializedNodesToLexicalJson(selectionNodes, () =>
-						$stripOtherHighlights(id),
+						$prepareCopiedContent(id),
 					),
 				}),
 			);
@@ -69,29 +77,30 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 	);
 }
 
-// A cloze's front is the whole document with the phrase swapped for a hidden placeholder, so it's
-// read in context; the back is just the phrase (see $stripOtherHighlights).
-function $buildClozeFront(highlightId: string): void {
-	for (const { node } of $dfs()) {
-		if ($isHighlightNode(node) && node.getHighlightId() === highlightId) {
-			node.replace($createClozeHiddenNode(node.getTextContent()));
-		}
+// A cloze's text is the whole document, so the phrase is recalled in context.
+function $turnHighlightIntoCloze(highlightId: string): void {
+	const nodes = $dfs().map(({ node }) => node);
+	const clozes = nodes.filter(
+		(node): node is HighlightNode =>
+			$isHighlightNode(node) && node.getHighlightId() === highlightId,
+	);
+	const answers = new Set(
+		clozes.flatMap(cloze =>
+			cloze.getAllTextNodes().map(node => node.getKey()),
+		),
+	);
+	// Only the highlight is a cloze, so what reads as syntax elsewhere, or in it (`{{Vec::std}}`), is escaped.
+	for (const node of nodes) {
+		if (!$isSyntaxText(node)) continue;
+		const text = node.getTextContent();
+		const escaped = answers.has(node.getKey())
+			? escapeClozeAnswer(text)
+			: escapeClozeText(text);
+		if (escaped !== text) node.setTextContent(escaped);
 	}
-}
-
-// Unwraps every other highlight and cloze (and detaches images from their occlusion) in the copy going
-// into the new element, leaving the source alone; `$dfs()` snapshots the tree, so editing it is safe.
-export function $stripOtherHighlights(currentHighlightId: string): void {
-	for (const { node } of $dfs()) {
-		if (
-			$isHighlightNode(node) &&
-			node.getHighlightId() !== currentHighlightId
-		) {
-			$unwrapMarkNode(node);
-		} else if ($isClozeHiddenNode(node)) {
-			node.replace($createTextNode(node.getHiddenText()));
-		} else if ($isImageNode(node)) {
-			node.detachOcclusion();
-		}
+	for (const cloze of clozes) {
+		cloze.insertBefore($createTextNode("{{"));
+		cloze.insertAfter($createTextNode("}}"));
+		$unwrapMarkNode(cloze);
 	}
 }

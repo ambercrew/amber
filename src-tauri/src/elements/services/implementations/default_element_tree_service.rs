@@ -68,6 +68,7 @@ fn build_node(entry: &TreeEntry, by_parent: &EntriesByParent) -> NodeDto {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::value_objects::card_content::CardContent;
     use crate::elements::value_objects::name_source::NameSource;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
@@ -275,7 +276,7 @@ mod tests {
                 parent: Some(learning_asset_id),
                 ..extract_meta()
             },
-            content: "Plants convert sunlight".to_string(),
+            content: "Plants convert sunlight".to_string().into(),
         };
         let extract_id = extract.meta.element_id;
         let card = Card {
@@ -284,8 +285,10 @@ mod tests {
                 parent: Some(extract_id),
                 ..card_meta()
             },
-            front: "What do plants convert?".to_string(),
-            back: "Sunlight".to_string(),
+            content: CardContent::basic(
+                "What do plants convert?".to_string(),
+                "Sunlight".to_string(),
+            ),
         };
         let card_id = card.meta.element_id;
 
@@ -529,7 +532,7 @@ mod tests {
                 position: pos_third,
                 ..extract_meta()
             },
-            content: "Some text".to_string(),
+            content: "Some text".to_string().into(),
         };
         let learning_asset_id = learning_asset.meta.element_id;
         let folder_id = folder.meta.element_id;
@@ -588,7 +591,7 @@ mod tests {
                 parent: Some(folder_id),
                 ..extract_meta()
             },
-            content: "Some text".to_string(),
+            content: "Some text".to_string().into(),
         };
         let extract_id = extract.meta.element_id;
         scope

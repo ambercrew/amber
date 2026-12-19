@@ -1,7 +1,8 @@
+import { CreateCardDto } from "../../../../../types/elements/createCardDto";
 import {
 	buildClozeCardDto,
 	buildExtractDto,
-	clozeFrontToHtml,
+	clozeTextToHtml,
 	selectedTextToHtml,
 } from "../../../../../features/ElementViewer/PdfView/highlights/pdfFloatingMenuContent";
 import { type SerializedLexicalNodeTree } from "../../../../../components/Editor/lexicalJsonConversion";
@@ -16,15 +17,6 @@ function parseRoot(json: string): SerializedLexicalNodeTree {
 function collectText(node: SerializedLexicalNodeTree): string {
 	if (typeof node.text === "string") return node.text;
 	return (node.children ?? []).map(collectText).join("");
-}
-function collectByType(
-	node: SerializedLexicalNodeTree,
-	type: string,
-	out: SerializedLexicalNodeTree[] = [],
-): SerializedLexicalNodeTree[] {
-	if (node.type === type) out.push(node);
-	(node.children ?? []).forEach(child => collectByType(child, type, out));
-	return out;
 }
 
 describe("escapeHtml", () => {
@@ -58,6 +50,11 @@ describe("escapeHtml", () => {
 		expect(actual).toBe("he called it &quot;cloze&quot; &#39;twice&#39;");
 	});
 });
+
+function clozeTextOf({ content }: CreateCardDto) {
+	if (content.type !== "cloze") throw new Error("Expected a cloze");
+	return parseRoot(content.text);
+}
 
 describe("selectedTextToHtml", () => {
 	it("Should wrap each non-blank page in its own paragraph", () => {
@@ -103,7 +100,7 @@ describe("selectedTextToHtml", () => {
 	});
 });
 
-describe("clozeFrontToHtml", () => {
+describe("clozeTextToHtml", () => {
 	it("Should hide the selected part of the page text", () => {
 		// Arrange
 
@@ -113,13 +110,25 @@ describe("clozeFrontToHtml", () => {
 
 		// Act
 
-		const html = clozeFrontToHtml(pages);
+		const html = clozeTextToHtml(pages);
 
 		// Assert
 
-		expect(html).toBe(
-			'<p>Before <mark data-cloze-hidden="Selected">[...]</mark> After</p>',
-		);
+		expect(html).toBe("<p>Before {{Selected}} After</p>");
+	});
+
+	it("Should escape braces and :: when the selection is written in braces", () => {
+		// Arrange
+
+		const pages = [{ before: "Use ", hidden: "{{Vec::std}}", after: "" }];
+
+		// Act
+
+		const html = clozeTextToHtml(pages);
+
+		// Assert
+
+		expect(html).toBe(String.raw`<p>Use {{\{\{Vec\:\:std\}\}}}</p>`);
 	});
 
 	it("Should show the page's plain text when nothing on it is selected", () => {
@@ -129,7 +138,7 @@ describe("clozeFrontToHtml", () => {
 
 		// Act
 
-		const html = clozeFrontToHtml(pages);
+		const html = clozeTextToHtml(pages);
 
 		// Assert
 
@@ -146,13 +155,13 @@ describe("clozeFrontToHtml", () => {
 
 		// Act
 
-		const html = clozeFrontToHtml(pages);
+		const html = clozeTextToHtml(pages);
 
 		// Assert
 
 		expect(html).toMatch(/^<p>.*<\/p><p>.*<\/p>$/);
-		expect(html).toContain('data-cloze-hidden="Selected1"');
-		expect(html).toContain('data-cloze-hidden="Selected2"');
+		expect(html).toContain("{{Selected1}}");
+		expect(html).toContain("{{Selected2}}");
 	});
 
 	it("Should escape HTML-significant characters surrounding the hidden text", () => {
@@ -164,7 +173,7 @@ describe("clozeFrontToHtml", () => {
 
 		// Act
 
-		const html = clozeFrontToHtml(pages);
+		const html = clozeTextToHtml(pages);
 
 		// Assert
 
@@ -172,7 +181,7 @@ describe("clozeFrontToHtml", () => {
 		expect(html).toContain("&amp; after");
 	});
 
-	it("Should escape quotes in the hidden text so they can't terminate the attribute", () => {
+	it("Should escape HTML-significant characters in the hidden text", () => {
 		// Arrange
 
 		const pages = [
@@ -181,13 +190,11 @@ describe("clozeFrontToHtml", () => {
 
 		// Act
 
-		const html = clozeFrontToHtml(pages);
+		const html = clozeTextToHtml(pages);
 
 		// Assert
 
-		expect(html).toBe(
-			'<p>Before <mark data-cloze-hidden="&quot;quoted&quot;">[...]</mark> after</p>',
-		);
+		expect(html).toBe("<p>Before {{&quot;quoted&quot;}} after</p>");
 	});
 
 	it("Should hide the selected occurrence rather than the first when the selected text repeats on the page", () => {
@@ -203,13 +210,11 @@ describe("clozeFrontToHtml", () => {
 
 		// Act
 
-		const html = clozeFrontToHtml(pages);
+		const html = clozeTextToHtml(pages);
 
 		// Assert
 
-		expect(html).toBe(
-			'<p>Selected first, <mark data-cloze-hidden="Selected">[...]</mark> second</p>',
-		);
+		expect(html).toBe("<p>Selected first, {{Selected}} second</p>");
 	});
 });
 
@@ -266,7 +271,7 @@ describe("buildClozeCardDto", () => {
 		expect(dto).toBeNull();
 	});
 
-	it("Should build a card dto with a hidden front and a plain-text back", () => {
+	it("Should build a cloze of the page text hiding the selection", () => {
 		// Arrange
 
 		const pages = [
@@ -286,13 +291,8 @@ describe("buildClozeCardDto", () => {
 			origin: { type: "inherited" },
 		});
 
-		const frontRoot = parseRoot(dto!.front);
-		expect(collectText(frontRoot)).toBe("Before [...] After");
-		const clozes = collectByType(frontRoot, "cloze-hidden");
-		expect(clozes).toHaveLength(1);
-		expect(clozes[0].hiddenText).toBe("Selected");
-
-		expect(collectText(parseRoot(dto!.back))).toBe("Selected");
+		const textRoot = clozeTextOf(dto!);
+		expect(collectText(textRoot)).toBe("Before {{Selected}} After");
 	});
 
 	it("Should keep the hidden text intact when the selection contains a double quote", () => {
@@ -308,7 +308,8 @@ describe("buildClozeCardDto", () => {
 
 		// Assert
 
-		const clozes = collectByType(parseRoot(dto!.front), "cloze-hidden");
-		expect(clozes[0].hiddenText).toBe(`"quoted phrase"`);
+		expect(collectText(clozeTextOf(dto!))).toBe(
+			`Before {{"quoted phrase"}} after`,
+		);
 	});
 });

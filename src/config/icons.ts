@@ -134,6 +134,7 @@ import {
 	WarningIcon,
 	XIcon,
 } from "@phosphor-icons/react";
+import { CardType } from "../types/elements/cardType";
 import { ElementStatus } from "../types/study/elementStatus";
 
 /** The app's icon vocabulary. A concept is named once here so it looks the
@@ -360,6 +361,13 @@ export const AiDocumentIcon = PaperclipIcon;
 export const AiPromptLibraryIcon = BooksIcon;
 export const NewAiPromptIcon = NotePencilIcon;
 export const BranchAiChatIcon = GitForkIcon;
+
+/** Beside a card's type in the card view. */
+export const CARD_TYPE_ICONS: Record<CardType, Icon> = {
+	basic: CardElementIcon,
+	cloze: ClozeIcon,
+	imageOcclusion: ImageOcclusionIcon,
+};
 
 /** What each AI tool call shows in the chat, keyed by the tool's name. */
 export const AI_TOOL_ICONS: Record<string, Icon> = {

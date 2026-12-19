@@ -1,9 +1,8 @@
 import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
 import {
-	CLOZE_HIDDEN_ATTRIBUTE,
-	CLOZE_HIDDEN_TAG_NAME,
-	CLOZE_PLACEHOLDER,
-} from "../../../../components/Editor/plugins/ClozePlugin/clozeHiddenConstants";
+	escapeClozeAnswer,
+	escapeClozeText,
+} from "../../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
 import { CreateCardDto } from "../../../../types/elements/createCardDto";
 import { CreateExtractDto } from "../../../../types/elements/createExtractDto";
 import { ElementId } from "../../../../types/elements/elementId";
@@ -26,16 +25,16 @@ export interface ClozePageText {
 	after: string;
 }
 
-/** The cloze front: each page's text in its own paragraph, with its selected part hidden. */
-export function clozeFrontToHtml(pages: ClozePageText[]): string {
+/** The cloze's text: each page's in its own paragraph, with its selected part to be hidden. What reads as
+ * syntax in the text is escaped, as only the selection is a cloze. */
+export function clozeTextToHtml(pages: ClozePageText[]): string {
 	return pages
-		.map(({ before, hidden, after }) =>
-			hidden.trim()
-				? `<p>${escapeHtml(before)}` +
-					`<${CLOZE_HIDDEN_TAG_NAME} ${CLOZE_HIDDEN_ATTRIBUTE}="${escapeHtml(hidden)}">${CLOZE_PLACEHOLDER}</${CLOZE_HIDDEN_TAG_NAME}>` +
-					`${escapeHtml(after)}</p>`
-				: `<p>${escapeHtml(before + hidden + after)}</p>`,
-		)
+		.map(({ before, hidden, after }) => {
+			const [start, end] = [before, after].map(escapeClozeText);
+			return hidden.trim()
+				? `<p>${escapeHtml(`${start}{{${escapeClozeAnswer(hidden)}}}${end}`)}</p>`
+				: `<p>${escapeHtml(start + escapeClozeText(hidden) + end)}</p>`;
+		})
 		.join("");
 }
 
@@ -65,8 +64,7 @@ export function buildClozeCardDto(
 	pages: ClozePageText[],
 	parent: ElementId,
 ): CreateCardDto | null {
-	const hiddenTexts = pages.map(({ hidden }) => hidden);
-	if (!hiddenTexts.join(" ").trim()) return null;
+	if (!pages.some(({ hidden }) => hidden.trim())) return null;
 
 	return {
 		id: crypto.randomUUID(),
@@ -75,7 +73,10 @@ export function buildClozeCardDto(
 			parent,
 			origin: { type: "inherited" },
 		},
-		front: htmlToLexicalJson(sanitizeHtml(clozeFrontToHtml(pages))),
-		back: htmlToLexicalJson(sanitizeHtml(selectedTextToHtml(hiddenTexts))),
+		content: {
+			type: "cloze",
+			text: htmlToLexicalJson(sanitizeHtml(clozeTextToHtml(pages))),
+			extra: null,
+		},
 	};
 }

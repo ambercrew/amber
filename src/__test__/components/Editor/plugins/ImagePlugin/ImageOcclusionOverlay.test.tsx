@@ -10,14 +10,14 @@ import { renderWithProviders } from "../../../../test-utils/renderWithProviders"
 const OCCLUSION_ID = "0b6c5e2a-6f1e-4a43-9a7c-3f1d2e4b5a69";
 
 function cardContent(revealed: boolean) {
-	const { front, back } = buildOcclusionCardContents({
+	const text = buildOcclusionCardContents({
 		requestId: "r",
 		occlusionId: OCCLUSION_ID,
 		src: `amber-asset:${"0".repeat(64)}`,
 		altText: "Heart",
 		targetKeys: ["group-1"],
 	})["group-1"];
-	return revealed ? back : front;
+	return text.replace('"revealed":false', `"revealed":${revealed}`);
 }
 
 function renderCardSide(revealed: boolean) {

@@ -70,6 +70,7 @@ impl RecallCheckpointRepository for SqliteRecallCheckpointRepository {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crate::elements::value_objects::lexical_document::LexicalDocument;
     use crate::elements::value_objects::name_source::NameSource;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
@@ -155,7 +156,7 @@ pub(crate) mod tests {
     /// Creates a learning asset with a split per Lexical content, under a fresh folder, and returns its id.
     pub(crate) async fn create_learning_asset_with_splits(
         scope: &InjectorScope<'_>,
-        contents: &[String],
+        contents: &[LexicalDocument],
     ) -> Uuid {
         let folder = Folder {
             meta: make_meta(ElementId::Folder(Uuid::new_v4())),

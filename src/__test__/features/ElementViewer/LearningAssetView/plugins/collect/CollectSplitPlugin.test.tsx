@@ -21,7 +21,7 @@ import { $dfs } from "@lexical/utils";
 import CollectSplitPlugin from "../../../../../../features/ElementViewer/LearningAssetView/plugins/collect/CollectSplitPlugin";
 import ExtractReadPointPlugin from "../../../../../../features/ElementViewer/LearningAssetView/plugins/readPoint/ExtractReadPointPlugin";
 import CollectProvider from "../../../../../../features/ElementViewer/LearningAssetView/plugins/collect/CollectProvider";
-import { COLLECT_SELECTION_COMMAND } from "../../../../../../features/ElementViewer/LearningAssetView/plugins/collect/collectCommands";
+import { COLLECT_SELECTION_COMMAND } from "../../../../../../features/ElementViewer/collect/collectCommands";
 import {
 	ReaderCore,
 	ReaderCoreContext,

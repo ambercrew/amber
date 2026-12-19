@@ -11,7 +11,7 @@ function overlay(registry: SearchHighlightRegistry, textBlurred: boolean) {
 	return (
 		<ReaderCoreContext value={{ textBlurred } as ReaderCore}>
 			<CollectContext
-				value={{ ranges: registry, registerSplit: () => () => {} }}>
+				value={{ ranges: registry, registerEditor: () => () => {} }}>
 				<CollectOverlay />
 			</CollectContext>
 		</ReaderCoreContext>

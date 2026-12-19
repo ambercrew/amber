@@ -13,13 +13,14 @@ use crate::ai_integration::tools::app_tool::AppTool;
 use crate::ai_integration::tools::create_card::card_approval_markdown;
 use crate::ai_integration::tools::element_reference::element_reference;
 use crate::common::event_manager::EventManager;
-use crate::common::repository_error::RepositoryError;
 use crate::common::services::lexical_json_converter::{
     LexicalJsonConverter, LexicalJsonConverterError,
 };
 use crate::elements::dto::update_card_dto::UpdateCardDto;
 use crate::elements::events::card_changed_event::emit_card_changed;
 use crate::elements::services::element_content_service::ElementContentService;
+use crate::elements::services::update_card_error::UpdateCardError;
+use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 
 #[derive(Deserialize, Debug, Clone, Serialize, schemars::JsonSchema)]
@@ -37,13 +38,13 @@ pub struct UpdateCardOutput {
 }
 
 #[derive(Error, Debug)]
-pub enum UpdateCardError {
+pub enum RewriteCardError {
     #[error("The chat has no open card")]
     NoCard,
-    #[error("The text must wrap exactly one non-empty part to hide in {{{{ and }}}}")]
+    #[error("The text must wrap each part to hide, one at least, in {{{{ and }}}}")]
     InvalidCloze,
     #[error("Failed to update the card")]
-    Update(#[from] RepositoryError),
+    Update(#[from] UpdateCardError),
     #[error("Failed to convert the card content")]
     Conversion(#[from] LexicalJsonConverterError),
 }
@@ -80,41 +81,52 @@ impl CardRewriter {
         self.card
     }
 
-    /// Saves the sides (Markdown) and tells an open view to reload it. Leaves its tags, a `leech` one
-    /// included, to `clear_leech`.
-    pub(super) async fn rewrite(
-        &self,
-        front_markdown: &str,
-        back_markdown: &str,
-    ) -> Result<UpdateCardOutput, UpdateCardError> {
-        let card_id = self.card.ok_or(UpdateCardError::NoCard)?;
-        let (front, back) = tokio::try_join!(
-            self.lexical_json_converter.convert_markdown(front_markdown),
-            self.lexical_json_converter.convert_markdown(back_markdown),
-        )?;
-
-        self.element_content_service
-            .update_card(UpdateCardDto {
-                id: card_id,
-                front,
-                back,
-            })
-            .await?;
-        emit_card_changed(self.event_manager.as_ref(), card_id).await;
-
-        Ok(UpdateCardOutput { card_id })
+    pub(super) async fn to_lexical(&self, markdown: &str) -> Result<String, RewriteCardError> {
+        Ok(self
+            .lexical_json_converter
+            .convert_markdown(markdown)
+            .await?)
     }
 
-    /// The approval card: what the open card's sides become.
-    pub(super) fn approval_markdown(&self, front: &str, back: &str) -> String {
+    /// Saves the card as a question and an answer. Leaves its tags, a `leech` one included, to `clear_leech`.
+    async fn rewrite_sides(
+        &self,
+        front: String,
+        back: String,
+    ) -> Result<UpdateCardOutput, RewriteCardError> {
+        let id = self.card.ok_or(RewriteCardError::NoCard)?;
+        let content = CardContent::basic(front, back);
+        self.element_content_service
+            .update_card(UpdateCardDto { id, content })
+            .await?;
+        Ok(self.announce(id).await)
+    }
+
+    /// Like `rewrite_sides`, but as a cloze.
+    pub(super) async fn rewrite_cloze(
+        &self,
+        text: String,
+    ) -> Result<UpdateCardOutput, RewriteCardError> {
+        let id = self.card.ok_or(RewriteCardError::NoCard)?;
+        self.element_content_service
+            .update_cloze_text(id, text.into())
+            .await?;
+        Ok(self.announce(id).await)
+    }
+
+    /// Tells an open view to reload the card.
+    async fn announce(&self, card_id: Uuid) -> UpdateCardOutput {
+        emit_card_changed(self.event_manager.as_ref(), card_id).await;
+        UpdateCardOutput { card_id }
+    }
+
+    /// The approval card: what the open card becomes.
+    pub(super) fn approval_markdown(&self, content_markdown: &str) -> String {
         let card = match self.card {
             Some(id) => element_reference(ElementId::Card(id)),
             None => "the card".to_string(),
         };
-        format!(
-            "Rewrite {card} as:\n\n{}",
-            card_approval_markdown(front, back)
-        )
+        format!("Rewrite {card} as:\n\n{content_markdown}")
     }
 }
 
@@ -136,7 +148,7 @@ impl UpdateCard {
 impl Tool for UpdateCard {
     const NAME: &'static str = "update_card";
 
-    type Error = UpdateCardError;
+    type Error = RewriteCardError;
     type Args = UpdateCardArgs;
     type Output = UpdateCardOutput;
 
@@ -153,7 +165,11 @@ impl Tool for UpdateCard {
         _context: &mut ToolContext,
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
-        self.rewriter.rewrite(&args.front, &args.back).await
+        let (front, back) = tokio::try_join!(
+            self.rewriter.to_lexical(&args.front),
+            self.rewriter.to_lexical(&args.back),
+        )?;
+        self.rewriter.rewrite_sides(front, back).await
     }
 }
 
@@ -165,7 +181,10 @@ impl AppTool for UpdateCard {
     }
 
     fn approval_markdown(&self, args: &Self::Args) -> Option<String> {
-        Some(self.rewriter.approval_markdown(&args.front, &args.back))
+        Some(
+            self.rewriter
+                .approval_markdown(&card_approval_markdown(&args.front, &args.back)),
+        )
     }
 
     fn approved_markdown(&self, _args: &Self::Args, output: &Self::Output) -> Option<String> {
@@ -181,16 +200,19 @@ pub(in crate::ai_integration) mod tests {
 
     use crate::ai_integration::tools::create_card::tests::EchoLexicalJsonConverter;
     use crate::common::event_manager::MockEventManager;
+    use crate::common::repository_error::RepositoryError;
+    use crate::elements::dto::set_card_type_dto::SetCardTypeDto;
     use crate::elements::dto::update_extract_dto::UpdateExtractDto;
     use crate::elements::dto::update_learning_asset_dto::UpdateLearningAssetDto;
     use crate::elements::events::card_changed_event::CARD_CHANGED_EVENT;
+    use crate::elements::value_objects::lexical_document::LexicalDocument;
 
     use super::*;
 
     /// Records the cards saved and the events pushed, in place of the services.
     #[derive(Default)]
     pub(in crate::ai_integration) struct Recorder {
-        pub(in crate::ai_integration::tools) saved: Mutex<Vec<(Uuid, String, String)>>,
+        pub(in crate::ai_integration::tools) saved: Mutex<Vec<(Uuid, CardContent)>>,
         pub(in crate::ai_integration::tools) events: Mutex<Vec<(String, Value)>>,
     }
 
@@ -209,13 +231,24 @@ pub(in crate::ai_integration) mod tests {
         async fn update_extract(&self, _dto: UpdateExtractDto) -> Result<(), RepositoryError> {
             unimplemented!()
         }
-        async fn update_card(&self, dto: UpdateCardDto) -> Result<(), RepositoryError> {
-            self.0
-                .saved
-                .lock()
-                .unwrap()
-                .push((dto.id, dto.front, dto.back));
+        async fn update_card(&self, dto: UpdateCardDto) -> Result<(), UpdateCardError> {
+            self.0.saved.lock().unwrap().push((dto.id, dto.content));
             Ok(())
+        }
+        async fn update_cloze_text(
+            &self,
+            id: Uuid,
+            text: LexicalDocument,
+        ) -> Result<(), UpdateCardError> {
+            let content = CardContent::Cloze { text, extra: None };
+            self.0.saved.lock().unwrap().push((id, content));
+            Ok(())
+        }
+        async fn set_card_type(
+            &self,
+            _dto: SetCardTypeDto,
+        ) -> Result<CardContent, UpdateCardError> {
+            unimplemented!()
         }
     }
 
@@ -258,7 +291,7 @@ pub(in crate::ai_integration) mod tests {
 
         assert_eq!(UpdateCardOutput { card_id }, output);
         assert_eq!(
-            vec![(card_id, "What is $E$?".to_string(), "$mc^2$".to_string())],
+            vec![(card_id, CardContent::basic("What is $E$?", "$mc^2$"))],
             *recorder.saved.lock().unwrap()
         );
         let events = recorder.events.lock().unwrap();
@@ -283,7 +316,7 @@ pub(in crate::ai_integration) mod tests {
 
         // Assert
 
-        assert!(matches!(result, Err(UpdateCardError::NoCard)));
+        assert!(matches!(result, Err(RewriteCardError::NoCard)));
         assert!(recorder.saved.lock().unwrap().is_empty());
     }
 

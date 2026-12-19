@@ -7,13 +7,14 @@ import useApi from "../../../../../hooks/useApi";
 import useAppDispatch from "../../../../../hooks/useAppDispatch";
 import { collectedPiecesCommitted } from "../../../../../stores/collectedPieces/collectedPiecesReducer";
 import {
+	dropPendingSourceEdits,
 	isSourceEditSaved,
 	loadPendingSourceEdits,
 	savePendingSourceEdits,
 	SourceEdit,
 } from "../../../utils/pendingSourceEdits";
 import { useReaderCore } from "../../core/readerCoreContext";
-import { ApplySourceEdit, RegisterSplit } from "./collectContext";
+import { ApplySourceEdit, RegisterEditor } from "../../../collect/collectHost";
 
 const KEEP_MOUNTED_OWNER = "collect";
 
@@ -21,7 +22,7 @@ const KEEP_MOUNTED_OWNER = "collect";
  * Carries out the learning asset's pending source edits, mounting the splits they're in one at a time, and
  * picks up any left from an earlier visit. Returns how a split registers to be edited.
  */
-export function useSourceEdits(): RegisterSplit {
+export function useSourceEdits(): RegisterEditor {
 	const {
 		learningAssetId,
 		splits,
@@ -36,12 +37,7 @@ export function useSourceEdits(): RegisterSplit {
 
 	const dropPending = useCallback(
 		(isDone: (edit: SourceEdit) => boolean) =>
-			savePendingSourceEdits(
-				learningAssetId,
-				loadPendingSourceEdits(learningAssetId).filter(
-					edit => !isDone(edit),
-				),
-			),
+			dropPendingSourceEdits(learningAssetId, isDone),
 		[learningAssetId],
 	);
 
@@ -87,7 +83,7 @@ export function useSourceEdits(): RegisterSplit {
 		[onSplitSaved, dropPending],
 	);
 
-	const registerSplit = useCallback<RegisterSplit>(
+	const registerEditor = useCallback<RegisterEditor>(
 		(seq, apply) => {
 			const mounted = mountedRef.current;
 			mounted.set(seq, apply);
@@ -173,5 +169,5 @@ export function useSourceEdits(): RegisterSplit {
 		}).then(applyPending);
 	});
 
-	return registerSplit;
+	return registerEditor;
 }

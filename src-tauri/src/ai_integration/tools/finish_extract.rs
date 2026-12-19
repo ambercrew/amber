@@ -217,7 +217,7 @@ mod tests {
                     created_at: Utc::now(),
                     modified_at: Utc::now(),
                 },
-                content: String::new(),
+                content: String::new().into(),
                 interval_multiplier: 1.2,
             })
             .await

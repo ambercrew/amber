@@ -1,5 +1,5 @@
-import { findPieceStart } from "../../../../../../features/ElementViewer/LearningAssetView/plugins/collect/pieceLocation";
-import { TextPieceSource } from "../../../../../../features/ElementViewer/utils/pendingSourceEdits";
+import { findPieceStart } from "../../../../features/ElementViewer/collect/pieceLocation";
+import { TextPieceSource } from "../../../../features/ElementViewer/utils/pendingSourceEdits";
 
 const TEXT =
 	"The light reactions come first in the leaf.\nThen the dark ones use what they made.\n";

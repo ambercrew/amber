@@ -1,3 +1,4 @@
+import { lexicalJsonToText } from "../../../../../components/Editor/lexicalJsonConversion";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import PdfFloatingMenu from "../../../../../features/ElementViewer/PdfView/highlights/PdfFloatingMenu";
@@ -282,9 +283,10 @@ describe("PdfFloatingMenu", () => {
 
 		await waitFor(() => expect(selection.clear).toHaveBeenCalled());
 		const dto = vi.mocked(createCardAction).mock.calls[0][0];
-		expect(dto.front).toContain("Selected first, ");
-		expect(dto.front).toContain(" second");
-		expect(dto.back).toContain("Selected");
+		if (dto.content.type !== "cloze") throw new Error("Expected a cloze");
+		expect(lexicalJsonToText(dto.content.text)).toBe(
+			"Selected first, {{Selected}} second",
+		);
 	});
 
 	it("Should offer Open and Remove when the selection overlaps a highlight", async () => {

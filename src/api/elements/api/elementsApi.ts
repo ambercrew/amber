@@ -7,6 +7,8 @@ import { CreateFolderDto } from "../../../types/elements/createFolderDto";
 import { CreateLearningAssetDto } from "../../../types/elements/createLearningAssetDto";
 import { ElementId } from "../../../types/elements/elementId";
 import { MoveElementResponseDto } from "../dto/moveElementResponseDto";
+import { CardContent } from "../../../types/elements/cardContent";
+import { SetCardTypeDto } from "../../../types/elements/setCardTypeDto";
 import { UpdateCardDto } from "../../../types/elements/updateCardDto";
 import { UpdateExtractDto } from "../../../types/elements/updateExtractDto";
 import { UpdateLearningAssetDto } from "../../../types/elements/updateLearningAssetDto";
@@ -143,6 +145,10 @@ export function updateExtract(dto: UpdateExtractDto): Promise<void> {
 
 export function updateCard(dto: UpdateCardDto): Promise<void> {
 	return invoke("update_card", { dto });
+}
+
+export function setCardType(dto: SetCardTypeDto): Promise<CardContent> {
+	return invoke("set_card_type", { dto });
 }
 
 export function setElementNameSource(

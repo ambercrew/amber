@@ -5,7 +5,7 @@ import {
 
 export type TextPieceSource = Extract<CollectedPieceSource, { kind: "text" }>;
 
-/** A change to one split's highlights, which waits for the split to be live, then for it to be saved. */
+/** A change to one editor's highlights (`seq`, as in `CollectedPieceSource`), which waits for it to be live, then for it to be saved. */
 export type SourceEdit = { id: string } & (
 	| {
 			kind: "highlight";
@@ -17,14 +17,13 @@ export type SourceEdit = { id: string } & (
 	| { kind: "unhighlight"; seq: number; highlightIds: string[] }
 );
 
-const storageKey = (learningAssetId: string) =>
-	`pending-source-edits.${learningAssetId}`;
+const storageKey = (elementId: string) => `pending-source-edits.${elementId}`;
 
-/** The edits a text learning asset's splits still wait for, kept so leaving it or closing the app loses none. */
-export function loadPendingSourceEdits(learningAssetId: string): SourceEdit[] {
+/** The edits an element's editors still wait for, kept so leaving it or closing the app loses none. */
+export function loadPendingSourceEdits(elementId: string): SourceEdit[] {
 	try {
 		const saved = JSON.parse(
-			localStorage.getItem(storageKey(learningAssetId)) ?? "[]",
+			localStorage.getItem(storageKey(elementId)) ?? "[]",
 		) as unknown;
 		return Array.isArray(saved) ? (saved as SourceEdit[]) : [];
 	} catch {
@@ -32,11 +31,8 @@ export function loadPendingSourceEdits(learningAssetId: string): SourceEdit[] {
 	}
 }
 
-export function savePendingSourceEdits(
-	learningAssetId: string,
-	edits: SourceEdit[],
-) {
-	const key = storageKey(learningAssetId);
+export function savePendingSourceEdits(elementId: string, edits: SourceEdit[]) {
+	const key = storageKey(elementId);
 	try {
 		if (edits.length === 0) localStorage.removeItem(key);
 		else localStorage.setItem(key, JSON.stringify(edits));
@@ -50,6 +46,17 @@ export function isSourceEditSaved(edit: SourceEdit, content: string) {
 	return edit.kind === "highlight"
 		? content.includes(edit.extractId)
 		: !edit.highlightIds.some(id => content.includes(id));
+}
+
+/** Drops the pending edits `isDone` picks. */
+export function dropPendingSourceEdits(
+	elementId: string,
+	isDone: (edit: SourceEdit) => boolean,
+) {
+	savePendingSourceEdits(
+		elementId,
+		loadPendingSourceEdits(elementId).filter(edit => !isDone(edit)),
+	);
 }
 
 /** The edits highlighting `pieces` as the extract made from them, in reading order. */

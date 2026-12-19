@@ -16,8 +16,8 @@ interface LinkClickPluginProps {
 }
 
 /**
- * The editor is always editable, so a click on a link places the caret; ctrl/cmd+click opens it, once
- * confirmed in a modal, in the default browser rather than the webview.
+ * In an editable editor a click on a link places the caret and ctrl/cmd+click opens it; in a read-only one
+ * any click does. It opens, once confirmed in a modal, in the default browser rather than the webview.
  */
 export function LinkClickPlugin({ onContextMenuLink }: LinkClickPluginProps) {
 	const [editor] = useLexicalComposerContext();
@@ -32,7 +32,9 @@ export function LinkClickPlugin({ onContextMenuLink }: LinkClickPluginProps) {
 		return editor.registerCommand(
 			CLICK_COMMAND,
 			event => {
-				if (!event.ctrlKey && !event.metaKey) return false;
+				const opens =
+					event.ctrlKey || event.metaKey || !editor.isEditable();
+				if (!opens) return false;
 				if (!(event.target instanceof Node)) return false;
 
 				const linkNode = $linkAtDOMNode(event.target);

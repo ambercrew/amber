@@ -20,11 +20,7 @@ pub async fn sync(injector: State<'_, Arc<Injector>>) -> Result<SyncResponseDto,
     }
     .await;
 
-    let completion = scope.resolve::<SyncCompletion>().await;
-    match result {
-        Ok(_) => completion.mark_completed(),
-        Err(_) => completion.mark_attempted(),
-    }
+    scope.resolve::<SyncCompletion>().await.mark_attempted();
 
     result
 }

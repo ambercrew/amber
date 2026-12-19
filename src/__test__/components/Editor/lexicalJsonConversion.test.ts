@@ -300,6 +300,22 @@ describe("lexicalJsonConversion", () => {
 		expect(actual).toBe("Hello world");
 	});
 
+	it("Should keep each cloze in the AI's syntax when the content holds some", () => {
+		// Arrange
+
+		const json = markdownToLexicalJson(
+			"{{**Paris**::city}} is in {{France}}.",
+		);
+
+		// Act
+
+		const actual = lexicalJsonToText(json);
+
+		// Assert
+
+		expect(actual).toBe("{{Paris::city}} is in {{France}}.");
+	});
+
 	it("Should spell out the hidden phrase in braces when the content has a cloze", () => {
 		// Arrange
 

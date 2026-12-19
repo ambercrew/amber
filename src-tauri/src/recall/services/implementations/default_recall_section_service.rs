@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::repositories::learning_asset_repository::LearningAssetRepository;
-use crate::elements::utils::block_extractor::extract_blocks;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::learning_asset_block::LearningAssetBlock;
 use crate::elements::value_objects::reading_position::ReadingPosition;
@@ -51,7 +50,7 @@ impl DefaultRecallSectionService {
             .await?;
         Ok(splits
             .iter()
-            .flat_map(|split| extract_blocks(split.seq, &split.content))
+            .flat_map(|split| split.content.blocks(split.seq))
             .collect())
     }
 
@@ -223,6 +222,7 @@ impl RecallSectionService for DefaultRecallSectionService {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::value_objects::lexical_document::LexicalDocument;
     use injector::{injector::Injector, register_scope};
 
     use super::*;
@@ -271,8 +271,8 @@ mod tests {
         paragraph(&"word ".repeat(700))
     }
 
-    fn content(blocks: &[String]) -> String {
-        format!(r#"{{"root":{{"children":[{}]}}}}"#, blocks.join(","))
+    fn content(blocks: &[String]) -> LexicalDocument {
+        format!(r#"{{"root":{{"children":[{}]}}}}"#, blocks.join(",")).into()
     }
 
     fn bounds(sections: &[RecallSection]) -> Vec<(String, ReadingPosition, ReadingPosition)> {

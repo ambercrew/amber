@@ -8,6 +8,7 @@ use sqlx::{
 };
 use tokio::fs;
 
+use crate::infrastructure::repositories::sqlite::data_migrations::run_data_migrations;
 use crate::sync::sql_functions::{SyncClock, register_sync_sql_functions};
 use crate::{SourceError, settings::value_objects::database_location::DatabaseLocation};
 
@@ -52,6 +53,8 @@ pub async fn create_sqlite_pool(url: &str) -> Result<(SqlitePool, Arc<SyncClock>
     // Only once the migrations created the sync tables it seeds from; until then the SQL functions
     // report sync isn't initialized.
     sync_clock.initialize(&pool).await?;
+    // After the clock, as their writes are staged for sync.
+    run_data_migrations(&pool).await?;
 
     Ok((pool, sync_clock))
 }

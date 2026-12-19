@@ -47,7 +47,10 @@ const EXTRACT: AnyElementDto = {
 
 const CARD: AnyElementDto = {
 	type: "card",
-	data: { meta: meta({ type: "card", id: "card-1" }), front: "", back: "" },
+	data: {
+		meta: meta({ type: "card", id: "card-1" }),
+		content: { type: "basic", front: "", back: "" },
+	},
 };
 
 async function renderLinkMenu(currentElement: AnyElementDto | null, url = URL) {

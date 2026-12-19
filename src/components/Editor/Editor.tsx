@@ -65,6 +65,8 @@ interface EditorProps {
 	imageMenuItems?: ImageMenuItems;
 	/** Draws an occlusion card's masks over its image. */
 	renderOcclusionOverlay?: RenderOcclusionOverlay;
+	/** Shown while the editor is empty; defaults to the slash command hint. */
+	placeholder?: string;
 }
 
 export default function Editor({
@@ -91,6 +93,7 @@ function EditorContent({
 	onHighlightCreated,
 	contextMenuItems,
 	onContextMenuClose,
+	placeholder = "Type '/' for commands...",
 }: EditorProps) {
 	const colorScheme = useComputedColorScheme("light");
 	const [contextMenuLink, setContextMenuLink] = useState<LinkTarget | null>(
@@ -205,23 +208,23 @@ function EditorContent({
 									}
 									spellCheck={spellCheck}
 									aria-label="Rich text editor"
-									aria-placeholder="Type '/' for commands..."
+									aria-placeholder={placeholder}
 									placeholder={
 										<Text
 											className={styles.placeholder}
 											c="dimmed">
-											Type &apos;/&apos; for commands...
+											{placeholder}
 										</Text>
 									}
 								/>
 								<SlashMenuPlugin />
 								<CodeLanguagePlugin />
-								<ImagePlugin />
 								<EquationEditingPlugin />
+								<HighlightPlugin />
+								<ImagePlugin />
 								<LinkClickPlugin
 									onContextMenuLink={handleContextMenuLink}
 								/>
-								<HighlightPlugin />
 								{onHighlightCreated && (
 									<HighlightCreatedListener
 										onHighlightCreated={onHighlightCreated}

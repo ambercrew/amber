@@ -534,22 +534,15 @@ fn seen_edits(
 fn basic_notes(cards: Vec<ExportCard>) -> Vec<PendingNote> {
     cards
         .into_iter()
-        .map(
-            |ExportCard {
-                 mut card,
-                 deck,
-                 tags,
-             }| {
-                let front = std::mem::take(&mut card.front);
-                let back = std::mem::take(&mut card.back);
-                let note = basic_note(&card, front, back, deck, tags);
-                let key = AnkiCardKey {
-                    guid: note.guid.clone(),
-                    ord: 0,
-                };
-                PendingNote::new(note, vec![(key, card.meta.element_id.id())])
-            },
-        )
+        .map(|ExportCard { card, deck, tags }| {
+            let id = card.meta.element_id.id();
+            let note = basic_note(&card, deck, tags);
+            let key = AnkiCardKey {
+                guid: note.guid.clone(),
+                ord: 0,
+            };
+            PendingNote::new(note, vec![(key, id)])
+        })
         .collect()
 }
 

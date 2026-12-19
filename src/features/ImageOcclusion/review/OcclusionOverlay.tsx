@@ -21,7 +21,8 @@ export default function OcclusionOverlay({
 	if (lookup?.status === "found")
 		return (
 			<OcclusionMasks
-				key={target.targetKey}
+				// Asking again covers the masks peeked under while the answer was shown.
+				key={`${target.targetKey}-${target.revealed}`}
 				occlusion={lookup.occlusion}
 				targetKey={target.targetKey}
 				revealed={target.revealed}

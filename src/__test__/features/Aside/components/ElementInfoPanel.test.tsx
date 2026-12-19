@@ -181,6 +181,22 @@ describe("ElementInfoPanel", () => {
 		).toBeInTheDocument();
 	});
 
+	it("Should say what kind of element it is when the element is a learning asset", async () => {
+		// Arrange, Act
+
+		renderPanel(learningAsset());
+		await act(async () => {});
+
+		// Assert
+
+		const type = screen.getByRole("textbox", { name: "Type" });
+		expect(type).toHaveValue("Learning Asset");
+		expect(type).toHaveAttribute("readonly");
+		expect(
+			screen.queryByRole("combobox", { name: "Card type" }),
+		).not.toBeInTheDocument();
+	});
+
 	it("Should show neither a due editor nor a status when the element is a folder", async () => {
 		// Arrange, Act
 

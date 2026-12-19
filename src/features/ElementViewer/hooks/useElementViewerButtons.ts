@@ -15,7 +15,6 @@ import {
 	HighlightNode,
 } from "../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
 import { runReadingCommand } from "../../../commands/readingCommands";
-import { unwrapHighlights } from "../utils/unwrapHighlights";
 import { paths } from "../../../paths";
 import { CLOZE_COLOR, EXTRACT_COLOR } from "../utils/highlightColors";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -42,7 +41,7 @@ import {
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../utils/highlightFloatingMenuButtons";
 import CollectedPiecesStrip from "../components/CollectedPiecesStrip";
-import { COLLECT_SELECTION_COMMAND } from "../LearningAssetView/plugins/collect/collectCommands";
+import { COLLECT_SELECTION_COMMAND } from "../collect/collectCommands";
 
 function $getHighlightNodeFromSelection(selection: RangeSelection) {
 	for (const node of selection.getNodes()) {
@@ -102,14 +101,13 @@ function $getHighlightElementIdsFromSelection(
 /** A highlight removal awaiting confirmation, since it also trashes the
  * highlights' extracts/cards. */
 export interface PendingHighlightRemoval {
-	editor: LexicalEditor;
 	highlightIds: string[];
 	/** Only the elements that still exist (not deleted or already trashed). */
 	elementIds: ElementId[];
 }
 
-/** The editor selection menu's items; `collect` adds Collect and the collected pieces, for a text learning asset. */
-export function useElementViewerButtons({ collect }: { collect: boolean }) {
+/** The editor selection menu's items, the same in every text view. */
+export function useElementViewerButtons() {
 	const navigate = useNavigate();
 	const dispatch = useAppDispatch();
 	const store = useStore<RootState>();
@@ -117,25 +115,20 @@ export function useElementViewerButtons({ collect }: { collect: boolean }) {
 	const [pendingHighlightRemoval, setPendingHighlightRemoval] =
 		useState<PendingHighlightRemoval | null>(null);
 
+	// The view handles it, in all its editors, as one extract can have highlights in several.
 	const removeHighlights = useCallback(
-		(editor: LexicalEditor, highlightIds: string[]) => {
-			// The view's handler covers this split too, keeping the removal pending until it's saved.
-			if (collect)
-				dispatch(
-					runReadingCommand({
-						type: "remove-highlights",
-						highlightIds,
-					}),
-				);
-			else unwrapHighlights(editor, highlightIds);
+		(highlightIds: string[]) => {
+			dispatch(
+				runReadingCommand({ type: "remove-highlights", highlightIds }),
+			);
 		},
-		[collect, dispatch],
+		[dispatch],
 	);
 
 	const confirmHighlightRemoval = useCallback(() => {
 		if (!pendingHighlightRemoval) return;
-		const { editor, highlightIds, elementIds } = pendingHighlightRemoval;
-		removeHighlights(editor, highlightIds);
+		const { highlightIds, elementIds } = pendingHighlightRemoval;
+		removeHighlights(highlightIds);
 		for (const elementId of elementIds) {
 			void dispatch(trashElementAction(elementId));
 		}
@@ -159,20 +152,16 @@ export function useElementViewerButtons({ collect }: { collect: boolean }) {
 					);
 				},
 			},
-			...(collect
-				? [
-						{
-							...COLLECT_BUTTON,
-							isActive: () => false,
-							onClick: (editor: LexicalEditor) => {
-								editor.dispatchCommand(
-									COLLECT_SELECTION_COMMAND,
-									undefined,
-								);
-							},
-						},
-					]
-				: []),
+			{
+				...COLLECT_BUTTON,
+				isActive: () => false,
+				onClick: editor => {
+					editor.dispatchCommand(
+						COLLECT_SELECTION_COMMAND,
+						undefined,
+					);
+				},
+			},
 			{
 				...CLOZE_BUTTON,
 				isActive: () => false,
@@ -266,27 +255,19 @@ export function useElementViewerButtons({ collect }: { collect: boolean }) {
 					);
 					// Nothing would be trashed, so there's nothing to confirm.
 					if (elementIds.length === 0) {
-						removeHighlights(editor, highlightIds);
+						removeHighlights(highlightIds);
 						return;
 					}
-					setPendingHighlightRemoval({
-						editor,
-						highlightIds,
-						elementIds,
-					});
+					setPendingHighlightRemoval({ highlightIds, elementIds });
 				},
 			},
-			...(collect
-				? [
-						{
-							section: true as const,
-							name: "collected-pieces",
-							Content: CollectedPiecesStrip,
-						},
-					]
-				: []),
+			{
+				section: true,
+				name: "collected-pieces",
+				Content: CollectedPiecesStrip,
+			},
 		],
-		[navigate, dispatch, store, aiEnabled, collect, removeHighlights],
+		[navigate, dispatch, store, aiEnabled, removeHighlights],
 	);
 
 	return {

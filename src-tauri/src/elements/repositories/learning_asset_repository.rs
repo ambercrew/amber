@@ -12,6 +12,7 @@ use crate::elements::value_objects::learning_asset_split_content::LearningAssetS
 use crate::elements::value_objects::learning_asset_split_id::LearningAssetSplitId;
 use crate::elements::value_objects::learning_asset_split_meta::LearningAssetSplitMeta;
 use crate::elements::value_objects::learning_asset_split_text::LearningAssetSplitText;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::reading_position::ReadingPosition;
 
 #[async_trait]
@@ -34,7 +35,7 @@ pub trait LearningAssetRepository: Send + Sync {
     async fn get_split_content(
         &self,
         split_id: LearningAssetSplitId,
-    ) -> Result<String, RepositoryError>;
+    ) -> Result<LexicalDocument, RepositoryError>;
     /// Plain-text content of every split, ordered by `seq`. Used by find-in-page to
     /// search splits that aren't currently mounted (and so have no live editor).
     async fn get_split_texts(
@@ -70,10 +71,6 @@ pub trait LearningAssetRepository: Send + Sync {
         learning_asset_id: Uuid,
         split: LearningAssetSplit,
     ) -> Result<(), RepositoryError>;
-    /// Splits whose content still embeds a `data:image/` URI.
-    async fn find_split_ids_with_embedded_images(
-        &self,
-    ) -> Result<Vec<LearningAssetSplitId>, RepositoryError>;
     async fn update_read_point(
         &self,
         learning_asset_id: Uuid,

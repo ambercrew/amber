@@ -3,8 +3,10 @@ use uuid::fmt::Hyphenated;
 
 use crate::elements::entities::card::Card;
 use crate::elements::extensions::into_element_id_ext::IntoOptionalElementIdExt;
+use crate::elements::value_objects::card_type::CardType;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::meta::Meta;
+use crate::infrastructure::repositories::sqlite::sqlite_rows::stored_card_content::from_stored;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct CardRow {
@@ -22,12 +24,14 @@ pub struct CardRow {
     pub modified_at: DateTime<Utc>,
     pub name_source: String,
     pub suspended: bool,
-    pub front: String,
-    pub back: String,
+    pub r#type: String,
+    pub content: String,
 }
 
 impl From<CardRow> for Card {
     fn from(row: CardRow) -> Self {
+        let card_type = CardType::from_stored(&row.r#type);
+        let content = from_stored(card_type, &row.content);
         Card {
             meta: Meta {
                 element_id: ElementId::Card(row.id.into_uuid()),
@@ -50,8 +54,7 @@ impl From<CardRow> for Card {
                 created_at: row.created_at,
                 modified_at: row.modified_at,
             },
-            front: row.front,
-            back: row.back,
+            content,
         }
     }
 }

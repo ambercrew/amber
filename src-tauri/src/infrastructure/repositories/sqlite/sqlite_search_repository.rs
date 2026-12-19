@@ -339,6 +339,19 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             let type_strings: Vec<String> = types.iter().map(element_type_string).collect();
             push_select_clause_str(query_builder, "m.element_type", operator, &type_strings);
         }
+        ElementFilter::CardType {
+            operator, types, ..
+        } => {
+            let type_strings: Vec<String> = types.iter().map(|t| t.as_str().into()).collect();
+            // Only cards have one, so excluding a type doesn't match the other elements.
+            query_builder.push("m.element_type = 'card' AND ");
+            push_select_clause_str(
+                query_builder,
+                "(SELECT coalesce(c.type, 'basic') FROM cards c WHERE c.id = m.element_id)",
+                operator,
+                &type_strings,
+            );
+        }
         ElementFilter::Priority { .. } => {
             // Applied in-memory after the query, since it depends on the
             // computed position/total which can't be referenced from WHERE.
@@ -576,6 +589,8 @@ fn element_type_string(node_type: &ElementNodeType) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::value_objects::card_content::CardContent;
+    use crate::elements::value_objects::card_type::CardType;
     use crate::elements::value_objects::name_source::NameSource;
     use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
     use crate::study::value_objects::reading_schedule::ReadingSchedule;
@@ -733,8 +748,7 @@ mod tests {
                 created_at: Utc::now(),
                 modified_at: Utc::now(),
             },
-            front: "front".into(),
-            back: "back".into(),
+            content: CardContent::basic("front", "back"),
         }
     }
 
@@ -1384,6 +1398,51 @@ mod tests {
 
         assert_eq!(1, results.len());
         assert_eq!(card_id, results[0].element_id);
+    }
+
+    #[tokio::test]
+    async fn search_card_type_filter_is_none_of_returns_only_other_cards() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let card_repository = scope.resolve::<dyn CardRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+
+        let first = FractionalIndex::default();
+        let second = FractionalIndex::new_after(&first);
+        let third = FractionalIndex::new_after(&second);
+        let basic = make_card("Basic", second);
+        let basic_id = basic.meta.element_id;
+        let cloze = Card {
+            content: CardContent::default().into_type(CardType::Cloze),
+            ..make_card("Cloze", third)
+        };
+        folder_repository
+            .create(make_folder("Folder", first))
+            .await
+            .unwrap();
+        card_repository.create(basic).await.unwrap();
+        card_repository.create(cloze).await.unwrap();
+
+        let filters = vec![ElementFilter::CardType {
+            id: Uuid::new_v4(),
+            operator: SelectFilterOperator::IsNoneOf,
+            types: vec![CardType::Cloze],
+        }];
+
+        // Act
+
+        let results = search_repository
+            .search(&filters, SearchSort::default(), None)
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(1, results.len());
+        assert_eq!(basic_id, results[0].element_id);
     }
 
     #[tokio::test]

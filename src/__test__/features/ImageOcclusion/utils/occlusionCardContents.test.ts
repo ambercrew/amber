@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import { SerializedImageNode } from "../../../../components/Editor/plugins/ImagePlugin/ImageNode";
 import { buildOcclusionCardContents } from "../../../../features/ImageOcclusion/utils/occlusionCardContents";
 
-interface CardSideJson {
+interface CardTextJson {
 	root: { children: { children: SerializedImageNode[] }[] };
 }
 
 function imageNodeOf(content: string): SerializedImageNode {
-	return (JSON.parse(content) as CardSideJson).root.children[0].children[0];
+	return (JSON.parse(content) as CardTextJson).root.children[0].children[0];
 }
 
 describe("buildOcclusionCardContents", () => {
-	it("Should mask the target on the front and reveal it on the back when building a card", () => {
+	it("Should hold one image quizzing each card's target when building the cards", () => {
 		// Arrange
 
 		const request = {
@@ -29,16 +29,12 @@ describe("buildOcclusionCardContents", () => {
 		// Assert
 
 		expect(Object.keys(actual)).toEqual(["a", "g"]);
-		expect(imageNodeOf(actual.g.front)).toMatchObject({
+		expect(imageNodeOf(actual.g)).toMatchObject({
 			type: "image",
 			src: request.src,
 			altText: "Heart",
 			occlusionId: "o",
 			occlusionTarget: { targetKey: "g", revealed: false },
-		});
-		expect(imageNodeOf(actual.g.back).occlusionTarget).toEqual({
-			targetKey: "g",
-			revealed: true,
 		});
 	});
 });

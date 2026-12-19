@@ -23,6 +23,7 @@ export function createDefaultFilter(field: ElementFilterField): ElementFilter {
 		case "bibliographicalSource":
 			return { id, field, operator: "isAnyOf", sourceIds: [] };
 		case "elementType":
+		case "cardType":
 			return { id, field, operator: "isAnyOf", types: [] };
 		case "createdDate":
 			return {

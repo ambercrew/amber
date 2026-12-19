@@ -1,28 +1,31 @@
-import { useMemo } from "react";
-import { useLocation } from "react-router";
-import { Alert, Container, Divider, Group, Stack, Text } from "@mantine/core";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Alert, Button, Container, Stack, Text } from "@mantine/core";
+import { InformationIcon } from "../../../config/icons";
 import {
-	CardBackIcon,
-	CardFrontIcon,
-	InformationIcon,
-} from "../../../config/icons";
+	defaultGlobalSyncEventManager,
+	ListenerType,
+} from "../../../managers/syncEventManager";
+import { SAVE_FAILED } from "../utils/saveOpenEditors";
 import ContentOriginPanel from "./ContentOriginPanel";
-import ElementEditor from "./ElementEditor";
-import SearchHighlightPlugin from "../../../components/Editor/plugins/SearchHighlightPlugin/SearchHighlightPlugin";
-import RevealHighlightPlugin from "../../../components/Editor/plugins/HighlightPlugin/RevealHighlightPlugin";
+import CardContentView from "../cardTypes/CardContentView";
+import { CARD_EDITORS, CARD_SEQS } from "../cardTypes/cardViewProps";
+import {
+	CardContent,
+	cardDocuments,
+} from "../../../types/elements/cardContent";
 import { CardResponseDto } from "../../../api/elements/dto/anyElementDto";
 import { FloatingMenuItem } from "../../../components/Editor/plugins/FloatingMenuPlugin";
 import { HighlightCreatedPayload } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
+import useApi from "../../../hooks/useApi";
 import useAppSelector from "../../../hooks/useAppSelector";
 import {
 	selectStudyCardPhase,
 	selectStudySessionElement,
 } from "../../../stores/study/studySelectors";
 import { isSameElement } from "../../../utils/elementKey";
-import { selectElementRefreshCount } from "../../../stores/sync/syncSelectors";
 import { ElementId } from "../../../types/elements/elementId";
-import { readSpotNavigationState } from "../../../types/elements/spotNavigationState";
-import { useEditorFindInPage } from "../hooks/useEditorFindInPage";
+import CollectedPiecesOverlay from "../collect/CollectedPiecesOverlay";
+import { useElementCollect } from "../collect/useElementCollect";
 import { useIsCardSyncedFromAnki } from "../hooks/useIsCardSyncedFromAnki";
 import { useLineWidthContainerProps } from "../../../hooks/useLineWidthContainerProps";
 
@@ -30,17 +33,16 @@ interface CardElementViewerProps {
 	elementId: ElementId;
 	card: CardResponseDto;
 	buttons: FloatingMenuItem[];
-	onFrontChange: (content: string) => Promise<void>;
-	onBackChange: (content: string) => Promise<void>;
+	onChange: (content: CardContent) => Promise<void>;
 	onHighlightCreated?: (payload: HighlightCreatedPayload) => void;
 }
 
+/** Keyed by its card, reloads and type changes, as its editors only read their content on mount. */
 export default function CardElementViewer({
 	elementId,
 	card,
 	buttons,
-	onFrontChange,
-	onBackChange,
+	onChange,
 	onHighlightCreated,
 }: CardElementViewerProps) {
 	const sessionElement = useAppSelector(selectStudySessionElement);
@@ -49,23 +51,65 @@ export default function CardElementViewer({
 	const inReview =
 		sessionElement !== null && isSameElement(sessionElement, elementId);
 	const answerHidden = inReview && cardPhase === "question";
-	// Remounts the editors once a sync reloads the card, as they only read their content on mount.
-	const refreshCount = useAppSelector(selectElementRefreshCount);
 	const fromAnki = useIsCardSyncedFromAnki(elementId.id);
 
-	const editorKeys = useMemo(
-		() => (answerHidden ? ["front"] : ["front", "back"]),
-		[answerHidden],
-	);
-	const { query, caseSensitive, onMatches, matchIndexFor } =
-		useEditorFindInPage(editorKeys);
+	const collect = useElementCollect(elementId.id, CARD_SEQS);
+
+	const [content, setContent] = useState(card.content);
+	// Kept here, as showing the answer unmounts the editor that was saving.
+	const { callApi, errorMessage, clearErrorMessage, isSendingRequest } =
+		useApi();
+	// Both editors may save in the same tick as they unmount, each needing the other's latest.
+	const latestContent = useRef(content);
+	const saving = useRef<Promise<unknown>>(Promise.resolve());
+	const saveFailed = useRef(false);
+	// Only the latest save clears a failure: an older one succeeding doesn't hold the newest content.
+	const latestRun = useRef(0);
+	const save = async (change: Partial<CardContent>) => {
+		latestContent.current = {
+			...latestContent.current,
+			...change,
+		} as CardContent;
+		setContent(latestContent.current);
+		const runId = ++latestRun.current;
+		const run = callApi(async () => {
+			const saved = latestContent.current;
+			saveFailed.current = true;
+			await onChange(saved);
+			const [main, other] = cardDocuments(saved);
+			collect.onEditorSaved(CARD_EDITORS.main.seq, main);
+			collect.onEditorSaved(CARD_EDITORS.other.seq, other);
+			if (runId !== latestRun.current) return;
+			saveFailed.current = false;
+			clearErrorMessage();
+		});
+		saving.current = Promise.all([saving.current, run]);
+		await run;
+	};
+	// Waits for saves under way, and tries a failed one again, before a sync or a type change reads the card.
+	const finishSaving = useEffectEvent(async () => {
+		await saving.current;
+		if (saveFailed.current) await save({});
+		return saveFailed.current ? SAVE_FAILED : false;
+	});
+	useEffect(() => {
+		const listener = () => finishSaving();
+		defaultGlobalSyncEventManager.addListener(
+			ListenerType.PreSyncStart,
+			listener,
+		);
+		return () =>
+			defaultGlobalSyncEventManager.removeListener(
+				ListenerType.PreSyncStart,
+				listener,
+			);
+	}, []);
 	const containerProps = useLineWidthContainerProps();
-	const location = useLocation();
-	const { revealHighlightOf } = readSpotNavigationState(location.state);
 
 	return (
 		<Container {...containerProps} py="lg">
-			<Stack key={`card-${elementId.id}-${refreshCount}`} gap="xl">
+			<CollectedPiecesOverlay ranges={collect.ranges} />
+			<Stack gap="xl">
 				{fromAnki && !inReview && (
 					<Alert variant="light" icon={<InformationIcon />} p="xs">
 						<Text size="sm">
@@ -74,63 +118,28 @@ export default function CardElementViewer({
 						</Text>
 					</Alert>
 				)}
-				<Stack gap="md">
-					<Group gap="xs">
-						<CardFrontIcon size={18} />
-						<Text size="sm" c="dimmed" tt="uppercase">
-							Front
-						</Text>
-					</Group>
-					<ElementEditor
-						initialContent={card.front}
-						buttons={buttons}
-						onChange={onFrontChange}
-						onHighlightCreated={onHighlightCreated}>
-						<SearchHighlightPlugin
-							editorKey="front"
-							query={query}
-							caseSensitive={caseSensitive}
-							currentMatchLocalIndex={matchIndexFor("front")}
-							onMatches={onMatches}
-						/>
-						<RevealHighlightPlugin
-							highlightOf={revealHighlightOf}
-							revealKey={location.key}
-						/>
-					</ElementEditor>
-				</Stack>
-				<Divider />
-				<Stack gap="md">
-					<Group gap="xs">
-						<CardBackIcon size={18} />
-						<Text size="sm" c="dimmed" tt="uppercase">
-							Back
-						</Text>
-					</Group>
-					{answerHidden ? (
-						<Text size="md" c="dimmed" fs="italic">
-							Try to recall the answer, then reveal it here.
-						</Text>
-					) : (
-						<ElementEditor
-							initialContent={card.back}
-							buttons={buttons}
-							onChange={onBackChange}
-							onHighlightCreated={onHighlightCreated}>
-							<SearchHighlightPlugin
-								editorKey="back"
-								query={query}
-								caseSensitive={caseSensitive}
-								currentMatchLocalIndex={matchIndexFor("back")}
-								onMatches={onMatches}
-							/>
-							<RevealHighlightPlugin
-								highlightOf={revealHighlightOf}
-								revealKey={location.key}
-							/>
-						</ElementEditor>
-					)}
-				</Stack>
+				{errorMessage && (
+					<Alert color="red" title="Couldn't save the card">
+						<Stack gap="xs" align="flex-start">
+							<Text size="sm">{errorMessage}</Text>
+							<Button
+								variant="default"
+								size="compact-sm"
+								loading={isSendingRequest}
+								onClick={() => void save({})}>
+								Try again
+							</Button>
+						</Stack>
+					</Alert>
+				)}
+				<CardContentView
+					content={content}
+					onChange={save}
+					answerHidden={answerHidden}
+					buttons={buttons}
+					collect={collect}
+					onHighlightCreated={onHighlightCreated}
+				/>
 			</Stack>
 			<ContentOriginPanel meta={card.meta} />
 		</Container>

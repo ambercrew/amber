@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Editor from "../../../../../components/Editor/Editor";
@@ -70,5 +72,71 @@ describe("Editing a link", () => {
 		const editor = screen.getByLabelText("Rich text editor");
 		await waitFor(() => expect(editor.querySelector("a")).toBeNull());
 		expect(editor).toHaveTextContent("see docs now");
+	});
+});
+
+function ReadOnlyPlugin() {
+	const [editor] = useLexicalComposerContext();
+	useEffect(() => editor.setEditable(false), [editor]);
+	return null;
+}
+
+describe("A link in a read-only editor", () => {
+	function renderReadOnly() {
+		renderWithProviders(
+			<Editor
+				initialContent={htmlToLexicalJson(
+					'<p>see <a href="https://example.com/old">docs</a> now</p>',
+				)}>
+				<ReadOnlyPlugin />
+			</Editor>,
+		);
+		return screen.getByText("docs");
+	}
+
+	it("Should ask to open it instead of following it when clicked", async () => {
+		// Arrange
+
+		const link = renderReadOnly();
+
+		// Act
+
+		let followed = true;
+		await act(async () => {
+			followed = fireEvent.click(link);
+		});
+
+		// Assert
+
+		expect(followed).toBe(false);
+		expect(await screen.findByRole("dialog")).toHaveTextContent(
+			"https://example.com/old",
+		);
+	});
+
+	it("Should offer no change to it when right-clicked", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const link = renderReadOnly();
+
+		// Act
+
+		await act(async () => void fireEvent.contextMenu(link));
+		await user.click(
+			await screen.findByRole("menuitem", { name: /^Link/ }),
+		);
+
+		// Assert
+
+		expect(
+			await screen.findByRole("menuitem", { name: "Copy link" }),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("menuitem", { name: "Edit link" }),
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("menuitem", { name: "Remove link" }),
+		).not.toBeInTheDocument();
 	});
 });

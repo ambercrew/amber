@@ -1,24 +1,13 @@
-use serde::Deserialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-#[derive(Deserialize)]
-struct EditorState<'a> {
-    #[serde(borrow)]
-    root: Root<'a>,
-}
-
-#[derive(Deserialize)]
-struct Root<'a> {
-    #[serde(borrow, default)]
-    children: Vec<&'a RawValue>,
-}
+use super::top_level_blocks::top_level_blocks;
 
 /// The index of the first top-level block in a serialized Lexical state holding a highlight of
 /// `element_id`, the element an extract or cloze made from it became.
-pub fn find_highlight_block(content: &str, element_id: &str) -> Option<u32> {
-    let state = serde_json::from_str::<EditorState>(content).ok()?;
-    let block = state.root.children.iter().position(|raw| {
+pub(super) fn find_highlight_block(content: &str, element_id: &str) -> Option<u32> {
+    let blocks = top_level_blocks::<&RawValue>(content)?;
+    let block = blocks.iter().position(|raw| {
         // Only blocks naming the id are parsed.
         raw.get().contains(element_id)
             && serde_json::from_str::<Value>(raw.get())

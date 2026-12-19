@@ -4,20 +4,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::elements::utils::plain_text_extractor::node_plain_text;
+use super::plain_text::node_plain_text;
+use super::top_level_blocks::{heading_level, top_level_blocks};
 use crate::elements::value_objects::learning_asset_heading::LearningAssetHeading;
-
-#[derive(Deserialize)]
-struct EditorState<'a> {
-    #[serde(borrow)]
-    root: Root<'a>,
-}
-
-#[derive(Deserialize)]
-struct Root<'a> {
-    #[serde(borrow, default)]
-    children: Vec<Block<'a>>,
-}
 
 // Children stay raw, so only headings' text is parsed, not every paragraph's.
 #[derive(Deserialize)]
@@ -32,25 +21,19 @@ struct Block<'a> {
 
 /// The top-level heading nodes of split `seq`'s serialized Lexical editor state, in order.
 /// Content that isn't a Lexical state has none.
-pub fn extract_headings(seq: u32, content: &str) -> Vec<LearningAssetHeading> {
-    let Ok(state) = serde_json::from_str::<EditorState>(content) else {
+pub(super) fn extract_headings(seq: u32, content: &str) -> Vec<LearningAssetHeading> {
+    let Some(blocks) = top_level_blocks::<Block>(content) else {
         return Vec::new();
     };
 
-    state
-        .root
-        .children
+    blocks
         .iter()
         .enumerate()
         .filter_map(|(block, node)| {
             if node.node_type.as_deref() != Some("heading") {
                 return None;
             }
-            let level = node
-                .tag
-                .as_deref()
-                .and_then(|tag| tag.strip_prefix('h')?.parse::<u8>().ok())
-                .filter(|level| (1..=6).contains(level))?;
+            let level = node.tag.as_deref().and_then(heading_level)?;
             let children = node
                 .children
                 .and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok())

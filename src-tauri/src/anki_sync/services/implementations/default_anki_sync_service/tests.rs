@@ -29,6 +29,7 @@ use crate::elements::dto::create_card_dto::CreateCardDto;
 use crate::elements::dto::create_folder_dto::CreateFolderDto;
 use crate::elements::dto::create_meta_dto::CreateMetaDto;
 use crate::elements::services::element_creation_service::ElementCreationService;
+use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::origin::Origin;
 use crate::image_occlusion::entities::image_occlusion::ImageOcclusion;
@@ -668,12 +669,15 @@ async fn injector(anki: Arc<FakeAnki>, import_service: MockAnkiImportService) ->
         Box::pin(async move { Ok(htmls) })
     });
     injector.register_singleton::<dyn LexicalHtmlConverter>(Arc::new(converter));
-    // Wraps the HTML as Lexical JSON would, so saving the card keeps it whole.
+    // Wraps the HTML as Lexical JSON would, so saving the card keeps it whole; a test may pass the JSON itself.
     let mut html_converter = MockImportedHtmlConverter::new();
     html_converter.expect_convert().returning(|htmls| {
         let contents = htmls
             .iter()
-            .map(|html| json!({ "html": html }).to_string())
+            .map(|html| match html.starts_with(r#"{"root""#) {
+                true => html.clone(),
+                false => json!({ "html": html }).to_string(),
+            })
             .collect();
         Box::pin(async move { Ok(contents) })
     });
@@ -754,8 +758,7 @@ async fn create_card_with_id(scope: &injector::injector_scope::InjectorScope<'_>
                     bibliographical_source_id: None,
                 },
             },
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         })
         .await
         .unwrap();
@@ -1535,7 +1538,7 @@ async fn sync_card_edited_in_amber_after_it_was_sent_previewed_and_counted_as_an
     let first = service.sync(Vec::new()).await.unwrap();
     let cards = scope.resolve::<dyn CardRepository>().await;
     cards
-        .update_content(card_id, r#"{"edited":true}"#.into(), String::new())
+        .update_content(card_id, &CardContent::basic(r#"{"edited":true}"#, ""))
         .await
         .unwrap();
     scope.save_changes().await.unwrap();
@@ -1828,13 +1831,7 @@ async fn card_with_anki_sides(
         create_card_with_id(&scope, card_id).await;
         let cards = scope.resolve::<dyn CardRepository>().await;
         let card = cards.get_by_id(card_id).await.unwrap();
-        let note = basic_note(
-            &card,
-            card.front.clone(),
-            card.back.clone(),
-            String::new(),
-            Vec::new(),
-        );
+        let note = basic_note(&card, String::new(), Vec::new());
         let sent = ExportedNote {
             guid: card_id.hyphenated().to_string(),
             fingerprint: fingerprint(&note),
@@ -1847,11 +1844,8 @@ async fn card_with_anki_sides(
         match amber_change {
             AmberChange::Nothing => {}
             AmberChange::Content => {
-                let edit = r#"{"amber":"edit"}"#.to_string();
-                cards
-                    .update_content(card_id, edit, String::new())
-                    .await
-                    .unwrap();
+                let edit = CardContent::basic(r#"{"amber":"edit"}"#, "");
+                cards.update_content(card_id, &edit).await.unwrap();
             }
             AmberChange::Tags => {
                 let metas = scope.resolve::<dyn MetaRepository>().await;
@@ -1874,7 +1868,7 @@ async fn synced_front(injector: &Injector, card_id: Uuid) -> (Vec<Uuid>, String)
     let cards = scope.resolve::<dyn CardRepository>().await;
     let card = cards.get_by_id(card_id).await.unwrap();
     scope.save_changes().await.unwrap();
-    (summary.edited_cards, card.front)
+    (summary.edited_cards, card.content.sides().front.into())
 }
 
 #[tokio::test]
@@ -3604,18 +3598,12 @@ impl crate::image_occlusion::services::occlusion_card_content_builder::Occlusion
         _occlusion: &ImageOcclusion,
         target_keys: &[String],
     ) -> Result<
-        HashMap<String, crate::image_occlusion::value_objects::occlusion_card_content::OcclusionCardContent>,
+        HashMap<String, String>,
         crate::image_occlusion::services::occlusion_card_content_builder::OcclusionCardContentBuilderError,
     >{
         Ok(target_keys
             .iter()
-            .map(|key| {
-                let content = crate::image_occlusion::value_objects::occlusion_card_content::OcclusionCardContent {
-                    front: format!("front {key}"),
-                    back: format!("back {key}"),
-                };
-                (key.clone(), content)
-            })
+            .map(|key| (key.clone(), format!("text {key}")))
             .collect())
     }
 }

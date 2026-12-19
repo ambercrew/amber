@@ -1,3 +1,4 @@
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::reading_position::ReadingPosition;
 use std::sync::Arc;
 
@@ -144,7 +145,7 @@ impl ElementCreationService for DefaultElementCreationService {
             }
         };
 
-        let first_split = dto.splits.first().map(String::as_str);
+        let first_split = dto.splits.first();
         let (name, name_source) = resolve_name(dto.meta.name, first_split.as_slice(), now);
 
         let learning_asset = LearningAsset {
@@ -285,7 +286,7 @@ impl ElementCreationService for DefaultElementCreationService {
 /// The given name, else one derived from `contents`.
 fn resolve_name(
     name: Option<String>,
-    contents: &[&str],
+    contents: &[&LexicalDocument],
     created_at: DateTime<Utc>,
 ) -> (String, NameSource) {
     match name {
@@ -326,7 +327,9 @@ impl DefaultElementCreationService {
             } = origin;
             let element_id = ElementId::Card(dto.id);
             let now = Utc::now();
-            let (name, name_source) = resolve_name(dto.meta.name, &[&dto.front, &dto.back], now);
+            let content = dto.content.normalized();
+            let (name, name_source) = resolve_name(dto.meta.name, &content.documents(), now);
+            let content = self.asset_service.ingest_card(content).await?;
             let next_position = FractionalIndex::new_after(&position);
             let card = Card {
                 meta: Meta {
@@ -343,8 +346,7 @@ impl DefaultElementCreationService {
                     created_at: now,
                     modified_at: now,
                 },
-                front: self.asset_service.ingest_content(dto.front).await?,
-                back: self.asset_service.ingest_content(dto.back).await?,
+                content,
             };
             position = next_position;
             let element = MetaNodeDto::from(card.meta());
@@ -860,8 +862,7 @@ mod tests {
         let dto = CreateCardDto {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
         let card_id = dto.id;
 
@@ -893,7 +894,7 @@ mod tests {
         let dto = CreateExtractDto {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
-            content: String::new(),
+            content: String::new().into(),
             pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
@@ -959,7 +960,7 @@ mod tests {
         let dto = CreateExtractDto {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
-            content: String::new(),
+            content: String::new().into(),
             pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
@@ -1078,7 +1079,7 @@ mod tests {
         let dto = CreateExtractDto {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
-            content: String::new(),
+            content: String::new().into(),
             pdf_regions: Vec::new(),
         };
         let extract_id = dto.id;
@@ -1118,7 +1119,7 @@ mod tests {
         let dto = CreateExtractDto {
             id: Uuid::new_v4(),
             meta: dto_meta(None),
-            content: String::new(),
+            content: String::new().into(),
             pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
@@ -1152,8 +1153,7 @@ mod tests {
             .map(|_| CreateCardDto {
                 id: Uuid::new_v4(),
                 meta: dto_meta(Some(parent_id)),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .collect();
         let ids: Vec<Uuid> = dtos.iter().map(|dto| dto.id).collect();
@@ -1209,8 +1209,7 @@ mod tests {
         let dto = CreateCardDto {
             id,
             meta: dto_meta(None),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
 
         // Act
@@ -1377,7 +1376,7 @@ mod tests {
         let dto = CreateExtractDto {
             id: Uuid::new_v4(),
             meta: dto_meta(Some(parent_id)),
-            content: String::new(),
+            content: String::new().into(),
             pdf_regions: Vec::new(),
         };
         let element_id = ElementId::Extract(dto.id);
@@ -1410,8 +1409,7 @@ mod tests {
         let dto = CreateCardDto {
             id: Uuid::new_v4(),
             meta: dto_meta(Some(parent_id)),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
         let element_id = ElementId::Card(dto.id);
 
@@ -1518,8 +1516,7 @@ mod tests {
         let dto = CreateCardDto {
             id: Uuid::new_v4(),
             meta: dto_meta(Some(parent_id)),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
         let element_id = ElementId::Card(dto.id);
 
@@ -1569,8 +1566,7 @@ mod tests {
         let dto = CreateCardDto {
             id: Uuid::new_v4(),
             meta: dto_meta(Some(parent_id)),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
         let element_id = ElementId::Card(dto.id);
 

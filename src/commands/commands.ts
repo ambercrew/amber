@@ -139,6 +139,7 @@ export const commandIds = [
 	"manage-study-profiles",
 	"import",
 	"create-card",
+	"change-card-type",
 	"open-priority",
 	"open-due-date",
 	"set-read-point",
@@ -305,6 +306,14 @@ export const commandsById: Record<CommandId, Command> = {
 				},
 			);
 		},
+	},
+	"change-card-type": {
+		id: "change-card-type",
+		group: "Elements",
+		label: "Change card type",
+		icon: createElement(CardElementIcon),
+		enabled: state => selectCurrentElement(state)?.type === "card",
+		execute: dispatch => dispatch(requestFocus("cardType")),
 	},
 	"open-priority": {
 		id: "open-priority",

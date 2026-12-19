@@ -2,7 +2,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 /// Asks the frontend for occlusion cards' Lexical content; answered with a JSON object
-/// mapping each target key to its `OcclusionCardContent`.
+/// mapping each target key to its card's text.
 pub const BUILD_OCCLUSION_CARD_CONTENTS_EVENT: &str = "build-occlusion-card-contents";
 
 #[derive(Serialize, Clone)]

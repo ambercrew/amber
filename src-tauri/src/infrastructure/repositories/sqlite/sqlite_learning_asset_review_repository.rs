@@ -309,7 +309,7 @@ mod tests {
             .create(Extract {
                 interval_multiplier: 1.2,
                 meta: make_meta(overdue_extract_id),
-                content: String::new(),
+                content: String::new().into(),
             })
             .await
             .unwrap();
@@ -375,7 +375,7 @@ mod tests {
                     suspended: true,
                     ..make_meta(extract_id)
                 },
-                content: String::new(),
+                content: String::new().into(),
             })
             .await
             .unwrap();

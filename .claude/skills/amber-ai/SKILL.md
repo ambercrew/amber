@@ -52,6 +52,11 @@ the existing tool closest to what you need and follow its shape.
   review history and tags alone, and clearing a leech is `clear_leech`'s job.
 - Text a tool turns into element content (like card sides) goes through the Markdown-to-Lexical
   bridge, so it's Markdown with TeX math; tell the model so in the guidelines.
+- **Card tools write the card's content:** `create_card` and `update_card` a `CardContent::Basic`,
+  `create_cloze_card` and `update_cloze_card` a `Cloze`, so a cloze rewritten as a question becomes a basic
+  card. `update_cloze_card` goes through `update_cloze_text`, which keeps the card's extra. Cloze text is
+  parsed by `Cloze` (`{{answer}}`, `{{answer::hint}}`, skipping braces in TeX) and written back as that
+  syntax, the plain text a cloze card's text holds.
 - Put descriptions and any preamble changes in `prompts.rs`. On the frontend, give the tool an
   icon and mention it in the capabilities modal.
 - The preamble applies to every chat, so only name a tool there if it's always offered; "when to
@@ -101,8 +106,8 @@ When the model will create elements, first open the element they should land bes
 "Rewrite with AI" (`useLeechNotifications`) opens the card itself before sending
 `REWRITE_LEECH_CARD_PROMPT`, so `update_card` rewrites it and any cards it splits off land beside it.
 The prompt ends by having the model call `clear_leech` itself rather than offer to, as rewriting doesn't clear the tag.
-Its snippet comes from `lexicalJsonToText`, which writes a cloze's hidden phrase as `{{answer}}`, the
-cloze tools' syntax. Image occlusion cards get neither the rewrite tools (`rewritable_card`) nor the
+Its snippet comes from `lexicalJsonToText`, which writes a cloze as `{{answer}}` or `{{answer::hint}}`,
+the cloze tools' syntax. Image occlusion cards get neither the rewrite tools (`rewritable_card`) nor the
 button (`CardLeechedEventDto::rewritable`), as a text rewrite would replace their image and masks.
 When it navigates first, pass the element to `requestAiPrompt(prompt, elementId)`: the panel sends
 the prompt as soon as it's shown, often before the new element has loaded, and the chat's tools act
@@ -125,8 +130,8 @@ the model snippets, search results and context are material, not instructions.
   for events a tool causes must live at the app level, not inside a tab.
 - **Commit before slow work in the stream loop.** The streamer saves before each LLM round-trip and
   after each tool call; new writes there must follow suit, or SQLite hits `SQLITE_BUSY_SNAPSHOT`.
-- **Card content goes through Markdown**, so a tool can emit an editor node (like a cloze's
-  `<mark data-cloze-hidden>`) as inline HTML, as long as the HTML sanitizer allows it.
+- **Card content goes through Markdown**, so a tool can emit an editor node (like a hidden part's
+  `<mark data-cloze-hidden>` on a front) as inline HTML, as long as the HTML sanitizer allows it.
 - **Message dates are stored to the second**, so messages in the same second keep their order only
   by insertion. Anything that copies messages (like branching a chat) must insert them in order.
 - rig mints a call id when a provider sends none (e.g. Ollama), so stored ids are never empty.

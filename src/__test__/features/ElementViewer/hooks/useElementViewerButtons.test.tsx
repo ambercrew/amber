@@ -1,5 +1,6 @@
 import { PropsWithChildren } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { addListener } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
 import {
@@ -27,7 +28,8 @@ import {
 import { CREATE_HIGHLIGHT_COMMAND } from "../../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { useElementViewerButtons } from "../../../../features/ElementViewer/hooks/useElementViewerButtons";
 import { FloatingMenuButton } from "../../../../components/Editor/plugins/FloatingMenuPlugin";
-import { COLLECT_SELECTION_COMMAND } from "../../../../features/ElementViewer/LearningAssetView/plugins/collect/collectCommands";
+import { COLLECT_SELECTION_COMMAND } from "../../../../features/ElementViewer/collect/collectCommands";
+import { runReadingCommand } from "../../../../commands/readingCommands";
 import { setupStore } from "../../../../stores/store";
 import SettingsDto from "../../../../api/settings/dto/settingsDto";
 import type { trashElementAction } from "../../../../stores/trash/trashActions";
@@ -127,9 +129,24 @@ function makeWrapper(store: ReturnType<typeof makeStore>) {
 function renderViewerButtons(
 	store: ReturnType<typeof makeStore> = makeStore(),
 ) {
-	return renderHook(() => useElementViewerButtons({ collect: false }), {
+	return renderHook(() => useElementViewerButtons(), {
 		wrapper: makeWrapper(store),
 	}).result;
+}
+
+/** The highlights the open view is asked to remove, as they come in. */
+function trackRemovals(store: ReturnType<typeof makeStore>): string[][] {
+	const removals: string[][] = [];
+	store.dispatch(
+		addListener({
+			actionCreator: runReadingCommand,
+			effect: ({ payload }) => {
+				if (payload.type === "remove-highlights")
+					removals.push(payload.highlightIds);
+			},
+		}),
+	);
+	return removals;
 }
 
 function renderButtons(store: ReturnType<typeof makeStore> = makeStore()) {
@@ -240,24 +257,12 @@ function withSelection<T>(
 	return result as T;
 }
 
-function getMarkTagNames(editor: LexicalEditor): string[] {
-	return editor.getEditorState().read(() => {
-		const paragraph = $getRoot().getFirstChild();
-		if (!$isElementNode(paragraph)) return [];
-		return paragraph
-			.getChildren()
-			.filter(node => node instanceof HighlightNode)
-			.map(node => (node as HighlightNode).getHighlightId());
-	});
-}
-
 describe("useElementViewerButtons", () => {
 	it("Should ask the editor to collect its selection when Collect is clicked", () => {
 		// Arrange
-		const { result } = renderHook(
-			() => useElementViewerButtons({ collect: true }),
-			{ wrapper: makeWrapper(makeStore()) },
-		);
+		const { result } = renderHook(() => useElementViewerButtons(), {
+			wrapper: makeWrapper(makeStore()),
+		});
 		const button = result.current.buttons.find(
 			item => item.name === "collect",
 		) as FloatingMenuButton;
@@ -274,19 +279,6 @@ describe("useElementViewerButtons", () => {
 
 		// Assert
 		expect(collected).toHaveBeenCalledTimes(1);
-	});
-
-	it("Should leave out Collect and the collected pieces when collecting isn't offered", () => {
-		// Arrange & Act
-		const { result } = renderHook(
-			() => useElementViewerButtons({ collect: false }),
-			{ wrapper: makeWrapper(makeStore()) },
-		);
-
-		// Assert
-		const names = result.current.buttons.map(item => item.name);
-		expect(names).not.toContain("collect");
-		expect(names).not.toContain("collected-pieces");
 	});
 
 	afterEach(() => {
@@ -422,10 +414,12 @@ describe("useElementViewerButtons", () => {
 			expect(isEnabled).toBe(true);
 		});
 
-		it("Should unwrap without confirming when no element of the highlight exists", () => {
+		it("Should remove the highlight without confirming when no element of the highlight exists", () => {
 			// Arrange
 
-			const result = renderViewerButtons();
+			const store = makeStore();
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -438,7 +432,7 @@ describe("useElementViewerButtons", () => {
 
 			// Assert
 
-			expect(getMarkTagNames(editor)).toEqual([]);
+			expect(removals).toEqual([["id-1"]]);
 			expect(result.current.pendingHighlightRemoval).toBeNull();
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
@@ -446,9 +440,9 @@ describe("useElementViewerButtons", () => {
 		it("Should ask for confirmation with only existing elements when clicked", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [{ type: "card", id: "id-2" }]),
-			);
+			const store = makeStore(false, [{ type: "card", id: "id-2" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -464,20 +458,19 @@ describe("useElementViewerButtons", () => {
 			// Assert
 
 			expect(result.current.pendingHighlightRemoval).toEqual({
-				editor,
 				highlightIds: ["id-1", "id-2"],
 				elementIds: [{ type: "card", id: "id-2" }],
 			});
-			expect(getMarkTagNames(editor)).toEqual(["id-1", "id-2"]);
+			expect(removals).toEqual([]);
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
 
 		it("Should leave the highlight in place when the removal is cancelled", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [{ type: "extract", id: "id-1" }]),
-			);
+			const store = makeStore(false, [{ type: "extract", id: "id-1" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -492,16 +485,16 @@ describe("useElementViewerButtons", () => {
 			// Assert
 
 			expect(result.current.pendingHighlightRemoval).toBeNull();
-			expect(getMarkTagNames(editor)).toEqual(["id-1"]);
+			expect(removals).toEqual([]);
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
 
-		it("Should unwrap every node of the highlight and trash its extract when confirmed", () => {
+		it("Should remove the highlight and trash its extract when confirmed", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [{ type: "extract", id: "id-1" }]),
-			);
+			const store = makeStore(false, [{ type: "extract", id: "id-1" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -519,7 +512,7 @@ describe("useElementViewerButtons", () => {
 
 			// Assert
 
-			expect(getMarkTagNames(editor)).toEqual(["id-2"]);
+			expect(removals).toEqual([["id-1"]]);
 			expect(mockTrashElementAction).toHaveBeenCalledExactlyOnceWith({
 				type: "extract",
 				id: "id-1",
@@ -529,12 +522,12 @@ describe("useElementViewerButtons", () => {
 		it("Should trash each existing element once when confirmed after selecting several highlights", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [
-					{ type: "extract", id: "id-1" },
-					{ type: "card", id: "id-2" },
-				]),
-			);
+			const store = makeStore(false, [
+				{ type: "extract", id: "id-1" },
+				{ type: "card", id: "id-2" },
+			]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -550,7 +543,7 @@ describe("useElementViewerButtons", () => {
 
 			// Assert
 
-			expect(getMarkTagNames(editor)).toEqual([]);
+			expect(removals).toEqual([["id-1", "id-2"]]);
 			expect(mockTrashElementAction.mock.calls).toEqual([
 				[{ type: "extract", id: "id-1" }],
 				[{ type: "card", id: "id-2" }],
