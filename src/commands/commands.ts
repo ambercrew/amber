@@ -155,7 +155,7 @@ export const commandIds = [
 	"create-collected-extract",
 	"discard-collected-pieces",
 	"go-home",
-	"open-browser",
+	"go-to-browser",
 	"go-back",
 	"go-forward",
 	"focus-tree",
@@ -223,6 +223,7 @@ export const commandsById: Record<CommandId, Command> = {
 		shortcutLabel: "Start or end a study session",
 		shortcut: TOGGLE_STUDY_SESSION_SHORTCUT,
 		icon: createElement(StudyModeIcon),
+		searchOnly: true,
 		enabled: state => selectStudyStatus(state) !== "studying",
 		execute: (dispatch, _getState, navigate) => {
 			void dispatch(startStudySession(navigate)).then(started => {
@@ -419,15 +420,17 @@ export const commandsById: Record<CommandId, Command> = {
 		id: "go-home",
 		group: "Navigation",
 		label: "Go to Home",
+		searchOnly: true,
 		icon: createElement(HomeIcon),
 		execute: (_dispatch, _getState, navigate) =>
 			void navigate(paths.root()),
 	},
-	"open-browser": {
-		id: "open-browser",
+	"go-to-browser": {
+		id: "go-to-browser",
 		group: "Navigation",
-		label: "Open Browser",
+		label: "Go to Browser",
 		icon: createElement(BrowserIcon),
+		searchOnly: true,
 		execute: (_dispatch, _getState, navigate) =>
 			void navigate(paths.browser()),
 	},
@@ -521,6 +524,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Find in page",
 		shortcut: FIND_IN_PAGE_SHORTCUT,
 		icon: createElement(SearchIcon),
+		searchOnly: true,
 		enabled: state => selectCurrentElement(state) !== null,
 		execute: dispatch => dispatch(openSearch()),
 	},

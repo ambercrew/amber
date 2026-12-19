@@ -1,7 +1,7 @@
 import { filterCommandActions } from "../../commands/useSpotlightActions";
 
 const ACTIONS = [
-	{ id: "find-in-page", label: "Find in page" },
+	{ id: "open-settings", label: "Open settings" },
 	{
 		group: "Zoom",
 		actions: [
@@ -31,7 +31,7 @@ describe("filterCommandActions", () => {
 		// Assert
 
 		expect(actual).toEqual([
-			{ id: "find-in-page", label: "Find in page" },
+			{ id: "open-settings", label: "Open settings" },
 			{
 				group: "Elements",
 				actions: [{ id: "open-priority", label: "Set priority" }],
