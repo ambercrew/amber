@@ -176,17 +176,16 @@ export default function PdfFloatingMenu({
 		onConfirmRemoval({ highlightIds, elementIds });
 	}, [highlights, selectedPages, store, removeHighlights, onConfirmRemoval]);
 
-	/** Attaches the selection to the AI chat, then sends `prompt` about it when given. */
+	/** Attaches the selection to the AI chat, then sends `prompt` about it when given; without one, keeps the selection, as Collect does. */
 	const sendSelectionToAi = useCallback(
 		(prompt?: string) => {
 			void readSelectedTexts(selection, selectedPages()).then(pages => {
 				const text = pages.join(" ").trim();
 				if (!text) return;
 				dispatch(addAiContextSnippet(text));
-				if (prompt) {
-					dispatch(requestAiPrompt(prompt));
-					dispatch(requestFocus("aiChat"));
-				}
+				if (!prompt) return;
+				dispatch(requestAiPrompt(prompt));
+				dispatch(requestFocus("aiChat"));
 				selection.clear();
 			});
 		},

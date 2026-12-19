@@ -684,7 +684,7 @@ describe("useElementViewerButtons", () => {
 			).toBe(true);
 		});
 
-		it("Should add the selected text as a context snippet when clicked", () => {
+		it("Should add the selected text as a context snippet and keep the menu open when clicked", () => {
 			// Arrange
 
 			const store = makeStore(true);
@@ -703,7 +703,26 @@ describe("useElementViewerButtons", () => {
 			expect(store.getState().ai.snippets).toEqual([
 				expect.objectContaining({ text: "Selected passage" }),
 			]);
-			expect(closeMenu).toHaveBeenCalledOnce();
+			expect(closeMenu).not.toHaveBeenCalled();
+		});
+
+		it("Should add the snippet once when clicked twice", () => {
+			// Arrange
+
+			const store = makeStore(true);
+			const button = getButton("add-ai-context", store);
+			const editor = createTestEditor();
+			setContent(editor, [{ text: "Selected passage" }]);
+			selectSegments(editor, 0, 0);
+
+			// Act
+
+			button.onClick(editor, false, vi.fn());
+			button.onClick(editor, false, vi.fn());
+
+			// Assert
+
+			expect(store.getState().ai.snippets).toHaveLength(1);
 		});
 
 		it("Should not add an empty snippet when the selection is blank", () => {

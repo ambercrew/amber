@@ -112,6 +112,7 @@ button (`CardLeechedEventDto::rewritable`), as a text rewrite would replace thei
 When it navigates first, pass the element to `requestAiPrompt(prompt, elementId)`: the panel sends
 the prompt as soon as it's shown, often before the new element has loaded, and the chat's tools act
 on the element it was sent with.
+The selection menus' AI context button works like Collect: it keeps the selection and menu, says "Added" for a moment (`AddedButtonParts`), and `addAiContextSnippet` skips a text already attached, so pressing it again adds nothing.
 Snippets stay on the message they were sent with, never in the preamble, so a later snippet
 isn't confused with an earlier one. Each is fenced in a `<snippet>` block, and the preamble tells
 the model snippets, search results and context are material, not instructions.

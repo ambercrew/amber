@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import {
 	AiCardsIcon,
-	AiIcon,
 	ClozeIcon,
 	ExtractElementIcon,
 	OpenIcon,
@@ -9,9 +8,11 @@ import {
 } from "../../../config/icons";
 import { FloatingMenuBarButton } from "../../../components/FloatingMenuBar/FloatingMenuBar";
 import {
+	AiContextButtonIcon,
+	AiContextButtonLabel,
 	CollectButtonIcon,
 	CollectButtonLabel,
-} from "../components/CollectButtonParts";
+} from "../components/AddedButtonParts";
 import {
 	ADD_TO_AI_CONTEXT_SHORTCUT,
 	COLLECT_SELECTION_SHORTCUT,
@@ -67,12 +68,13 @@ export const CLOZE_BUTTON: ButtonMetadata = {
 	shortcut: CREATE_CLOZE_SHORTCUT,
 };
 
+/** Attaches the selection to the AI chat once, keeping it so its menu stays open, as Collect does. */
 export const ADD_AI_CONTEXT_BUTTON: ButtonMetadata = {
 	name: "add-ai-context",
 	title: "Add to AI Context",
-	label: "AI context",
+	label: createElement(AiContextButtonLabel),
 	row: 2,
-	Icon: AiIcon,
+	Icon: AiContextButtonIcon,
 	shortcut: ADD_TO_AI_CONTEXT_SHORTCUT,
 };
 

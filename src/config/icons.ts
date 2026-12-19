@@ -192,7 +192,8 @@ export const CloseIcon = XIcon;
 export const ConfirmIcon = CheckIcon;
 export const SelectedIcon = CheckIcon;
 export const CopiedIcon = CheckIcon;
-export const CollectedIcon = CheckIcon;
+/** A piece or snippet added a moment ago (Collect, AI context). */
+export const AddedIcon = CheckIcon;
 export const CopyTextIcon = CopyIcon;
 export const DuplicateIcon = CopyIcon;
 export const ResetIcon = ArrowCounterClockwiseIcon;

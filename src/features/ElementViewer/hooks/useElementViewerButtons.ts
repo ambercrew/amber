@@ -177,15 +177,9 @@ export function useElementViewerButtons() {
 						{
 							...ADD_AI_CONTEXT_BUTTON,
 							isActive: () => false,
-							onClick: (
-								editor: LexicalEditor,
-								_isActive: boolean,
-								closeMenu: () => void,
-							) => {
+							onClick: (editor: LexicalEditor) => {
 								const text = selectedText(editor);
-								if (!text) return;
-								dispatch(addAiContextSnippet(text));
-								closeMenu();
+								if (text) dispatch(addAiContextSnippet(text));
 							},
 						},
 						{

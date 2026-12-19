@@ -24,7 +24,10 @@ const aiSlice = createSlice({
 	name: "aiContext",
 	initialState,
 	reducers: {
+		// The same text twice would only repeat itself to the model.
 		addAiContextSnippet: (state, action: PayloadAction<string>) => {
+			if (state.snippets.some(({ text }) => text === action.payload))
+				return;
 			state.snippets.push({
 				id: crypto.randomUUID(),
 				text: action.payload,
