@@ -24,6 +24,10 @@ import {
 	CodeHighlightExtension,
 	stripCodeThemes,
 } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
+import {
+	$liftAnchorsToBlocks,
+	anchorImportConversions,
+} from "./plugins/AnchorPlugin/anchorState";
 import { $isClozeHiddenNode } from "./plugins/ClozePlugin/ClozeHiddenNode";
 import { EquationNode } from "./plugins/EquationPlugin/EquationNode";
 
@@ -53,7 +57,9 @@ function buildHeadlessEditor(name: string, html?: HTMLConfig) {
 }
 
 export function runHeadless(populate: (editor: LexicalEditor) => void): string {
-	const editor = buildHeadlessEditor("headless-lexical-json");
+	const editor = buildHeadlessEditor("headless-lexical-json", {
+		import: anchorImportConversions,
+	});
 
 	editor.update(() => populate(editor), { discrete: true });
 
@@ -100,6 +106,7 @@ export function htmlToLexicalJson(html: string): string {
 export function domToLexicalJson(dom: Document | ParentNode): string {
 	return runHeadless(editor => {
 		$insertNodes($generateNodesFromDOM(editor, dom));
+		$liftAnchorsToBlocks();
 	});
 }
 

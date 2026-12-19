@@ -12,6 +12,7 @@ import {
 } from "../../../../config/icons";
 import { useLinkOpener } from "./linkOpenerContext";
 import { type LinkTarget, removeLink } from "./linkTarget";
+import { anchorOfLink } from "../AnchorPlugin/anchorState";
 import { useLinkImport } from "./useLinkImport";
 
 interface LinkMenuItemsProps {
@@ -23,7 +24,10 @@ interface LinkMenuItemsProps {
 export function LinkMenuItems({ link, onEdit }: LinkMenuItemsProps) {
 	const { url } = link;
 	const { openLink } = useLinkOpener();
-	const linkImport = useLinkImport();
+	const inDocument = anchorOfLink(url) !== null;
+	const openElementImport = useLinkImport();
+	// A link within the document has nothing to import.
+	const linkImport = inDocument ? null : openElementImport;
 	const importAsChild = linkImport?.importAsChild;
 	const clipboard = useClipboard();
 
@@ -47,8 +51,8 @@ export function LinkMenuItems({ link, onEdit }: LinkMenuItemsProps) {
 			<Menu.Sub.Dropdown>
 				<Menu.Item
 					leftSection={<OpenIcon size={16} />}
-					onClick={() => openLink(url)}>
-					Open link
+					onClick={() => openLink(url, link.editor)}>
+					{inDocument ? "Go to target" : "Open link"}
 				</Menu.Item>
 				<Menu.Item
 					leftSection={<CopyTextIcon size={16} />}

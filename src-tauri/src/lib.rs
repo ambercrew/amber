@@ -225,6 +225,7 @@ pub async fn run() {
             get_learning_asset_split_texts,
             get_learning_asset_headings,
             find_learning_asset_highlights,
+            find_learning_asset_anchor,
             get_pdf_bytes,
             get_pdf_highlights,
             update_pdf_highlights,

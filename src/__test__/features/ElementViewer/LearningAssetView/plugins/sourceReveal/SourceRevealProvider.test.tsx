@@ -1,6 +1,6 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { act, render } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, NavigateFunction, useNavigate } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import SourceRevealProvider from "../../../../../../features/ElementViewer/LearningAssetView/plugins/sourceReveal/SourceRevealProvider";
 import {
@@ -59,5 +59,49 @@ describe("SourceRevealProvider", () => {
 		);
 		expect(latestNavigate).toHaveBeenCalledWith(3, expect.any(Function));
 		expect(firstNavigate).not.toHaveBeenCalled();
+	});
+
+	it("Should not reveal the highlight again when going back to the entry it opened at", async () => {
+		// Arrange
+
+		vi.mocked(findLearningAssetHighlights).mockResolvedValue([
+			{ split: 3, block: 7 },
+		]);
+		let history: NavigateFunction = () => {};
+		function HistoryProbe() {
+			const navigate = useNavigate();
+			useEffect(() => {
+				history = navigate;
+			}, [navigate]);
+			return null;
+		}
+		const navigate = vi.fn();
+		const core = {
+			learningAssetId: "asset-1",
+			navigate,
+		} as unknown as ReaderCore;
+		render(
+			<MemoryRouter
+				initialEntries={[
+					{ pathname: "/", state: spotNavigationState("card-1") },
+				]}>
+				<ReaderCoreContext value={core}>
+					<SourceRevealProvider />
+					<HistoryProbe />
+				</ReaderCoreContext>
+			</MemoryRouter>,
+		);
+		await act(async () => {});
+		await act(async () => void history("/"));
+		vi.clearAllMocks();
+
+		// Act
+
+		await act(async () => void history(-1));
+
+		// Assert
+
+		expect(findLearningAssetHighlights).not.toHaveBeenCalled();
+		expect(navigate).not.toHaveBeenCalled();
 	});
 });

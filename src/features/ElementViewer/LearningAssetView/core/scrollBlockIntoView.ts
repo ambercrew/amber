@@ -12,9 +12,19 @@ export function scrollBlockIntoView(
 	const target =
 		root.children[block] ?? root.children[root.children.length - 1];
 	if (!target) return undefined;
+	scrollElementIntoView(target, scrollElement, opening);
+	return target;
+}
+
+/** Scrolls `target` to the top as a block landing does; `opening` keeps the header shown above it. */
+export function scrollElementIntoView(
+	target: Element,
+	scrollElement: HTMLElement | null,
+	opening = false,
+): void {
 	if (!scrollElement) {
 		target.scrollIntoView({ block: "start" });
-		return target;
+		return;
 	}
 	const flushTop = contentTopOf(target, scrollElement);
 	// Past the header's fixed zone, a jump hides the header, so the block goes flush with the top (below a phone's status bar).
@@ -26,5 +36,4 @@ export function scrollBlockIntoView(
 			: flushTop - headerSpaceInPx(scrollElement),
 		hidesHeader,
 	);
-	return target;
 }

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
+use std::sync::LazyLock;
 
 use base64::{Engine as _, engine::general_purpose};
 use quick_xml::Reader;
@@ -57,21 +58,36 @@ pub fn extract_epub_html(bytes: Vec<u8>) -> Result<EpubExtraction, ApiError> {
         resource_media_types.insert(resolved, item.media_type.clone());
     }
 
+    let chapter_paths: Vec<Option<String>> = package
+        .spine
+        .iter()
+        .map(|idref| {
+            package
+                .manifest
+                .get(idref)
+                .map(|item| resolve_path(&opf_dir, &item.href))
+        })
+        .collect();
+    let chapter_numbers: HashMap<&str, usize> = chapter_paths
+        .iter()
+        .enumerate()
+        .filter_map(|(index, path)| path.as_deref().map(|path| (path, index + 1)))
+        .collect();
+
     let mut html = String::new();
     let mut chapter_count = 0usize;
     let mut images: Vec<Asset> = Vec::new();
 
-    for idref in &package.spine {
-        let Some(item) = package.manifest.get(idref) else {
+    for (index, chapter_path) in chapter_paths.iter().enumerate() {
+        let Some(chapter_path) = chapter_path else {
             continue;
         };
-        let chapter_path = resolve_path(&opf_dir, &item.href);
-        let Some(chapter_bytes) = read_entry_bytes(&mut archive, &chapter_path) else {
+        let Some(chapter_bytes) = read_entry_bytes(&mut archive, chapter_path) else {
             continue;
         };
         let chapter_text = String::from_utf8_lossy(&chapter_bytes).into_owned();
         let body = extract_body(&chapter_text);
-        let chapter_dir = parent_dir(&chapter_path);
+        let chapter_dir = parent_dir(chapter_path);
         let inlined = localize_images(
             &body,
             &chapter_dir,
@@ -79,7 +95,12 @@ pub fn extract_epub_html(bytes: Vec<u8>) -> Result<EpubExtraction, ApiError> {
             &resource_media_types,
             &mut images,
         );
-        html.push_str(&inlined);
+        let number = index + 1;
+        let scoped = scope_chapter_links(&inlined, number, &chapter_dir, &chapter_numbers);
+        html.push_str(&format!(
+            "<div id=\"{}\">\n{scoped}</div>\n",
+            chapter_id(number)
+        ));
         chapter_count += 1;
     }
 
@@ -224,6 +245,81 @@ fn process_spine_itemref(e: &quick_xml::events::BytesStart, spine: &mut Vec<Stri
             spine.push(attr.value.into_owned());
         }
     }
+}
+
+fn chapter_id(number: usize) -> String {
+    format!("chapter-{number}")
+}
+
+/// Prefixes a chapter's ids with its own (`chapter-N-`), as chapters often reuse them (`fn1`), and
+/// points its links into this or another chapter, and its SVGs' `url(#…)`s, at the prefixed ids.
+fn scope_chapter_links(
+    html: &str,
+    number: usize,
+    chapter_dir: &str,
+    chapter_numbers: &HashMap<&str, usize>,
+) -> String {
+    static ATTR: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)(\s)(id|name|href|xlink:href)(\s*=\s*)(?:"([^"]*)"|'([^']*)')"#)
+            .expect("valid attribute regex")
+    });
+    // An SVG's gradient, clip path or marker, in an attribute or a `style`.
+    static URL_REFERENCE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"url\(\s*(&quot;|['"]?)#"#).expect("valid url reference regex")
+    });
+    let html = URL_REFERENCE.replace_all(html, |caps: &regex::Captures| {
+        format!("url({}#{}-", &caps[1], chapter_id(number))
+    });
+    ATTR.replace_all(&html, |caps: &regex::Captures| {
+        let value = caps
+            .get(4)
+            .or_else(|| caps.get(5))
+            .map_or("", |m| m.as_str());
+        let scoped = if caps[2].to_ascii_lowercase().ends_with("href") {
+            scope_href(value, number, chapter_dir, chapter_numbers)
+        } else if value.is_empty() {
+            None
+        } else {
+            Some(format!("{}-{value}", chapter_id(number)))
+        };
+        match scoped {
+            Some(scoped) => format!(
+                "{}{}{}\"{}\"",
+                &caps[1],
+                &caps[2],
+                &caps[3],
+                scoped.replace('"', "&quot;")
+            ),
+            None => caps[0].to_string(),
+        }
+    })
+    .into_owned()
+}
+
+fn scope_href(
+    href: &str,
+    number: usize,
+    chapter_dir: &str,
+    chapter_numbers: &HashMap<&str, usize>,
+) -> Option<String> {
+    if href.is_empty() {
+        return None;
+    }
+    let (path, fragment) = href.split_once('#').unwrap_or((href, ""));
+    let target = if path.is_empty() {
+        number
+    } else {
+        if path.contains(':') {
+            return None;
+        }
+        let resolved = resolve_path(chapter_dir, &percent_decode(&html_unescape(path)));
+        *chapter_numbers.get(resolved.as_str())?
+    };
+    Some(if fragment.is_empty() {
+        format!("#{}", chapter_id(target))
+    } else {
+        format!("#{}-{fragment}", chapter_id(target))
+    })
 }
 
 fn extract_body(xhtml: &str) -> String {
@@ -416,9 +512,12 @@ pub(crate) fn percent_decode(input: &str) -> String {
     let mut i = 0;
 
     while i < bytes.len() {
+        // Read as bytes, as slicing the `str` would panic inside a multi-byte character.
         if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let Ok(byte) = u8::from_str_radix(&input[i + 1..i + 3], 16)
+            && let Some(byte) = bytes
+                .get(i + 1..i + 3)
+                .and_then(|hex| std::str::from_utf8(hex).ok())
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
         {
             out.push(byte);
             i += 3;
@@ -547,10 +646,86 @@ mod tests {
             .expect("expected extraction to succeed")
             .dto
             .html;
-        assert!(html.contains(r#"<a id="n1"></a></li>"#));
+        assert!(html.contains(r#"<a id="chapter-1-n1"></a></li>"#));
         assert!(html.contains("<br/>"));
         assert!(!html.contains("</br>"));
         assert!(!html.contains("</img>"));
+    }
+
+    #[test]
+    fn extract_epub_html_chapters_reusing_ids_scopes_ids_and_links_per_chapter() {
+        // Arrange
+
+        let manifest = r#"<item id="c1" href="text/one.xhtml" media-type="application/xhtml+xml"/>
+            <item id="c2" href="text/two.xhtml" media-type="application/xhtml+xml"/>"#;
+        let spine = r#"<itemref idref="c1"/><itemref idref="c2"/>"#;
+        let opf_xml = opf(spine, manifest, "");
+        let one = br##"<html><body><a href="#fn1">1</a><p id="fn1">One</p><a href="two.xhtml#fn1">next</a><a href="two.xhtml">two</a></body></html>"##;
+        let two = br##"<html><body><a href='#fn1'>1</a><p id="fn1">Two</p><a href="https://example.com/#fn1">web</a></body></html>"##;
+
+        let bytes = build_epub(&[
+            ("META-INF/container.xml", CONTAINER_XML.as_bytes()),
+            ("OEBPS/content.opf", opf_xml.as_bytes()),
+            ("OEBPS/text/one.xhtml", one),
+            ("OEBPS/text/two.xhtml", two),
+        ]);
+
+        // Act
+
+        let html = extract_epub_html(bytes)
+            .ok()
+            .expect("expected extraction to succeed")
+            .dto
+            .html;
+
+        // Assert
+
+        assert_eq!(
+            concat!(
+                r##"<div id="chapter-1">"##,
+                "\n",
+                r##"<a href="#chapter-1-fn1">1</a><p id="chapter-1-fn1">One</p><a href="#chapter-2-fn1">next</a><a href="#chapter-2">two</a></div>"##,
+                "\n",
+                r##"<div id="chapter-2">"##,
+                "\n",
+                r##"<a href="#chapter-2-fn1">1</a><p id="chapter-2-fn1">Two</p><a href="https://example.com/#fn1">web</a></div>"##,
+                "\n",
+            ),
+            html
+        );
+    }
+
+    #[test]
+    fn scope_chapter_links_svg_references_points_them_at_scoped_ids() {
+        // Arrange
+
+        let html = r##"<svg><defs><linearGradient id="g"></linearGradient></defs><use xlink:href="#glyph"></use><rect fill="url(#g)" style="clip-path: url('#c')"></rect></svg>"##;
+
+        // Act
+
+        let actual = scope_chapter_links(html, 2, "", &HashMap::new());
+
+        // Assert
+
+        assert_eq!(
+            r##"<svg><defs><linearGradient id="chapter-2-g"></linearGradient></defs><use xlink:href="#chapter-2-glyph"></use><rect fill="url(#chapter-2-g)" style="clip-path: url('#chapter-2-c')"></rect></svg>"##,
+            actual
+        );
+    }
+
+    #[test]
+    fn percent_decode_percent_before_multibyte_character_keeps_it() {
+        // Arrange
+
+        let input = "notes%aé%41.xhtml";
+
+        // Act
+
+        let actual = percent_decode(input);
+
+        // Assert
+
+        assert_eq!("notes%aéA.xhtml", actual);
     }
 
     #[test]

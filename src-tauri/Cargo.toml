@@ -29,7 +29,8 @@ injector = { path = "./injector" }
 injector_derive = { path = "./injector_derive" }
 log = "0.4.35"
 markdown = "1.0.0"
-pdf_oxide = "0.3.78"
+# TODO: switch back to main branch when release version 0.3.79
+pdf_oxide = { git = "https://github.com/yfedoseev/pdf_oxide", branch = "release-v0.3.79" }
 prost = "0.14.6"
 prost-types = "0.14.6"
 rand = "0.10.5"

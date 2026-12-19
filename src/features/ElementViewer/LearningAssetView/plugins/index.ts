@@ -1,3 +1,4 @@
+import { anchorsPlugin } from "./anchors";
 import { collectPlugin } from "./collect";
 import { marksPlugin } from "./marks";
 import { readPointPlugin } from "./readPoint";
@@ -14,6 +15,7 @@ export const learningAssetPlugins: LearningAssetPlugin[] = [
 	searchPlugin,
 	tableOfContentsPlugin,
 	sourceRevealPlugin,
+	anchorsPlugin,
 	recallCheckpointsPlugin,
 	collectPlugin,
 ];

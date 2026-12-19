@@ -205,6 +205,12 @@ export default function ReaderCoreProvider({
 		scrollElement,
 		getViewportTop,
 	});
+	const getViewPosition = useCallback((): ViewPosition | null => {
+		const position = anchors.topVisible();
+		return (
+			position && { ...position, headerHidden: !headerShownRef.current }
+		);
+	}, [anchors]);
 	// Measured as the reader scrolls, as the DOM may already be gone by unmount.
 	const lastPositionRef = useRef(initialViewPosition ?? null);
 	const tracking = onLeave !== undefined;
@@ -212,14 +218,10 @@ export default function ReaderCoreProvider({
 		if (!tracking) return;
 		return onViewportChange(() => {
 			if (!restoredRef.current) return;
-			const position = anchors.topVisible();
-			if (!position) return;
-			lastPositionRef.current = {
-				...position,
-				headerHidden: !headerShownRef.current,
-			};
+			const position = getViewPosition();
+			if (position) lastPositionRef.current = position;
 		});
-	}, [tracking, onViewportChange, restoredRef, anchors]);
+	}, [tracking, onViewportChange, restoredRef, getViewPosition]);
 	const onLeaveRef = useRef(onLeave);
 	useEffect(() => {
 		onLeaveRef.current = onLeave;
@@ -241,6 +243,7 @@ export default function ReaderCoreProvider({
 			restoredRef,
 			getViewportTop,
 			anchors,
+			getViewPosition,
 			onViewportChange,
 			onSplitSaved,
 			hasSplitFailedToLoad,
@@ -262,6 +265,7 @@ export default function ReaderCoreProvider({
 			restoredRef,
 			getViewportTop,
 			anchors,
+			getViewPosition,
 			onViewportChange,
 			onSplitSaved,
 			hasSplitFailedToLoad,

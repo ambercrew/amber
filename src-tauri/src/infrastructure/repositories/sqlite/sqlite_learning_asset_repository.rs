@@ -333,6 +333,37 @@ impl LearningAssetRepository for SqliteLearningAssetRepository {
             .collect())
     }
 
+    async fn find_anchor(
+        &self,
+        learning_asset_id: Uuid,
+        anchor: &str,
+    ) -> Result<Option<ReadingPosition>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        // The anchor as it's written in the JSON, quoted and escaped, to skip splits not naming it.
+        let needle = serde_json::to_string(anchor).unwrap_or_default();
+        let rows = sqlx::query!(
+            r#"SELECT seq, content
+            FROM learning_asset_splits
+            WHERE learning_asset_id = $1 AND instr(content, $2) > 0
+            ORDER BY seq"#,
+            learning_asset_id.hyphenated(),
+            needle
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(rows.into_iter().find_map(|row| {
+            LexicalDocument::from(row.content)
+                .anchor_block(anchor)
+                .map(|block| ReadingPosition {
+                    split: row.seq as u32,
+                    block,
+                })
+        }))
+    }
+
     async fn get_split_content(
         &self,
         split_id: LearningAssetSplitId,
@@ -815,6 +846,54 @@ mod tests {
 
         let splits: Vec<_> = actual.iter().map(|position| position.split).collect();
         assert_eq!(vec![1, 2], splits);
+    }
+
+    #[tokio::test]
+    async fn find_anchor_anchor_in_later_split_returns_its_block() {
+        // Arrange
+
+        let anchored = r#"{"root":{"children":[
+            {"type":"paragraph","children":[{"type":"text","text":"methods"}]},
+            {"type":"heading","$":{"anchors":["methods"]},"children":[]}]}}"#;
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let learning_asset_repo = scope.resolve::<dyn LearningAssetRepository>().await;
+
+        let folder = Folder {
+            meta: folder_meta(),
+        };
+        let learning_asset = LearningAsset {
+            r#type: Default::default(),
+            interval_multiplier: 1.2,
+            meta: Meta {
+                parent: Some(folder.meta.element_id),
+                ..learning_asset_meta()
+            },
+            read_point: ReadingPosition::default(),
+        };
+        folder_repo.create(folder).await.unwrap();
+        learning_asset_repo
+            .create(
+                learning_asset.clone(),
+                LearningAssetContent::Extracted(vec![
+                    LearningAssetSplit::new(0, split_content_json("methods")),
+                    LearningAssetSplit::new(1, anchored.into()),
+                ]),
+            )
+            .await
+            .unwrap();
+
+        // Act
+
+        let actual = learning_asset_repo
+            .find_anchor(learning_asset.meta.element_id.id(), "methods")
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(Some(ReadingPosition { split: 1, block: 1 }), actual);
     }
 
     #[tokio::test]

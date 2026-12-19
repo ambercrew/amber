@@ -66,6 +66,13 @@ pub trait LearningAssetRepository: Send + Sync {
         learning_asset_id: Uuid,
         element_id: Uuid,
     ) -> Result<Vec<ReadingPosition>, RepositoryError>;
+    /// Where the block an imported in-document link points to is: the first block holding a node whose
+    /// `anchors` node state lists `anchor`, in the lowest `seq` holding one.
+    async fn find_anchor(
+        &self,
+        learning_asset_id: Uuid,
+        anchor: &str,
+    ) -> Result<Option<ReadingPosition>, RepositoryError>;
     async fn update_content(
         &self,
         learning_asset_id: Uuid,

@@ -41,7 +41,7 @@ export function LinkClickPlugin({ onContextMenuLink }: LinkClickPluginProps) {
 				if (!linkNode) return false;
 
 				event.preventDefault();
-				openLink(linkNode.getURL());
+				openLink(linkNode.getURL(), editor);
 				return true;
 			},
 			COMMAND_PRIORITY_LOW,

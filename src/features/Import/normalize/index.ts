@@ -4,6 +4,7 @@ import { localizeImages } from "../images/localize";
 import { convertMath } from "./convertMath";
 import { prepareCodeBlocks } from "./codeBlocks";
 import { convertInlineSvgs } from "../images/svg";
+import { anchorsIn, markLinkTargets } from "./linkTargets";
 
 export interface NormalizeOptions {
 	/** Used to resolve relative image URLs and as the Referer header when
@@ -33,6 +34,8 @@ export async function normalizeDocument(
 	convertInlineSvgs(raw);
 	// Before sanitizing, which drops the wrappers that may name the language.
 	prepareCodeBlocks(raw);
+	// Before sanitizing, which drops the ids in-document links point to.
+	markLinkTargets(raw, opts.baseUrl);
 	const body = sanitizeBody(raw.body);
 	const images = Array.from(body.querySelectorAll("img[src]"));
 
@@ -79,9 +82,12 @@ export async function normalizeDocument(
 		}
 	}
 
+	const anchors = anchorsIn(body);
 	for (const link of body.querySelectorAll("a[href]")) {
 		const href = link.getAttribute("href");
 		if (!href) continue;
+		// An in-document link whose target survived stays one, followed in the editor.
+		if (href.startsWith("#") && anchors.has(href.slice(1))) continue;
 
 		const absolute = resolveUrl(href, opts.baseUrl);
 		if (absolute === null) {

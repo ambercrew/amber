@@ -1,6 +1,7 @@
 import { createContext, RefObject, use } from "react";
 import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
+import { ViewPosition } from "../../../../types/elements/viewPosition";
 import { ReadingAnchors } from "./useReadingAnchors";
 import { Navigate } from "./useSplitNavigator";
 import { OnViewportChange } from "./useViewportChange";
@@ -33,6 +34,8 @@ export interface ReaderCore {
 	anchors: ReadingAnchors;
 	/** Calls back at most once a frame when what's at the viewport top may have changed: a scroll, the header showing or hiding, or a split mounting after a scroll settles. */
 	onViewportChange: OnViewportChange;
+	/** Where the reader is scrolled to, for `landOnViewPosition` to return there; `null` before a split is laid out. */
+	getViewPosition: () => ViewPosition | null;
 	/** Calls back with a split's seq and the content saved each time its edits have been; returns the unsubscribe. */
 	onSplitSaved: OnSplitSaved;
 	/** Whether split `seq`'s content couldn't be loaded, so its live editor is empty though the split isn't. */

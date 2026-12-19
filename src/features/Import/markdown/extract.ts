@@ -1,5 +1,6 @@
 import { markdownToHtml } from "../../../utils/markdownToHtml";
 import { deriveTitle } from "../utils/deriveTitle";
+import { addHeadingIds } from "./headingIds";
 
 export interface MarkdownExtraction {
 	title: string | null;
@@ -9,7 +10,7 @@ export interface MarkdownExtraction {
 }
 
 export function extractMarkdown(text: string): MarkdownExtraction {
-	const html = markdownToHtml(text);
+	const html = addHeadingIds(markdownToHtml(text));
 	if (html.trim().length === 0) {
 		throw new Error("no-content");
 	}

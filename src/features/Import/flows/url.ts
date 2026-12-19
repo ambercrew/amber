@@ -7,6 +7,10 @@ import { normalize } from "../normalize";
 import { hydrateLazyImages } from "../normalize/hydrateLazyImages";
 import { markCodeLanguages } from "../normalize/codeBlocks";
 import { markMath } from "../normalize/convertMath";
+import {
+	rememberHeadingTargets,
+	restoreHeadingIds,
+} from "../normalize/linkTargets";
 import { hasContent } from "../html/extract";
 import { deriveTitle } from "../utils/deriveTitle";
 import { createImportedLearningAsset } from "../utils/createImportedLearningAsset";
@@ -87,12 +91,17 @@ export async function runUrlImport(
 	// Defuddle mutates the document while parsing, so capture the raw markup
 	// for the no-article fallback beforehand.
 	const rawHtml = doc.body.innerHTML;
+	// Defuddle drops the ids of headings, which links to sections point to.
+	const headingTargets = rememberHeadingTargets(doc, resolvedUrl);
 
 	const article = new Defuddle(doc, {
 		url: resolvedUrl,
 		removeContentPatterns: false,
 	}).parse();
-	const content = article.content?.trim() ?? "";
+	const content = restoreHeadingIds(
+		article.content?.trim() ?? "",
+		headingTargets,
+	);
 	if (!hasContent(content)) {
 		return {
 			ok: false,

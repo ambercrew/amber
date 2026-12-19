@@ -27,6 +27,7 @@ import { LearningAssetSplitTextDto } from "../../../types/elements/learningAsset
 import { AnyElementDto, MetaResponseDto } from "../dto/anyElementDto";
 import { ElementDetailsResponseDto } from "../dto/elementDetailsDto";
 import { NodeDto } from "../dto/nodeDto";
+import { FindLearningAssetAnchorRequestDto } from "../dto/findLearningAssetAnchorRequestDto";
 import { NewElementPriorityDto } from "../dto/newElementPriorityDto";
 import { PriorityNeighborsResponseDto } from "../dto/priorityNeighborsDto";
 
@@ -97,6 +98,12 @@ export function findLearningAssetHighlights(
 		learningAssetId,
 		elementId,
 	});
+}
+
+export function findLearningAssetAnchor(
+	dto: FindLearningAssetAnchorRequestDto,
+): Promise<ReadingPosition | null> {
+	return invoke("find_learning_asset_anchor", { dto });
 }
 
 export function updateReadPoint(dto: UpdateReadPointDto): Promise<void> {

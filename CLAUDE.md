@@ -191,7 +191,7 @@ Elements (`Folder`, `LearningAsset`, `Extract`, `Card`) share structure via trai
 - `api/` — Typed wrappers around `invoke()` calls, mirroring backend modules (`aiIntegration`, `ankiSync`, `appInfo`, `assets`, `backend`, `bibliographicalSources`, `common`, `elements`, `imageOcclusion`, `import`, `recall`, `savedSearches`, `search`, `settings`, `statistics`, `study`, `sync`, `systemChrome`, `trash`)
 - `features/` — Route-scoped feature modules, e.g. `App` (root shell), `ElementViewer` (editor/reviewer for a selected element), `Sidebar` (file tree), `Study`, `Import`, `Settings`, `Aside`, `Updater`, `Ai` (assistant chat), `AnkiSync`, `Auth`, `ElementsBrowser` (the Browser), `ImageOcclusion`
 - `components/` — Shared cross-feature components (e.g. `Editor`, the Lexical-based rich text editor, and `AppTooltip`, the tooltip every feature uses — see UI Guidelines)
-- `stores/` — Redux slices: `elements`, `elementDetails`, `user`, `sync`, `settings`, `bibliographicalSources`, `study`, `search`, `app`, `aiContext`, `aiPrompts`, `ankiSync`, `imageOcclusion`, `tableOfContents`, `trash`, `collectedPieces`
+- `stores/` — Redux slices: `elements`, `elementDetails`, `user`, `sync`, `settings`, `bibliographicalSources`, `study`, `search`, `app`, `aiContext`, `aiPrompts`, `ankiSync`, `imageOcclusion`, `tableOfContents`, `trash`, `collectedPieces`, `linkHistory`
 - `hooks/` — Reusable hooks; notably `useApi` for loading/error state around API calls
 - `managers/`, `utils/`, `config/`, `types/` — Helpers, constants, shared types
 

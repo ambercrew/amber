@@ -1,3 +1,4 @@
+mod anchor_locator;
 mod block_extractor;
 mod heading_extractor;
 mod highlight_locator;
@@ -13,6 +14,7 @@ use serde_json::Value;
 use crate::elements::utils::lexical_json::document;
 use crate::elements::value_objects::learning_asset_block::LearningAssetBlock;
 use crate::elements::value_objects::learning_asset_heading::LearningAssetHeading;
+use anchor_locator::find_anchor_block;
 use block_extractor::extract_blocks;
 use heading_extractor::extract_headings;
 use highlight_locator::find_highlight_block;
@@ -87,6 +89,11 @@ impl LexicalDocument {
     /// The top-level block holding the highlight of the element `element_id`, if any.
     pub fn highlight_block(&self, element_id: &str) -> Option<u32> {
         find_highlight_block(&self.0, element_id)
+    }
+
+    /// The top-level block holding the node an imported in-document link to `anchor` points to, if any.
+    pub fn anchor_block(&self, anchor: &str) -> Option<u32> {
+        find_anchor_block(&self.0, anchor)
     }
 }
 

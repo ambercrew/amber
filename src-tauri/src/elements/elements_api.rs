@@ -11,6 +11,7 @@ use crate::elements::dto::create_extract_dto::CreateExtractDto;
 use crate::elements::dto::create_folder_dto::CreateFolderDto;
 use crate::elements::dto::create_learning_asset_dto::CreateLearningAssetDto;
 use crate::elements::dto::element_details_dto::ElementDetailsResponseDto;
+use crate::elements::dto::find_learning_asset_anchor_dto::FindLearningAssetAnchorRequestDto;
 use crate::elements::dto::learning_asset_heading_dto::LearningAssetHeadingDto;
 use crate::elements::dto::learning_asset_mark_dto::{
     ClearLearningAssetMarkRequestDto, LearningAssetMarkResponseDto, SetLearningAssetMarkRequestDto,
@@ -275,6 +276,21 @@ pub async fn find_learning_asset_highlights(
         .find_highlights(learning_asset_id, element_id)
         .await?;
     Ok(positions)
+}
+
+/// Where the block an imported in-document link (`#anchor`) points to is, or `None` when no split holds it.
+#[tauri::command]
+pub async fn find_learning_asset_anchor(
+    injector: State<'_, Arc<Injector>>,
+    dto: FindLearningAssetAnchorRequestDto,
+) -> Result<Option<ReadingPosition>, ApiError> {
+    let scope = injector.start_scope();
+    let position = scope
+        .resolve::<dyn LearningAssetRepository>()
+        .await
+        .find_anchor(dto.learning_asset_id, &dto.anchor)
+        .await?;
+    Ok(position)
 }
 
 #[tauri::command]
