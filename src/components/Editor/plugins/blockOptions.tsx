@@ -1,4 +1,5 @@
 import { $createCodeNode } from "@lexical/code-core";
+import { INSERT_HORIZONTAL_RULE_COMMAND } from "@lexical/extension";
 import {
 	INSERT_ORDERED_LIST_COMMAND,
 	INSERT_UNORDERED_LIST_COMMAND,
@@ -18,6 +19,7 @@ import {
 	Heading1FormatIcon,
 	Heading2FormatIcon,
 	Heading3FormatIcon,
+	HorizontalRuleIcon,
 	NumberedListFormatIcon,
 	ParagraphFormatIcon,
 	QuoteFormatIcon,
@@ -128,6 +130,15 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 						$setBlocksType(selection, () => $createQuoteNode());
 					}
 				}),
+		}),
+		new BlockOption("Horizontal Line", {
+			Icon: HorizontalRuleIcon,
+			keywords: ["horizontal line", "hr", "rule", "divider", "separator"],
+			onSelect: () =>
+				editor.dispatchCommand(
+					INSERT_HORIZONTAL_RULE_COMMAND,
+					undefined,
+				),
 		}),
 		new BlockOption("Code Block", {
 			Icon: CodeFormatIcon,

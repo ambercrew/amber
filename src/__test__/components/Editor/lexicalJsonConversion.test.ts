@@ -46,6 +46,28 @@ function textFormatsIn(json: string) {
 }
 
 describe("lexicalJsonConversion", () => {
+	it("Should keep a horizontal rule when converting HTML to JSON and back", () => {
+		// Arrange
+
+		const html = sanitizeHtml("<p>Above</p><hr><p>Below</p>");
+
+		// Act
+
+		const json = htmlToLexicalJson(html);
+
+		// Assert
+
+		const { root } = JSON.parse(json) as {
+			root: SerializedLexicalNodeTree;
+		};
+		expect(root.children?.map(({ type }) => type)).toEqual([
+			"paragraph",
+			"horizontalrule",
+			"paragraph",
+		]);
+		expect(lexicalJsonsToHtml([json])[0]).toContain("<hr>");
+	});
+
 	it("Should format text as superscript and subscript when given sup and sub elements", () => {
 		// Arrange
 

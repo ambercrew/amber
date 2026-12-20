@@ -318,6 +318,7 @@ export const Heading3FormatIcon = TextHThreeIcon;
 export const BulletListFormatIcon = ListBulletsIcon;
 export const NumberedListFormatIcon = ListNumbersIcon;
 export const QuoteFormatIcon = QuotesIcon;
+export const HorizontalRuleIcon = MinusIcon;
 export const CodeFormatIcon = CodeBlockIcon;
 export const HyperlinkIcon = LinkIcon;
 export const RemoveLinkIcon = LinkBreakIcon;

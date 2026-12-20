@@ -5,11 +5,13 @@ import { ListExtension } from "@lexical/list";
 import { RichTextExtension } from "@lexical/rich-text";
 import {
 	$createParagraphNode,
+	$createTextNode,
 	$getRoot,
 	$getSelection,
 	$isRangeSelection,
 	$isTextNode,
 	defineExtension,
+	KEY_ENTER_COMMAND,
 	type LexicalEditor,
 } from "lexical";
 import { MarkdownShortcutsExtension } from "../../../../components/Editor/plugins/MarkdownShortcutsExtension";
@@ -56,6 +58,90 @@ async function type(editor: LexicalEditor, text: string) {
 }
 
 describe("MarkdownShortcutsExtension", () => {
+	it.each(["---", "***", "___"])(
+		"Should turn the line into a horizontal rule when Enter follows %s",
+		async markdown => {
+			// Arrange
+
+			const editor = buildEditor();
+			editor.setRootElement(document.createElement("div"));
+			await type(editor, markdown);
+
+			// Act
+
+			editor.dispatchCommand(
+				KEY_ENTER_COMMAND,
+				new KeyboardEvent("keydown", { key: "Enter" }),
+			);
+			await Promise.resolve();
+
+			// Assert
+
+			const blocks = editor.getEditorState().read(() =>
+				$getRoot()
+					.getChildren()
+					.map(node => node.getType()),
+			);
+			expect(blocks).toEqual(["horizontalrule", "paragraph"]);
+		},
+	);
+
+	it("Should keep the rest of the line when three dashes are typed before bold text", async () => {
+		// Arrange
+
+		const editor = buildEditor();
+		editor.update(
+			() => {
+				const start = $createTextNode("x");
+				const paragraph = $createParagraphNode().append(
+					start,
+					$createTextNode("kept").toggleFormat("bold"),
+				);
+				$getRoot().clear().append(paragraph);
+				start.select(0, 1);
+			},
+			{ discrete: true },
+		);
+
+		// Act
+
+		await type(editor, "--- new ");
+
+		// Assert
+
+		const blocks = editor.getEditorState().read(() =>
+			$getRoot()
+				.getChildren()
+				.map(node => [node.getType(), node.getTextContent().trim()]),
+		);
+		expect(blocks).toEqual([
+			["horizontalrule", ""],
+			["paragraph", "new kept"],
+		]);
+	});
+
+	it("Should put a horizontal rule above the caret's line when given three dashes and a space", async () => {
+		// Arrange
+
+		const editor = buildEditor();
+
+		// Act
+
+		await type(editor, "--- after");
+
+		// Assert
+
+		const blocks = editor.getEditorState().read(() =>
+			$getRoot()
+				.getChildren()
+				.map(node => [node.getType(), node.getTextContent().trim()]),
+		);
+		expect(blocks).toEqual([
+			["horizontalrule", ""],
+			["paragraph", "after"],
+		]);
+	});
+
 	it("Should format text as inline code when it is wrapped in backticks", async () => {
 		// Arrange
 

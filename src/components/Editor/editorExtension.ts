@@ -1,5 +1,6 @@
 import {
 	ClickAfterLastBlockExtension,
+	HorizontalRuleExtension,
 	SelectBlockExtension,
 	TabIndentationExtension,
 } from "@lexical/extension";
@@ -43,6 +44,7 @@ export const editorExtensionDependencies = [
 	LinkExtension,
 	ListExtension,
 	TableExtension,
+	HorizontalRuleExtension,
 	TabIndentationExtension,
 	ClickAfterLastBlockExtension,
 	SelectBlockExtension,

@@ -176,6 +176,7 @@ function EditorContent({
 							styles["underline-strikethrough"],
 					},
 					code: styles["code-block"],
+					hrSelected: styles["horizontal-rule-selected"],
 					list: {
 						nested: { listitem: styles["nested-list-item"] },
 					},

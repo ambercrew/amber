@@ -71,6 +71,10 @@
 	margin-bottom: 0;
 }
 
+.typography .horizontal-rule-selected {
+	border-color: var(--mantine-primary-color-filled);
+}
+
 .table-cell-header {
 	/* Lexical's TableCellNode bakes a hardcoded #f2f3f5 background-color
 	   into header cells (exportDOM/importDOM in @lexical/table); override
