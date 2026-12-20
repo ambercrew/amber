@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { Menu } from "@mantine/core";
 import userEvent from "@testing-library/user-event";
 import { addListener } from "@reduxjs/toolkit";
+import { createEditor } from "lexical";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { LinkOpenerProvider } from "../../../../../components/Editor/plugins/LinkPlugin/LinkOpenerProvider";
 import { LinkMenuItems } from "../../../../../components/Editor/plugins/LinkPlugin/LinkMenuItems";
@@ -46,7 +47,10 @@ const EXTRACT: AnyElementDto = {
 
 const CARD: AnyElementDto = {
 	type: "card",
-	data: { meta: meta({ type: "card", id: "card-1" }), front: "", back: "" },
+	data: {
+		meta: meta({ type: "card", id: "card-1" }),
+		content: { type: "basic", front: "", back: "" },
+	},
 };
 
 async function renderLinkMenu(currentElement: AnyElementDto | null, url = URL) {
@@ -58,7 +62,10 @@ async function renderLinkMenu(currentElement: AnyElementDto | null, url = URL) {
 					<button type="button">Target</button>
 				</Menu.Target>
 				<Menu.Dropdown>
-					<LinkMenuItems url={url} />
+					<LinkMenuItems
+						link={{ editor: createEditor(), key: "1", url }}
+						onEdit={vi.fn()}
+					/>
 				</Menu.Dropdown>
 			</Menu>
 		</LinkOpenerProvider>,
@@ -167,7 +174,7 @@ describe("LinkMenuItems", () => {
 		expect(importRequests).toEqual([{ url: URL, parent: PARENT }]);
 	});
 
-	it("Should separate the import actions from opening and copying when an element is open", async () => {
+	it("Should separate the import actions from those on the link itself when an element is open", async () => {
 		// Arrange & Act
 
 		await renderLinkMenu(EXTRACT);
@@ -175,7 +182,7 @@ describe("LinkMenuItems", () => {
 		// Assert
 
 		const divider = screen.getByRole("menuitem", {
-			name: "Copy link",
+			name: "Remove link",
 		}).nextElementSibling;
 		expect(divider).not.toHaveAttribute("role", "menuitem");
 		expect(divider?.nextElementSibling).toHaveTextContent(
@@ -209,7 +216,7 @@ describe("LinkMenuItems", () => {
 			screen.queryByRole("menuitem", { name: /Import/ }),
 		).not.toBeInTheDocument();
 		expect(
-			screen.getByRole("menuitem", { name: "Copy link" })
+			screen.getByRole("menuitem", { name: "Remove link" })
 				.nextElementSibling,
 		).toBeNull();
 	});

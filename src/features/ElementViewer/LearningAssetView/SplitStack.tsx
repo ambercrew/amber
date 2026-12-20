@@ -19,11 +19,15 @@ export default function SplitStack({
 	children,
 }: SplitStackProps) {
 	const { splits } = useReaderCore();
-	const { contentWidth, containerRef } = useSplitStackWiring();
+	const { opened, contentWidth, containerRef } = useSplitStackWiring();
 	const containerProps = useLineWidthContainerProps();
 
 	return (
-		<Container ref={containerRef} {...containerProps} py="lg">
+		<Container
+			ref={containerRef}
+			{...containerProps}
+			py="lg"
+			opacity={opened ? undefined : 0}>
 			{contentWidth > 0 &&
 				splits.map((split, index) => (
 					<SplitSlot

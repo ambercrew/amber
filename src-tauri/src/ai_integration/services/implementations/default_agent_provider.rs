@@ -419,7 +419,7 @@ pub mod tests {
             .await
             .create(Extract {
                 meta: make_meta(element_id, None),
-                content: String::new(),
+                content: String::new().into(),
                 interval_multiplier: 1.2,
             })
             .await
@@ -689,7 +689,7 @@ pub mod tests {
                 .await
                 .create(Extract {
                     meta: make_meta(element_id, None),
-                    content: String::new(),
+                    content: String::new().into(),
                     interval_multiplier: 1.2,
                 })
                 .await

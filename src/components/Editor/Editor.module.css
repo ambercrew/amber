@@ -18,6 +18,13 @@
 	display: block;
 }
 
+/* Room to click below a last code block or table, which adds a paragraph after it. */
+.content-editable:has(
+	> :is(.code-block, .table-scrollable-wrapper):last-child
+) {
+	padding-bottom: var(--mantine-spacing-xl);
+}
+
 /* Lexical nests code as `<code class="code-block"><code><span class="inline-code">`,
    and Mantine's Typography paints every <code> it sees — its reset for the
    nested case only matches under a <pre>, which Lexical never emits. Paint the
@@ -40,6 +47,32 @@
 	background-color: transparent !important;
 	padding: 0;
 	border-radius: 0;
+}
+
+/* Lexical renders these formats as plain spans, styled only by the theme. */
+.underline {
+	text-decoration: underline;
+}
+
+.strikethrough {
+	text-decoration: line-through;
+}
+
+.underline-strikethrough {
+	text-decoration: underline line-through;
+}
+
+/* Lexical puts a nested list in a list item of its own, which shouldn't show a marker. */
+.nested-list-item {
+	list-style: none;
+}
+
+.typography .nested-list-item > :is(ul, ol) {
+	margin-bottom: 0;
+}
+
+.typography .horizontal-rule-selected {
+	border-color: var(--mantine-primary-color-filled);
 }
 
 .table-cell-header {

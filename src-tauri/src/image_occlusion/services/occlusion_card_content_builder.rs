@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use thiserror::Error;
 
 use crate::image_occlusion::entities::image_occlusion::ImageOcclusion;
-use crate::image_occlusion::value_objects::occlusion_card_content::OcclusionCardContent;
 
 #[derive(Error, Debug)]
 pub enum OcclusionCardContentBuilderError {
@@ -22,10 +21,10 @@ pub enum OcclusionCardContentBuilderError {
 /// backend never writes Lexical JSON by hand.
 #[async_trait]
 pub trait OcclusionCardContentBuilder: Send + Sync {
-    /// One entry per key in `target_keys`.
+    /// Each of `target_keys` with its card's text, as Lexical JSON.
     async fn build(
         &self,
         occlusion: &ImageOcclusion,
         target_keys: &[String],
-    ) -> Result<HashMap<String, OcclusionCardContent>, OcclusionCardContentBuilderError>;
+    ) -> Result<HashMap<String, String>, OcclusionCardContentBuilderError>;
 }

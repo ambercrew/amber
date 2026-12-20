@@ -24,6 +24,7 @@ import { commandIcon } from "../../../commands/commandIcon";
 import ElementProfileRow from "../../Study/components/ElementProfileRow";
 import DueDateInput from "../../Study/components/DueDateInput";
 import ElementStatusControl from "../../Study/components/ElementStatusControl";
+import ElementTypeField from "./ElementTypeField";
 import InfoField from "./InfoField";
 import ElementNameField from "./ElementNameField";
 import InfoGroup from "./InfoGroup";
@@ -71,6 +72,12 @@ function ElementInfoPanel() {
 					name={storedMeta.name}
 					nameSource={storedMeta.nameSource}
 				/>
+				{currentElement && (
+					<ElementTypeField
+						element={currentElement}
+						groupKey="details"
+					/>
+				)}
 				<InfoField label="Tags">
 					<TagInput
 						key={`tags-${storedMeta.elementId.id}-${refreshCount}`}

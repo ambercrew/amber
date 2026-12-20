@@ -15,8 +15,12 @@ import {
 	Textarea,
 	useCombobox,
 } from "@mantine/core";
-import { ArrowUpIcon, StopIcon } from "@phosphor-icons/react";
-import { AiDocumentIcon, AiPromptLibraryIcon } from "../../../config/icons";
+import {
+	AiDocumentIcon,
+	AiPromptLibraryIcon,
+	SendMessageIcon,
+	StopGeneratingIcon,
+} from "../../../config/icons";
 import { open } from "@tauri-apps/plugin-dialog";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useFocusOnRequest } from "../../../hooks/useFocusRequest";
@@ -310,7 +314,7 @@ function ChatInput({
 					aria-label={
 						isUploading ? "Stop upload" : "Stop generation"
 					}>
-					<StopIcon size={18} />
+					<StopGeneratingIcon size={18} />
 				</ActionIcon>
 			) : (
 				<ActionIcon
@@ -319,7 +323,7 @@ function ChatInput({
 					disabled={disabled || !value.trim()}
 					onClick={handleSend}
 					aria-label="Send message">
-					<ArrowUpIcon size={18} />
+					<SendMessageIcon size={18} />
 				</ActionIcon>
 			)}
 		</Group>

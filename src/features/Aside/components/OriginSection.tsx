@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
-import { ArrowRightIcon, TrashIcon } from "@phosphor-icons/react";
+import { DeleteIcon, GoToIcon } from "../../../config/icons";
 import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -206,7 +206,7 @@ function OriginSection({
 											),
 										);
 									}}>
-									<ArrowRightIcon size={18} />
+									<GoToIcon size={18} />
 								</ActionIcon>
 							</AppTooltip>
 						)}
@@ -243,7 +243,7 @@ function OriginSection({
 									variant="subtle"
 									color="red"
 									onClick={handleDeleteSource}>
-									<TrashIcon size={16} />
+									<DeleteIcon size={16} />
 								</ActionIcon>
 							</AppTooltip>
 						</Group>

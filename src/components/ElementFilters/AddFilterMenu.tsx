@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Button, Menu } from "@mantine/core";
-import { PlusIcon } from "@phosphor-icons/react";
+import { AddIcon } from "../../config/icons";
 import { ElementFilterField } from "../../api/savedSearches/dto/elementFilter";
 import { filterFieldGroups } from "./utils/filterFieldMeta";
 
@@ -22,7 +22,7 @@ export default function AddFilterMenu({
 				<Button
 					variant="default"
 					radius="xl"
-					leftSection={<PlusIcon size={14} />}
+					leftSection={<AddIcon size={14} />}
 					style={{ borderStyle: "dashed" }}>
 					Filter
 				</Button>

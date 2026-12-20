@@ -242,8 +242,7 @@ mod tests {
     fn card(id: Uuid) -> Card {
         Card {
             meta: meta(ElementId::Card(id)),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         }
     }
 

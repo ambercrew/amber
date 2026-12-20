@@ -8,14 +8,12 @@ workflow="$root/.github/workflows/publish.yml"
 out="$root/build/appimage"
 image="amber-appimage-builder"
 
-# Reuse the workflow's pins so local builds never drift from CI.
+# Reuse the workflow's pin so local builds never drift from CI.
 pin() { grep -oP "^\s*$1:\s*\K\S+" "$workflow"; }
 tauri_cli_rev="$(pin TAURI_CLI_REV)"
-quick_sharun_rev="$(pin QUICK_SHARUN_REV)"
 
 docker build -t "$image" \
     --build-arg TAURI_CLI_REV="$tauri_cli_rev" \
-    --build-arg QUICK_SHARUN_REV="$quick_sharun_rev" \
     "$root/scripts/appimage"
 
 mkdir -p "$out"

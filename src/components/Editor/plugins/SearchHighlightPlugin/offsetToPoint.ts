@@ -1,6 +1,7 @@
 import { $isElementNode, $isTextNode, LexicalNode, TextNode } from "lexical";
+import { $isHiddenInCloze } from "../ClozePlugin/ClozeSyntaxPlugin";
 
-// Keep in step with `BLOCK_NODE_TYPES` in `plain_text_extractor.rs`, so both sides count
+// Keep in step with `TEXT_BLOCK_TYPES` in `lexical_json.rs`, so both sides count
 // matches in the same string.
 const BLOCK_NODE_TYPES = new Set(["paragraph", "heading", "listitem", "quote"]);
 
@@ -20,6 +21,8 @@ export function buildOffsetMap(root: LexicalNode): OffsetMap {
 	let text = "";
 
 	const walk = (node: LexicalNode) => {
+		// What a card being asked hides can't be found.
+		if ($isTextNode(node) && $isHiddenInCloze(node)) return;
 		if ($isTextNode(node)) {
 			const start = text.length;
 			text += node.getTextContent();

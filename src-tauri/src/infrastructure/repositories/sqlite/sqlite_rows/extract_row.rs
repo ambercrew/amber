@@ -50,7 +50,7 @@ impl From<ExtractRow> for Extract {
                 created_at: row.created_at,
                 modified_at: row.modified_at,
             },
-            content: row.content,
+            content: row.content.into(),
             interval_multiplier: row.interval_multiplier as f32,
         }
     }

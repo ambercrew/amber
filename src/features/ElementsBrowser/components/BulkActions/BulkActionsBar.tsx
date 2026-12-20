@@ -1,17 +1,4 @@
 import { Button, Group, Menu, Text } from "@mantine/core";
-import {
-	ArrowCounterClockwiseIcon,
-	BookOpenIcon,
-	CalendarBlankIcon,
-	CalendarIcon,
-	CardsIcon,
-	CaretDownIcon,
-	GraduationCapIcon,
-	MinusIcon,
-	PlusIcon,
-	TagIcon,
-	TrashIcon,
-} from "@phosphor-icons/react";
 import { Fragment, useEffect, useState } from "react";
 import { notifications } from "@mantine/notifications";
 import { setElementsStatus } from "../../../../api/study/api/studyApi";
@@ -27,8 +14,19 @@ import {
 	elementStatusOptions,
 } from "../../../../types/study/elementStatus";
 import {
+	AddIcon,
+	BibliographicalSourcePropertyIcon,
+	CardElementIcon,
+	DeleteIcon,
+	DropdownIcon,
 	ELEMENT_STATUS_ICONS,
+	RemoveIcon,
+	RescheduleIcon,
+	ResetIcon,
+	SetDueDateIcon,
 	StatusPropertyIcon,
+	StudyProfilePropertyIcon,
+	TagsPropertyIcon,
 } from "../../../../config/icons";
 import { BulkCallApi } from "./bulkCallApi";
 import ResetRepetitionsConfirmModal from "./modals/ResetRepetitionsConfirmModal";
@@ -154,7 +152,7 @@ export default function BulkActionsBar({
 							variant="default"
 							disabled={!hasSelection}
 							px="xs"
-							rightSection={<CaretDownIcon size={16} />}>
+							rightSection={<DropdownIcon size={16} />}>
 							Actions
 						</Button>
 					</Menu.Target>
@@ -162,7 +160,7 @@ export default function BulkActionsBar({
 						<Menu.Sub position="right-start" shadow="md">
 							<Menu.Sub.Target>
 								<Menu.Sub.Item
-									leftSection={<CalendarIcon size={16} />}>
+									leftSection={<RescheduleIcon size={16} />}>
 									Reschedule
 								</Menu.Sub.Item>
 							</Menu.Sub.Target>
@@ -171,7 +169,7 @@ export default function BulkActionsBar({
 									<Menu.Sub.Target>
 										<Menu.Sub.Item
 											leftSection={
-												<CardsIcon size={16} />
+												<CardElementIcon size={16} />
 											}>
 											Cards
 										</Menu.Sub.Item>
@@ -179,9 +177,7 @@ export default function BulkActionsBar({
 									<Menu.Sub.Dropdown>
 										<Menu.Item
 											leftSection={
-												<ArrowCounterClockwiseIcon
-													size={16}
-												/>
+												<ResetIcon size={16} />
 											}
 											onClick={() =>
 												openBulkModal("reset")
@@ -191,15 +187,13 @@ export default function BulkActionsBar({
 									</Menu.Sub.Dropdown>
 								</Menu.Sub>
 								<Menu.Item
-									leftSection={
-										<CalendarBlankIcon size={16} />
-									}
+									leftSection={<SetDueDateIcon size={16} />}
 									onClick={() => openBulkModal("due")}>
 									Set due date
 								</Menu.Item>
 								<Menu.Item
 									leftSection={
-										<GraduationCapIcon size={16} />
+										<StudyProfilePropertyIcon size={16} />
 									}
 									onClick={() => openBulkModal("profile")}>
 									Set study profile
@@ -240,18 +234,20 @@ export default function BulkActionsBar({
 						<Menu.Sub position="right-start" shadow="md">
 							<Menu.Sub.Target>
 								<Menu.Sub.Item
-									leftSection={<TagIcon size={16} />}>
+									leftSection={
+										<TagsPropertyIcon size={16} />
+									}>
 									Tags
 								</Menu.Sub.Item>
 							</Menu.Sub.Target>
 							<Menu.Sub.Dropdown>
 								<Menu.Item
-									leftSection={<PlusIcon size={16} />}
+									leftSection={<AddIcon size={16} />}
 									onClick={() => openBulkModal("addTag")}>
 									Add tag
 								</Menu.Item>
 								<Menu.Item
-									leftSection={<MinusIcon size={16} />}
+									leftSection={<RemoveIcon size={16} />}
 									onClick={() => openBulkModal("removeTag")}>
 									Remove tag
 								</Menu.Item>
@@ -259,13 +255,15 @@ export default function BulkActionsBar({
 						</Menu.Sub>
 						<Menu.Divider />
 						<Menu.Item
-							leftSection={<BookOpenIcon size={16} />}
+							leftSection={
+								<BibliographicalSourcePropertyIcon size={16} />
+							}
 							onClick={() => openBulkModal("source")}>
 							Set source
 						</Menu.Item>
 						<Menu.Item
 							color="red"
-							leftSection={<TrashIcon size={16} />}
+							leftSection={<DeleteIcon size={16} />}
 							onClick={() => openBulkModal("delete")}>
 							Delete elements
 						</Menu.Item>

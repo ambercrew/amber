@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::elements::value_objects::card_type::CardType;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::value_objects::element_status::ElementStatus;
 
@@ -50,6 +51,11 @@ pub enum ElementFilter {
         id: Uuid,
         operator: SelectFilterOperator,
         types: Vec<ElementNodeType>,
+    },
+    CardType {
+        id: Uuid,
+        operator: SelectFilterOperator,
+        types: Vec<CardType>,
     },
     Priority {
         id: Uuid,

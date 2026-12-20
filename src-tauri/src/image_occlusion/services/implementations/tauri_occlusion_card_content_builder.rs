@@ -12,7 +12,6 @@ use crate::image_occlusion::events::build_occlusion_card_contents_event::{
 use crate::image_occlusion::services::occlusion_card_content_builder::{
     OcclusionCardContentBuilder, OcclusionCardContentBuilderError,
 };
-use crate::image_occlusion::value_objects::occlusion_card_content::OcclusionCardContent;
 
 pub struct TauriOcclusionCardContentBuilder<R: tauri::Runtime> {
     bridge: Arc<RequestBridge<R>>,
@@ -32,7 +31,7 @@ impl<R: tauri::Runtime> OcclusionCardContentBuilder for TauriOcclusionCardConten
         &self,
         occlusion: &ImageOcclusion,
         target_keys: &[String],
-    ) -> Result<HashMap<String, OcclusionCardContent>, OcclusionCardContentBuilderError> {
+    ) -> Result<HashMap<String, String>, OcclusionCardContentBuilderError> {
         let response = self
             .bridge
             .request(
@@ -53,7 +52,7 @@ impl<R: tauri::Runtime> OcclusionCardContentBuilder for TauriOcclusionCardConten
                 }
             })?;
 
-        let contents: HashMap<String, OcclusionCardContent> = serde_json::from_str(&response)
+        let contents: HashMap<String, String> = serde_json::from_str(&response)
             .map_err(|_| OcclusionCardContentBuilderError::InvalidResponse)?;
         if target_keys.iter().all(|key| contents.contains_key(key)) {
             Ok(contents)
@@ -105,7 +104,7 @@ mod tests {
     async fn build_frontend_answers_every_key_returns_contents() {
         // Arrange
 
-        let builder = builder_answering(r#"{"a":{"front":"f","back":"b"}}"#);
+        let builder = builder_answering(r#"{"a":"text"}"#);
 
         // Act
 
@@ -116,20 +115,14 @@ mod tests {
 
         // Assert
 
-        assert_eq!(
-            Some(&OcclusionCardContent {
-                front: "f".to_string(),
-                back: "b".to_string(),
-            }),
-            actual.get("a")
-        );
+        assert_eq!(Some("text"), actual.get("a").map(String::as_str));
     }
 
     #[tokio::test]
     async fn build_frontend_omits_a_key_returns_invalid_response() {
         // Arrange
 
-        let builder = builder_answering(r#"{"a":{"front":"f","back":"b"}}"#);
+        let builder = builder_answering(r#"{"a":"text"}"#);
 
         // Act
 

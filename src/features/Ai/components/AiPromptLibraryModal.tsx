@@ -11,11 +11,11 @@ import {
 	TextInput,
 } from "@mantine/core";
 import {
-	PencilSimpleIcon,
-	PlusIcon,
-	TrashIcon,
-	WarningIcon,
-} from "@phosphor-icons/react";
+	AddIcon,
+	CautionIcon,
+	DeleteIcon,
+	EditIcon,
+} from "../../../config/icons";
 import AppModal from "../../../components/AppModal/AppModal";
 import ModalActions from "../../../components/AppModal/ModalActions";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
@@ -138,7 +138,7 @@ function AiPromptLibraryModal() {
 				{errorMessage && (
 					<Alert
 						color="red"
-						icon={<WarningIcon size={16} />}
+						icon={<CautionIcon size={16} />}
 						mb="sm"
 						withCloseButton
 						onClose={clearErrorMessage}>
@@ -209,7 +209,7 @@ function AiPromptLibraryModal() {
 							<Button
 								size="xs"
 								style={{ flexShrink: 0 }}
-								leftSection={<PlusIcon size={14} />}
+								leftSection={<AddIcon size={14} />}
 								data-autofocus
 								onClick={() => startEditing(null)}>
 								New prompt
@@ -250,7 +250,7 @@ function AiPromptLibraryModal() {
 												onClick={() =>
 													startEditing(prompt)
 												}>
-												<PencilSimpleIcon size={16} />
+												<EditIcon size={16} />
 											</ActionIcon>
 										</AppTooltip>
 										<AppTooltip label="Delete prompt">
@@ -262,7 +262,7 @@ function AiPromptLibraryModal() {
 													setDeletingPrompt(prompt);
 													setIsConfirmingDelete(true);
 												}}>
-												<TrashIcon size={16} />
+												<DeleteIcon size={16} />
 											</ActionIcon>
 										</AppTooltip>
 									</Group>

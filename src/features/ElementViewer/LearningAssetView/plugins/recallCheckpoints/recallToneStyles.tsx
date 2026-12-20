@@ -1,5 +1,9 @@
 import { CSSProperties, ReactNode } from "react";
-import { CheckIcon, ExclamationMarkIcon, XIcon } from "@phosphor-icons/react";
+import {
+	MissedIcon,
+	PartlyRecalledIcon,
+	RecalledIcon,
+} from "../../../../../config/icons";
 import { RecallRowTone } from "./recallTones";
 
 interface RecallToneStyle {
@@ -18,17 +22,17 @@ export const RECALL_TONE_STYLES: Record<RecallRowTone, RecallToneStyle> = {
 	right: {
 		color: "blue",
 		accent: "blue.7",
-		icon: size => <CheckIcon size={size} weight="bold" />,
+		icon: size => <RecalledIcon size={size} weight="bold" />,
 	},
 	missed: {
 		color: "orange",
 		accent: "orange.7",
-		icon: size => <ExclamationMarkIcon size={size} weight="bold" />,
+		icon: size => <PartlyRecalledIcon size={size} weight="bold" />,
 	},
 	wrong: {
 		color: "red",
 		accent: "red.5",
-		icon: size => <XIcon size={size} weight="bold" />,
+		icon: size => <MissedIcon size={size} weight="bold" />,
 	},
 };
 

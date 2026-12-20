@@ -1,6 +1,6 @@
 use chrono::{DateTime, Local, Utc};
 
-use crate::elements::utils::plain_text_extractor::extract_plain_text_hiding_clozes;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 
 /// Longest automatic name, cut back to the last whole word.
 const AUTO_NAME_MAX_LENGTH: usize = 50;
@@ -8,11 +8,11 @@ const CLOZE_PLACEHOLDER: &str = "...";
 
 /// A name for an element the user hasn't named: the first words of the first non-empty
 /// Lexical `contents`, with hidden clozes as `...`, else the local date and time it was created.
-pub fn auto_name(contents: &[&str], created_at: DateTime<Utc>) -> String {
+pub fn auto_name(contents: &[&LexicalDocument], created_at: DateTime<Utc>) -> String {
     contents
         .iter()
         .map(|content| {
-            let text = extract_plain_text_hiding_clozes(content, CLOZE_PLACEHOLDER);
+            let text = content.plain_text_hiding_clozes(CLOZE_PLACEHOLDER);
             text.split_whitespace().collect::<Vec<_>>().join(" ")
         })
         .find(|text| !text.is_empty())
@@ -25,7 +25,8 @@ pub fn auto_name(contents: &[&str], created_at: DateTime<Utc>) -> String {
         })
 }
 
-fn truncate_to_words(text: &str) -> String {
+/// `text` cut to a name's length, back to its last whole word.
+pub fn truncate_to_words(text: &str) -> String {
     if text.chars().count() <= AUTO_NAME_MAX_LENGTH {
         return text.to_string();
     }
@@ -57,7 +58,7 @@ mod tests {
 
         // Act
 
-        let actual = auto_name(&[&content], Utc::now());
+        let actual = auto_name(&[&content.into()], Utc::now());
 
         // Assert
 
@@ -74,7 +75,7 @@ mod tests {
 
         // Act
 
-        let actual = auto_name(&[&content], Utc::now());
+        let actual = auto_name(&[&content.into()], Utc::now());
 
         // Assert
 
@@ -92,7 +93,7 @@ mod tests {
 
         // Act
 
-        let actual = auto_name(&[content], Utc::now());
+        let actual = auto_name(&[&content.into()], Utc::now());
 
         // Assert
 
@@ -110,7 +111,7 @@ mod tests {
 
         // Act
 
-        let actual = auto_name(&[content], Utc::now());
+        let actual = auto_name(&[&content.into()], Utc::now());
 
         // Assert
 
@@ -125,7 +126,7 @@ mod tests {
 
         // Act
 
-        let actual = auto_name(&["", &back], Utc::now());
+        let actual = auto_name(&[&LexicalDocument::default(), &back.into()], Utc::now());
 
         // Assert
 
@@ -144,7 +145,7 @@ mod tests {
 
         // Act
 
-        let actual = auto_name(&[empty, ""], created_at);
+        let actual = auto_name(&[&empty.into(), &LexicalDocument::default()], created_at);
 
         // Assert
 

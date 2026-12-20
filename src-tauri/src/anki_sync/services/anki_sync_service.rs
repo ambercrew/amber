@@ -9,6 +9,7 @@ use crate::anki_sync::services::sync_frontend::SyncFrontendError;
 use crate::common::repository_error::RepositoryError;
 use crate::common::services::lexical_html_converter::LexicalHtmlConverterError;
 use crate::database::transaction_manager::TransactionManagerError;
+use crate::elements::services::update_card_error::UpdateCardError;
 use crate::image_occlusion::services::image_occlusion_service::ImageOcclusionError;
 use crate::import::services::anki_import_service::AnkiImportError;
 use crate::import::services::imported_html_converter::ImportedHtmlConverterError;
@@ -137,6 +138,9 @@ pub enum AnkiSyncError {
 
     #[error(transparent)]
     Repository(#[from] RepositoryError),
+
+    #[error(transparent)]
+    UpdateCard(#[from] UpdateCardError),
 
     #[error(transparent)]
     ImageOcclusion(#[from] ImageOcclusionError),

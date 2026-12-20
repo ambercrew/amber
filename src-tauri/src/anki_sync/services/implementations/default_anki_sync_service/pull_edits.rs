@@ -11,6 +11,9 @@ use crate::anki_sync::services::anki_sync_service::AnkiSyncError;
 use crate::assets::utils::image_mime::sniff_image_mime;
 use crate::common::services::lexical_html_converter::LexicalHtmlConverterError;
 use crate::elements::dto::update_card_dto::UpdateCardDto;
+use crate::elements::value_objects::card_content::CardContent;
+use crate::elements::value_objects::card_sides::CardSides;
+use crate::elements::value_objects::card_type::CardType;
 use crate::import::anki::math::convert_math;
 use crate::import::anki::media::{image_srcs, replace_image_srcs};
 use crate::import::epub::{html_unescape, percent_decode};
@@ -53,13 +56,23 @@ impl DefaultAnkiSyncService {
             }
             // An edit that left the sides as they were, such as a tag added in Anki.
             let card = self.card_repository.get_by_id(edit.card_id).await?;
-            if card.front == content[0] && card.back == content[1] {
+            let sides = CardSides {
+                front: content[0].clone().into(),
+                back: content[1].clone().into(),
+            };
+            // Keeps the card's type, even when an edited cloze's front lost what it hid.
+            let card_type = card.content.card_type();
+            let content = match card_type {
+                CardType::Cloze => CardContent::from_edited_sides(sides),
+                _ => CardContent::basic(sides.front, sides.back),
+            }
+            .into_type(card_type);
+            if card.content == content {
                 continue;
             }
             let dto = UpdateCardDto {
                 id: edit.card_id,
-                front: content[0].clone(),
-                back: content[1].clone(),
+                content,
             };
             self.element_content_service.update_card(dto).await?;
             updated.push(edit.card_id);
@@ -78,17 +91,12 @@ impl DefaultAnkiSyncService {
         }
         let mut sides = Vec::with_capacity(edits.len() * 2);
         let mut notes = Vec::with_capacity(edits.len());
-        for edit in &edits {
-            let mut card = self.card_repository.get_by_id(edit.card_id).await?;
-            sides.push(std::mem::take(&mut card.front));
-            sides.push(std::mem::take(&mut card.back));
-            notes.push(basic_note(
-                &card,
-                String::new(),
-                String::new(),
-                String::new(),
-                Vec::new(),
-            ));
+        let ids: Vec<Uuid> = edits.iter().map(|edit| edit.card_id).collect();
+        for id in ids {
+            let card = self.card_repository.get_by_id(id).await?;
+            let mut note = basic_note(&card, String::new(), Vec::new());
+            sides.append(&mut note.fields);
+            notes.push(note);
         }
         let htmls = self.lexical_html_converter.convert_to_html(sides).await?;
         if htmls.len() != edits.len() * 2 {
@@ -122,16 +130,14 @@ impl DefaultAnkiSyncService {
 
     /// Whether the card's note is still what Amber last sent, compared the way the export compares it.
     async fn unchanged_since_sent(&self, edit: &AnkiEdit) -> Result<bool, AnkiSyncError> {
-        let mut card = self.card_repository.get_by_id(edit.card_id).await?;
+        let card = self.card_repository.get_by_id(edit.card_id).await?;
         let mut tags = self
             .meta_repository
             .get_tag_names_of(&[edit.card_id])
             .await?;
         let tags = anki_tags(&tags.remove(&edit.card_id).unwrap_or_default());
-        let front = std::mem::take(&mut card.front);
-        let back = std::mem::take(&mut card.back);
         // The deck isn't part of the fingerprint.
-        let note = basic_note(&card, front, back, String::new(), tags);
+        let note = basic_note(&card, String::new(), tags);
         Ok(fingerprint(&note) == edit.sent_fingerprint)
     }
 

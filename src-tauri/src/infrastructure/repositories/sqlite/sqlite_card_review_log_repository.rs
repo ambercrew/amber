@@ -234,8 +234,7 @@ mod tests {
                     created_at: Utc::now(),
                     modified_at: Utc::now(),
                 },
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();

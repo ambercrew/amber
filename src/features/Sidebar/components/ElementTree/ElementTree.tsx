@@ -5,7 +5,7 @@ import {
 	Stack,
 	TextInput,
 } from "@mantine/core";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { SearchIcon } from "../../../../config/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { MoveElementDto } from "../../../../api/elements/api/elementsApi";
@@ -189,7 +189,7 @@ function ElementTree({ state }: ElementTreeProps) {
 		<Stack gap="xs" ref={containerRef}>
 			<TextInput
 				placeholder="Search..."
-				leftSection={<MagnifyingGlassIcon size={16} />}
+				leftSection={<SearchIcon size={16} />}
 				value={search}
 				onChange={e => handleSearchChange(e.currentTarget.value)}
 			/>

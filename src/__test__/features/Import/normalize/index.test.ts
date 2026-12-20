@@ -29,6 +29,43 @@ describe("normalize", () => {
 		localizeEveryImageAs({ ok: false, originalUrl: "unused" });
 	});
 
+	it("Should keep an in-document link and its target's anchor through sanitizing when the target has an id", async () => {
+		// Arrange
+
+		const html =
+			'<p><a href="#methods">see</a></p><section><h2 id="methods">Methods</h2></section>';
+
+		// Act
+
+		const actual = await normalize(html, {
+			baseUrl: "https://example.com/post",
+		});
+
+		// Assert
+
+		expect(actual).toBe(
+			'<p><a href="#methods">see</a></p><h2><amber-anchor data-anchor="methods">Methods</amber-anchor></h2>',
+		);
+	});
+
+	it("Should resolve a fragment link against the page when its target isn't in the article", async () => {
+		// Arrange
+
+		const html = '<p><a href="#comments">comments</a></p>';
+
+		// Act
+
+		const actual = await normalize(html, {
+			baseUrl: "https://example.com/post",
+		});
+
+		// Assert
+
+		expect(actual).toBe(
+			'<p><a href="https://example.com/post#comments">comments</a></p>',
+		);
+	});
+
 	it("Should sanitize the html and return the body's innerHTML", async () => {
 		// Arrange
 

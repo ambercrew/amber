@@ -1,0 +1,97 @@
+/* A cloze, written {{answer::hint}}: one tinted run, all bold. Dark mode mirrors light: a deep, clearly blue chip under
+   pale blue text, where light has a pale chip under deep blue text. Text on tint is 5.1:1 light, 8.6:1 dark. */
+:root {
+	--cloze-bg: var(--mantine-color-blue-1);
+	--cloze-color: var(--mantine-color-blue-9);
+}
+
+/* Not light-dark(): Mantine's PostCSS preset rewrites it in properties only, so in a variable it always picked light. */
+:root[data-mantine-color-scheme="dark"] {
+	--cloze-bg: color-mix(
+		in srgb,
+		var(--mantine-color-blue-9) 45%,
+		transparent
+	);
+	--cloze-color: var(--mantine-color-blue-1);
+}
+
+.cloze-open,
+.cloze-answer,
+.cloze-separator,
+.cloze-hint,
+.cloze-close {
+	background-color: var(--cloze-bg);
+	color: var(--cloze-color);
+	font-weight: 700;
+}
+
+/* Inline code, an equation or a link in a cloze keeps its shape but takes the cloze's colour and tint, so the
+   cloze reads as one; inline code paints its own box with --code-bg (Editor.module.css). */
+[data-in-cloze] {
+	--code-bg: var(--cloze-bg);
+	background-color: var(--code-bg);
+	color: var(--cloze-color);
+	font-weight: 700;
+}
+
+.cloze-open {
+	border-radius: var(--mantine-radius-sm) 0 0 var(--mantine-radius-sm);
+	padding-left: 0.2em;
+}
+
+.cloze-close {
+	border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+	padding-right: 0.2em;
+}
+
+/* Shown, a cloze is folded to [answer] unless the caret is in it, so showing the answer barely moves the text
+   and a cloze looks as it did while asked. */
+/* So is a \ making the {, }, : or \ after it text: shown only where it's edited, as the reader needn't see it. */
+:is(.cloze-separator, .cloze-hint, .cloze-escape)[data-cloze-folded] {
+	display: none;
+}
+
+[data-answer-hidden] [data-cloze-part-hidden]:not(.cloze-open, .cloze-close) {
+	display: none;
+}
+
+@property --cloze-font-size {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 16px;
+}
+
+/* Resolved on the line, so the brackets standing in for the braces match its text. */
+:is(p, li, h1, h2, h3, h4, h5, h6, blockquote):has(.cloze-open) {
+	--cloze-font-size: 1em;
+}
+
+/* Asked or folded, the braces shrink to nothing, and their tint and rounded ends move to the [ ] drawn instead. */
+:is(.cloze-open, .cloze-close):is([data-cloze-folded], [data-answer-hidden] *) {
+	font-size: 0;
+	padding: 0;
+	background-color: transparent;
+}
+
+.cloze-open:is([data-cloze-folded], [data-answer-hidden] *)::before,
+.cloze-close:is([data-cloze-folded], [data-answer-hidden] *)::after {
+	background-color: var(--cloze-bg);
+	font-size: var(--cloze-font-size);
+}
+
+[data-answer-hidden] .cloze-open::before {
+	content: "[" / "hidden answer, hint: ";
+}
+
+/* The alt text after the slash tells a screen reader it's a gap, which the brackets alone don't. */
+.cloze-open:is([data-cloze-folded], [data-answer-hidden] *)::before {
+	content: "[" / "cloze: ";
+	padding-left: 0.2em;
+	border-radius: var(--mantine-radius-sm) 0 0 var(--mantine-radius-sm);
+}
+
+.cloze-close:is([data-cloze-folded], [data-answer-hidden] *)::after {
+	content: "]" / ", end of cloze";
+	padding-right: 0.2em;
+	border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+}

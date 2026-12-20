@@ -35,11 +35,12 @@ export class SearchHighlightRegistry {
 	}
 
 	clear(editorKey: string): void {
-		this.allRanges.delete(editorKey);
-		this.notify();
+		// Painting measures every range, so only an actual change is announced.
+		if (this.allRanges.delete(editorKey)) this.notify();
 	}
 
 	setCurrent(range: Range | null): void {
+		if (range === this.currentRange) return;
 		this.currentRange = range;
 		this.notify();
 	}

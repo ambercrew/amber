@@ -1,5 +1,5 @@
 import { Group, Mark, NavLink, Text } from "@mantine/core";
-import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { CollapsedIcon, ExpandedIcon } from "../../../../config/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useState } from "react";
 import {
@@ -67,9 +67,9 @@ function SearchResultRowView({
 			leftSection={
 				<Group gap={4} wrap="nowrap">
 					{row.collapsed ? (
-						<CaretRightIcon size={CARET_SIZE} />
+						<CollapsedIcon size={CARET_SIZE} />
 					) : (
-						<CaretDownIcon size={CARET_SIZE} />
+						<ExpandedIcon size={CARET_SIZE} />
 					)}
 					<ElementNodeIcon
 						type={row.element.elementId.type}

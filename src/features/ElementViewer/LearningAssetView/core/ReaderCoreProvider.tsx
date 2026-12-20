@@ -6,10 +6,13 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useMergedRef } from "@mantine/hooks";
 import { HighlightCreatedPayload } from "../../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
 import { useMainScrollElement } from "../../../../components/AppLayout/appLayoutContext";
+import useAppSelector from "../../../../hooks/useAppSelector";
+import { selectIsHeaderPinned } from "../../../../stores/app/appSelectors";
 import { useSplitHeights } from "./heights/useSplitHeights";
 import { useContentWidth } from "./useContentWidth";
 import { useSplitMountWindow } from "./useSplitMountWindow";
@@ -23,6 +26,7 @@ import { useKeyedRefCallbacks } from "./useKeyedRefCallbacks";
 import { useReadingAnchors } from "./useReadingAnchors";
 import { useSplitNavigator } from "./useSplitNavigator";
 import { useViewportChange } from "./useViewportChange";
+import { viewportTop } from "./viewportTop";
 import { landOnViewPosition } from "./viewPosition";
 import { ViewPosition } from "../../../../types/elements/viewPosition";
 
@@ -61,8 +65,31 @@ export default function ReaderCoreProvider({
 		() => initialViewPosition && landOnViewPosition(initialViewPosition),
 	);
 	const initialSeq = initialViewPosition?.split ?? initialReadPoint.split;
-	const [contentWidth, containerRef] = useContentWidth();
+	const [contentWidth, contentWidthRef] = useContentWidth();
 	const scrollElement = useMainScrollElement();
+	const [keptByOwner, setKeptByOwner] = useState<
+		ReadonlyMap<string, readonly number[]>
+	>(() => new Map());
+	const keepMounted = useCallback(
+		(owner: string, seqs: readonly number[]) =>
+			setKeptByOwner(previous => {
+				const current = previous.get(owner) ?? [];
+				if (
+					current.length === seqs.length &&
+					current.every((seq, index) => seq === seqs[index])
+				)
+					return previous;
+				const next = new Map(previous);
+				if (seqs.length > 0) next.set(owner, seqs);
+				else next.delete(owner);
+				return next;
+			}),
+		[],
+	);
+	const keptSeqs = useMemo(
+		() => [...new Set([...keptByOwner.values()].flat())],
+		[keptByOwner],
+	);
 	const {
 		mountedSeqs,
 		primarySeq,
@@ -70,7 +97,7 @@ export default function ReaderCoreProvider({
 		lockTo,
 		unlock,
 		notifySplitReady: notifyWindowSplitReady,
-	} = useSplitMountWindow({ splits, initialSeq });
+	} = useSplitMountWindow({ splits, initialSeq, keptSeqs });
 	const { getHeight, observeSplit } = useSplitHeights(
 		learningAssetId,
 		contentWidth,
@@ -103,17 +130,31 @@ export default function ReaderCoreProvider({
 	);
 	const slotRef = useKeyedRefCallbacks(registerSlot);
 
-	const { restoredRef, navigate, notifySplitReady } = useSplitNavigator({
-		splits,
-		initial: initialViewPosition ?? initialReadPoint,
-		initialLand,
-		getContentRoot,
-		getHeight,
-		lockTo,
-		unlock,
-	});
+	const { restoredRef, opened, navigate, notifySplitReady, holdLandingRef } =
+		useSplitNavigator({
+			splits,
+			initial: initialViewPosition ?? initialReadPoint,
+			initialLand,
+			getContentRoot,
+			getHeight,
+			lockTo,
+			unlock,
+		});
+	const containerRef = useMergedRef(contentWidthRef, holdLandingRef);
 	const { onViewportChange, notifyViewportChange } =
 		useViewportChange(scrollElement);
+	const headerShown = useAppSelector(selectIsHeaderPinned);
+	const headerShownRef = useRef(headerShown);
+	const getViewportTop = useCallback(
+		() => viewportTop(scrollElement, headerShownRef.current),
+		[scrollElement],
+	);
+	useEffect(() => {
+		if (headerShownRef.current === headerShown) return;
+		headerShownRef.current = headerShown;
+		// The header slides after the scroll that moved it was measured.
+		notifyViewportChange();
+	}, [headerShown, notifyViewportChange]);
 	const notifyContentReady = useCallback(
 		(seq: number) => {
 			// Before the navigator, whose landing unlocks the window: opening isn't the reader scrolling.
@@ -124,16 +165,24 @@ export default function ReaderCoreProvider({
 		},
 		[notifySplitReady, notifyWindowSplitReady, notifyViewportChange],
 	);
-	const savedListenersRef = useRef(new Set<(seq: number) => void>());
+	const savedListenersRef = useRef(new Set<Parameters<OnSplitSaved>[0]>());
 	const onSplitSaved = useCallback<OnSplitSaved>(listener => {
 		savedListenersRef.current.add(listener);
 		return () => {
 			savedListenersRef.current.delete(listener);
 		};
 	}, []);
-	const notifySplitSaved = useCallback((seq: number) => {
-		savedListenersRef.current.forEach(listener => listener(seq));
+	const notifySplitSaved = useCallback((seq: number, content: string) => {
+		savedListenersRef.current.forEach(listener => listener(seq, content));
 	}, []);
+	const failedSeqsRef = useRef(new Set<number>());
+	const notifySplitLoadFailed = useCallback((seq: number) => {
+		failedSeqsRef.current.add(seq);
+	}, []);
+	const hasSplitFailedToLoad = useCallback(
+		(seq: number) => failedSeqsRef.current.has(seq),
+		[],
+	);
 	const [textBlurrers, setTextBlurrers] = useState<ReadonlySet<string>>(
 		() => new Set(),
 	);
@@ -150,10 +199,18 @@ export default function ReaderCoreProvider({
 	);
 	const textBlurred = textBlurrers.size > 0;
 	const anchors = useReadingAnchors({
+		splits,
 		primarySeq,
 		getContentRoot,
 		scrollElement,
+		getViewportTop,
 	});
+	const getViewPosition = useCallback((): ViewPosition | null => {
+		const position = anchors.topVisible();
+		return (
+			position && { ...position, headerHidden: !headerShownRef.current }
+		);
+	}, [anchors]);
 	// Measured as the reader scrolls, as the DOM may already be gone by unmount.
 	const lastPositionRef = useRef(initialViewPosition ?? null);
 	const tracking = onLeave !== undefined;
@@ -161,10 +218,10 @@ export default function ReaderCoreProvider({
 		if (!tracking) return;
 		return onViewportChange(() => {
 			if (!restoredRef.current) return;
-			lastPositionRef.current =
-				anchors.topVisible() ?? lastPositionRef.current;
+			const position = getViewPosition();
+			if (position) lastPositionRef.current = position;
 		});
-	}, [tracking, onViewportChange, restoredRef, anchors]);
+	}, [tracking, onViewportChange, restoredRef, getViewPosition]);
 	const onLeaveRef = useRef(onLeave);
 	useEffect(() => {
 		onLeaveRef.current = onLeave;
@@ -184,11 +241,15 @@ export default function ReaderCoreProvider({
 			getSplitBox,
 			navigate,
 			restoredRef,
+			getViewportTop,
 			anchors,
+			getViewPosition,
 			onViewportChange,
 			onSplitSaved,
+			hasSplitFailedToLoad,
 			textBlurred,
 			blurText,
+			keepMounted,
 		}),
 		[
 			learningAssetId,
@@ -202,15 +263,20 @@ export default function ReaderCoreProvider({
 			getSplitBox,
 			navigate,
 			restoredRef,
+			getViewportTop,
 			anchors,
+			getViewPosition,
 			onViewportChange,
 			onSplitSaved,
+			hasSplitFailedToLoad,
 			textBlurred,
 			blurText,
+			keepMounted,
 		],
 	);
 	const wiring = useMemo<SplitStackWiring>(
 		() => ({
+			opened,
 			contentWidth,
 			containerRef,
 			slotRef,
@@ -219,9 +285,11 @@ export default function ReaderCoreProvider({
 			splitBoxRef,
 			notifyContentReady,
 			notifySplitSaved,
+			notifySplitLoadFailed,
 			onHighlightCreated,
 		}),
 		[
+			opened,
 			contentWidth,
 			containerRef,
 			slotRef,
@@ -230,6 +298,7 @@ export default function ReaderCoreProvider({
 			splitBoxRef,
 			notifyContentReady,
 			notifySplitSaved,
+			notifySplitLoadFailed,
 			onHighlightCreated,
 		],
 	);

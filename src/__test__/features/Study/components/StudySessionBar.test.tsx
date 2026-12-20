@@ -57,8 +57,7 @@ const cardCurrentElement: AnyElementDto = {
 	type: "card",
 	data: {
 		meta: { elementId: cardElementId, name: "Card 1", ...META_FIELDS },
-		front: "Front",
-		back: "Back",
+		content: { type: "basic", front: "Front", back: "Back" },
 	},
 };
 

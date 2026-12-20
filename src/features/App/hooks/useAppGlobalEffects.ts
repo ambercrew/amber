@@ -16,6 +16,7 @@ import { useLeechNotifications } from "../../Study/hooks/useLeechNotifications";
 import { useOcclusionCardContentsBridge } from "../../ImageOcclusion/hooks/useOcclusionCardContentsBridge";
 import { useImportedHtmlConversionBridge } from "../../Import/hooks/useImportedHtmlConversionBridge";
 import { useAnkiSyncBridge } from "../../AnkiSync/hooks/useAnkiSyncBridge";
+import { usePruneCollectedPieces } from "../../ElementViewer/hooks/usePruneCollectedPieces";
 import { initialLoadApplicationState } from "../../../stores/app/appActions";
 import { useLexicalConversionBridge } from "./useLexicalConversionBridge";
 
@@ -40,6 +41,7 @@ export function useAppGlobalEffects() {
 	useImportedHtmlConversionBridge();
 	useAnkiSyncBridge();
 	useWheelZoom();
+	usePruneCollectedPieces();
 
 	useEffect(() => {
 		const contextMenuCb = (e: MouseEvent) => e.preventDefault();

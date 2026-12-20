@@ -1,9 +1,9 @@
 import { createContext, type ReactNode } from "react";
 
-/** Which mask (or group) an occlusion card's image quizzes, and on which side. */
+/** Which mask (or group) an occlusion card's image quizzes, and whether it's lifted. */
 export interface OcclusionTarget {
 	targetKey: string;
-	/** False on the card's front (masked), true on its back. */
+	/** Stored as false; an occlusion card's view sets it as the answer is shown. True only in a back made of one. */
 	revealed: boolean;
 }
 

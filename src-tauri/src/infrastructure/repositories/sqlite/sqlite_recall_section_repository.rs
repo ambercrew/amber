@@ -189,6 +189,7 @@ mod tests {
     use super::*;
     use crate::elements::entities::learning_asset_split::LearningAssetSplit;
     use crate::elements::repositories::learning_asset_repository::LearningAssetRepository;
+    use crate::elements::value_objects::lexical_document::LexicalDocument;
     use crate::infrastructure::repositories::sqlite::sqlite_recall_checkpoint_repository::tests::{
         create_learning_asset_with_splits, initialize_test_injector,
     };
@@ -198,10 +199,11 @@ mod tests {
         min_words: 600,
     };
 
-    fn paragraph(text: &str) -> String {
+    fn paragraph(text: &str) -> LexicalDocument {
         format!(
             r#"{{"root":{{"children":[{{"type":"paragraph","children":[{{"type":"text","text":"{text}"}}]}}]}}}}"#
         )
+        .into()
     }
 
     fn section_id(learning_asset_id: Uuid, key: &str) -> SectionId {

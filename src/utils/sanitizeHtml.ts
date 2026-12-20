@@ -3,6 +3,10 @@ import {
 	CLOZE_HIDDEN_ATTRIBUTE,
 	CLOZE_HIDDEN_TAG_NAME,
 } from "../components/Editor/plugins/ClozePlugin/clozeHiddenConstants";
+import {
+	ANCHOR_ATTRIBUTE,
+	ANCHOR_TAG_NAME,
+} from "../components/Editor/plugins/AnchorPlugin/anchorConstants";
 
 const ALLOWED_TAGS = [
 	"p",
@@ -42,6 +46,8 @@ const ALLOWED_TAGS = [
 	"svg",
 	"path",
 	CLOZE_HIDDEN_TAG_NAME,
+	// Wraps an in-document link's target (see normalize's `markLinkTargets`).
+	ANCHOR_TAG_NAME,
 ];
 
 const ALLOWED_ATTR = [
@@ -58,6 +64,7 @@ const ALLOWED_ATTR = [
 	"preserveAspectRatio",
 	"d",
 	CLOZE_HIDDEN_ATTRIBUTE,
+	ANCHOR_ATTRIBUTE,
 ];
 
 // Also allows relative URLs (no scheme, `/` or `//`) for normalize() to resolve against baseUrl, and

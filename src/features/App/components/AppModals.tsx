@@ -7,6 +7,7 @@ import SettingsModal from "../../Settings/components/SettingsModal";
 import AnkiSyncReviewModal from "../../AnkiSync/components/AnkiSyncReviewModal";
 import PriorityModal from "../../Aside/components/PriorityModal";
 import DueDateModal from "../../Aside/components/DueDateModal";
+import SplitIntoPartsModal from "../../SplitIntoParts/components/SplitIntoPartsModal";
 import AiPromptLibraryModal from "../../Ai/components/AiPromptLibraryModal";
 import StudySessionSettingsModal from "../../Study/components/StudySessionSettingsModal";
 import AuthModal from "../../Auth/components/AuthModal";
@@ -29,6 +30,7 @@ export default function AppModals() {
 			<AnkiSyncReviewModal />
 			<PriorityModal />
 			<DueDateModal />
+			<SplitIntoPartsModal />
 			<ShortcutsModal />
 			<AiPromptLibraryModal />
 			<StudySessionSettingsModal />

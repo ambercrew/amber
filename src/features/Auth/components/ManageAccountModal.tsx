@@ -1,4 +1,8 @@
-import { LockIcon, UserIcon, WarningIcon } from "@phosphor-icons/react";
+import {
+	DangerZoneIcon,
+	PasswordIcon,
+	ProfileIcon,
+} from "../../../config/icons";
 import SectionedModal, {
 	ModalSection,
 } from "../../../components/AppModal/SectionedModal";
@@ -14,19 +18,19 @@ const SECTIONS: ModalSection[] = [
 	{
 		value: "profile",
 		label: "Profile",
-		icon: <UserIcon />,
+		icon: <ProfileIcon />,
 		render: () => <ProfileTab />,
 	},
 	{
 		value: "password",
 		label: "Password",
-		icon: <LockIcon />,
+		icon: <PasswordIcon />,
 		render: () => <PasswordTab />,
 	},
 	{
 		value: "danger-zone",
 		label: "Danger zone",
-		icon: <WarningIcon />,
+		icon: <DangerZoneIcon />,
 		render: () => <DangerZoneTab />,
 	},
 ];

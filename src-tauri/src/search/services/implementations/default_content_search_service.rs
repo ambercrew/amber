@@ -166,6 +166,7 @@ impl DefaultContentSearchService {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::value_objects::card_content::CardContent;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::injector::Injector;
@@ -219,7 +220,7 @@ mod tests {
         extract_repository
             .create(Extract {
                 meta,
-                content: content_json(text),
+                content: content_json(text).into(),
                 interval_multiplier: 1.2,
             })
             .await
@@ -265,8 +266,10 @@ mod tests {
 
         let card = Card {
             meta: make_meta(ElementId::Card(Uuid::new_v4()), "Cells"),
-            front: content_json("What is a cell wall?"),
-            back: content_json("The wall of a cell"),
+            content: CardContent::basic(
+                content_json("What is a cell wall?"),
+                content_json("The wall of a cell"),
+            ),
         };
         let card_id = card.meta.element_id;
         card_repository.create(card).await.unwrap();
@@ -323,7 +326,7 @@ mod tests {
         extract_repository
             .create(Extract {
                 meta: make_meta(ElementId::Extract(Uuid::new_v4()), "Many"),
-                content: content_json(&"x ".repeat(MAX_CONTENT_MATCHES + 1)),
+                content: content_json(&"x ".repeat(MAX_CONTENT_MATCHES + 1)).into(),
                 interval_multiplier: 1.2,
             })
             .await
@@ -360,7 +363,7 @@ mod tests {
             extract_repository
                 .create(Extract {
                     meta,
-                    content: content_json(&"x ".repeat(MAX_CONTENT_MATCHES)),
+                    content: content_json(&"x ".repeat(MAX_CONTENT_MATCHES)).into(),
                     interval_multiplier: 1.2,
                 })
                 .await
@@ -414,7 +417,7 @@ mod tests {
         extract_repository
             .create(Extract {
                 meta: make_meta(ElementId::Extract(Uuid::new_v4()), "Wall"),
-                content: content_json("wall"),
+                content: content_json("wall").into(),
                 interval_multiplier: 1.2,
             })
             .await

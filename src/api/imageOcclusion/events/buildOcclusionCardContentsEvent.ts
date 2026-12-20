@@ -10,9 +10,4 @@ interface BuildOcclusionCardContentsEventDto extends FrontendRequestEvent {
 	targetKeys: string[];
 }
 
-export interface OcclusionCardContentDto {
-	front: string;
-	back: string;
-}
-
 export default BuildOcclusionCardContentsEventDto;

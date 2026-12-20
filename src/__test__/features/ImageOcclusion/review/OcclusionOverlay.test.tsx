@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import OcclusionOverlay from "../../../../features/ImageOcclusion/review/OcclusionOverlay";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
@@ -96,6 +98,63 @@ describe("OcclusionOverlay", () => {
 		).toHaveLength(3);
 		expect(screen.getAllByText("1")).toHaveLength(2);
 		expect(screen.getByText("2")).toBeInTheDocument();
+	});
+
+	it("Should cover a mask peeked under with the answer when the card is asked again", async () => {
+		// Arrange
+
+		const mask = (id: string) => ({
+			kind: "rect" as const,
+			id,
+			x: 0,
+			y: 0,
+			width: 0.1,
+			height: 0.1,
+			rotation: 0,
+			fill: "#ffeba2",
+			groupId: null,
+		});
+		getImageOcclusionMock.mockResolvedValue({
+			status: "found",
+			occlusion: {
+				id: "peeked",
+				name: "Heart",
+				imageAssetId: "0".repeat(64),
+				imageWidth: 100,
+				imageHeight: 50,
+				shapes: [mask("a"), mask("b")],
+				mode: "hideAllGuessOne",
+			},
+		});
+		let ask = () => {};
+		function Card() {
+			const [revealed, setRevealed] = useState(true);
+			ask = () => setRevealed(false);
+			return (
+				<OcclusionOverlay
+					occlusionId="peeked"
+					target={{ targetKey: "a", revealed }}
+				/>
+			);
+		}
+		renderWithProviders(<Card />);
+		const coveredMask = async () =>
+			(await screen.findByTestId("occlusion-mask-covered")).querySelector(
+				"rect",
+			)!;
+		const fillOf = async () =>
+			(await coveredMask()).style.getPropertyValue("fill");
+		await userEvent.click(await coveredMask());
+		const peekedFill = await fillOf();
+
+		// Act
+
+		act(() => ask());
+
+		// Assert
+
+		expect(peekedFill).toBe("transparent");
+		expect(await fillOf()).not.toBe("transparent");
 	});
 
 	it("Should leave the source image bare when the occlusion isn't on this device yet", async () => {

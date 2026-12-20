@@ -2,17 +2,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	autoUpdate,
 	computePosition,
+	detectOverflow,
 	flip,
 	hide,
 	limitShift,
 	offset,
 	shift,
+	size,
 	type Boundary,
 	type Placement,
 	type ReferenceElement,
 	type Strategy,
 } from "@floating-ui/dom";
 import { useVisibleAreaElement } from "../AppLayout/appLayoutContext";
+import { fullMenuHeightInPx } from "./menuSide";
+import {
+	FLOATING_MENU_AVAILABLE_HEIGHT_VAR,
+	MIN_MENU_HEIGHT,
+} from "./floatingMenuBarItems";
 
 const MENU_GAP_PX = 8;
 const EDGE_PADDING_PX = 8;
@@ -23,6 +30,8 @@ interface FloatingMenuPositionOptions {
 	reference: ReferenceElement | null;
 	placement: Placement;
 	strategy?: Strategy;
+	/** Whether it may grow while open, so its side is picked by its full height and stays the same as it does. */
+	growing?: boolean;
 }
 
 export interface FloatingMenuPosition {
@@ -50,6 +59,7 @@ export function useFloatingMenuPosition({
 	reference,
 	placement,
 	strategy = "absolute",
+	growing = false,
 }: FloatingMenuPositionOptions): FloatingMenuPosition {
 	const visibleAreaElement = useVisibleAreaElement();
 	// Rests in the plain pop (above) until first placed, as it's hidden until then anyway.
@@ -85,7 +95,44 @@ export function useFloatingMenuPosition({
 				strategy,
 				middleware: [
 					offset(MENU_GAP_PX),
-					flip({ boundary, padding: EDGE_PADDING_PX }),
+					// Where neither side fits, the roomier one, where it then shrinks to fit.
+					flip(({ rects }) => {
+						const toGrow = growing
+							? Math.max(
+									0,
+									fullMenuHeightInPx() -
+										rects.floating.height,
+								)
+							: 0;
+						return {
+							boundary,
+							padding: {
+								top: EDGE_PADDING_PX + toGrow,
+								bottom: EDGE_PADDING_PX + toGrow,
+								left: EDGE_PADDING_PX,
+								right: EDGE_PADDING_PX,
+							},
+							fallbackStrategy: "bestFit",
+						};
+					}),
+					// Before `shift`, after which it would give the whole view's height, not that side's.
+					size({
+						boundary,
+						padding: EDGE_PADDING_PX,
+						apply: async ({ availableHeight, ...state }) => {
+							const { top, bottom } = await detectOverflow(
+								state,
+								{ boundary, padding: EDGE_PADDING_PX },
+							);
+							const viewHeight =
+								state.rects.floating.height - top - bottom;
+							// With less room than that beside it, the menu overlaps its reference instead.
+							floating.style.setProperty(
+								FLOATING_MENU_AVAILABLE_HEIGHT_VAR,
+								`min(${Math.max(0, viewHeight)}px, max(${MIN_MENU_HEIGHT}, ${availableHeight}px))`,
+							);
+						},
+					}),
 					// Over a reference taller than the view, it follows the reference's visible part.
 					shift({
 						boundary,
@@ -118,7 +165,15 @@ export function useFloatingMenuPosition({
 			updateRef.current = null;
 			stop();
 		};
-	}, [open, floating, reference, placement, strategy, visibleAreaElement]);
+	}, [
+		open,
+		floating,
+		reference,
+		placement,
+		strategy,
+		growing,
+		visibleAreaElement,
+	]);
 
 	const update = useCallback(() => updateRef.current?.(), []);
 	return { below, placed, referenceHidden, update };

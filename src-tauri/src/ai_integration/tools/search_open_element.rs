@@ -208,7 +208,8 @@ mod tests {
                 },
                 content: format!(
                     r#"{{"root":{{"children":[{{"type":"paragraph","children":[{{"type":"text","text":"{text}"}}]}}]}}}}"#
-                ),
+                )
+                .into(),
                 interval_multiplier: 1.2,
             })
             .await

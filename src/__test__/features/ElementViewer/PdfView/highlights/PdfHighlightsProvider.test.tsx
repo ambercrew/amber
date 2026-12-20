@@ -126,6 +126,57 @@ describe("PdfHighlightsProvider", () => {
 		expect(savedHighlights()).toEqual([saved, added]);
 	});
 
+	it("Should use the last successful save as the base when another selection is saved", async () => {
+		// Arrange
+		const saved = highlight("old");
+		const first = highlight("first");
+		const second = highlight("second");
+		getPdfHighlightsMock.mockResolvedValue({
+			highlightsJson: serializeHighlights([saved]),
+		});
+		const latest = renderProvider();
+		await waitFor(() => expect(latest.current?.highlights).toHaveLength(1));
+
+		// Act
+		act(() => latest.current!.addHighlights([first]));
+		await waitFor(() =>
+			expect(updatePdfHighlightsMock).toHaveBeenCalledTimes(1),
+		);
+		act(() => latest.current!.addHighlights([second]));
+		await waitFor(() =>
+			expect(updatePdfHighlightsMock).toHaveBeenCalledTimes(2),
+		);
+
+		// Assert
+		expect(updatePdfHighlightsMock).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({
+				previousHighlightsJson: serializeHighlights([saved]),
+			}),
+		);
+		expect(updatePdfHighlightsMock).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({
+				previousHighlightsJson: serializeHighlights([saved, first]),
+			}),
+		);
+	});
+
+	it("Should leave an atomic capture saved when adding it to the local view", async () => {
+		// Arrange
+		getPdfHighlightsMock.mockResolvedValue({ highlightsJson: "[]" });
+		const latest = renderProvider();
+		await act(async () => {});
+		const capture = highlight("capture");
+
+		// Act
+		act(() => latest.current!.addHighlights([capture], true));
+
+		// Assert
+		expect(latest.current!.highlights).toEqual([capture]);
+		expect(updatePdfHighlightsMock).not.toHaveBeenCalled();
+	});
+
 	it("Should save without the removed highlights when some are removed", async () => {
 		// Arrange
 
@@ -145,6 +196,28 @@ describe("PdfHighlightsProvider", () => {
 
 		await waitFor(() => expect(updatePdfHighlightsMock).toHaveBeenCalled());
 		expect(savedHighlights()).toEqual([kept]);
+	});
+
+	it("Should include an atomic capture in the removal base when its highlight is removed", async () => {
+		// Arrange
+		getPdfHighlightsMock.mockResolvedValue({ highlightsJson: "[]" });
+		const latest = renderProvider();
+		await act(async () => {});
+		const capture = highlight("capture");
+		act(() => latest.current!.addHighlights([capture], true));
+
+		// Act
+		act(() => latest.current!.removeHighlights([capture.id]));
+
+		// Assert
+		await waitFor(() =>
+			expect(updatePdfHighlightsMock).toHaveBeenCalledOnce(),
+		);
+		expect(updatePdfHighlightsMock.mock.calls[0][0]).toEqual({
+			learningAssetId: LEARNING_ASSET_ID,
+			highlightsJson: "[]",
+			previousHighlightsJson: serializeHighlights([capture]),
+		});
 	});
 
 	it("Should keep and save a highlight added before the saved ones finished loading", async () => {

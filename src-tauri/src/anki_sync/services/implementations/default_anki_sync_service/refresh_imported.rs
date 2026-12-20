@@ -6,6 +6,8 @@ use super::DefaultAnkiSyncService;
 use super::plan::{OcclusionChange, SyncPlan};
 use crate::anki_sync::services::anki_sync_service::AnkiSyncError;
 use crate::elements::dto::update_card_dto::UpdateCardDto;
+use crate::elements::value_objects::card_content::CardContent;
+use crate::elements::value_objects::card_sides::CardSides;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::image_occlusion::dto::update_image_occlusion_dto::UpdateImageOcclusionDto;
 use crate::import::anki::entities::anki_card_link::AnkiCardLink;
@@ -62,14 +64,19 @@ impl DefaultAnkiSyncService {
         let mut updated = Vec::new();
         for ((card_id, _, _), content) in rendered.into_iter().zip(contents.chunks(2)) {
             let current = self.card_repository.get_by_id(card_id).await?;
-            // A tag or deck change touches the note too, leaving its sides as they were.
-            if current.front == content[0] && current.back == content[1] {
+            // A tag or deck change touches the note too, leaving its sides as they were. Keeps the type
+            // chosen in Amber.
+            let content = CardContent::from_sides(CardSides {
+                front: content[0].clone().into(),
+                back: content[1].clone().into(),
+            })
+            .into_type(current.content.card_type());
+            if current.content == content {
                 continue;
             }
             let dto = UpdateCardDto {
                 id: card_id,
-                front: content[0].clone(),
-                back: content[1].clone(),
+                content,
             };
             self.element_content_service.update_card(dto).await?;
             updated.push(card_id);

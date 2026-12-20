@@ -1,3 +1,4 @@
+import { lexicalJsonToText } from "../../../../../components/Editor/lexicalJsonConversion";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import PdfFloatingMenu from "../../../../../features/ElementViewer/PdfView/highlights/PdfFloatingMenu";
@@ -14,6 +15,12 @@ import {
 	createExtractAction,
 	existsInTree,
 } from "../../../../../stores/elements/elementsActions";
+import {
+	collectedPiecesCommitted,
+	collectionClosed,
+	collectionOpened,
+} from "../../../../../stores/collectedPieces/collectedPiecesReducer";
+import { loadCollectedPieces } from "../../../../../features/ElementViewer/utils/collectedPiecesStorage";
 import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 import SettingsDto from "../../../../../api/settings/dto/settingsDto";
 import { CONVERT_SNIPPET_TO_CARDS_PROMPT } from "../../../../../features/Ai/utils/aiPrompts";
@@ -135,7 +142,7 @@ function renderMenu({
 	vi.mocked(createExtractAction).mockReturnValue(() => Promise.resolve(true));
 	vi.mocked(createCardAction).mockReturnValue(() => Promise.resolve(true));
 
-	const onHighlightCreated = vi.fn();
+	const onPassageTaken = vi.fn();
 	const onConfirmRemoval = vi.fn();
 	const onRemove = vi.fn();
 	const { store } = renderWithProviders(
@@ -143,7 +150,8 @@ function renderMenu({
 			<PdfFloatingMenu
 				learningAssetId={LEARNING_ASSET_ID}
 				above={false}
-				onHighlightCreated={onHighlightCreated}
+				getOpenDelay={() => 0}
+				onPassageTaken={onPassageTaken}
 				onConfirmRemoval={onConfirmRemoval}
 			/>
 		</TestHighlights>,
@@ -156,7 +164,7 @@ function renderMenu({
 		},
 	);
 
-	return { selection, onHighlightCreated, onConfirmRemoval, onRemove, store };
+	return { selection, onPassageTaken, onConfirmRemoval, onRemove, store };
 }
 
 describe("PdfFloatingMenu", () => {
@@ -209,7 +217,7 @@ describe("PdfFloatingMenu", () => {
 	it("Should create an extract from the selected text and highlight it when Create Extract is clicked", async () => {
 		// Arrange
 
-		const { selection, onHighlightCreated } = renderMenu({
+		const { selection, onPassageTaken } = renderMenu({
 			pageText: "Before Selected phrase after",
 			start: 7,
 			end: 22,
@@ -227,13 +235,13 @@ describe("PdfFloatingMenu", () => {
 		const dto = vi.mocked(createExtractAction).mock.calls[0][0];
 		expect(dto.content).toContain("Selected phrase");
 		expect(dto.content).not.toContain("Before");
-		expect(onHighlightCreated).toHaveBeenCalledWith(0);
+		expect(onPassageTaken).toHaveBeenCalledWith(0);
 	});
 
 	it("Should keep the selection and add no highlight when creating the extract fails", async () => {
 		// Arrange
 
-		const { selection, onHighlightCreated } = renderMenu({
+		const { selection, onPassageTaken } = renderMenu({
 			pageText: "Selected phrase",
 			start: 0,
 			end: 8,
@@ -253,7 +261,7 @@ describe("PdfFloatingMenu", () => {
 		await waitFor(() => expect(createExtractAction).toHaveBeenCalled());
 		await act(async () => {});
 		expect(selection.clear).not.toHaveBeenCalled();
-		expect(onHighlightCreated).not.toHaveBeenCalled();
+		expect(onPassageTaken).not.toHaveBeenCalled();
 	});
 
 	it("Should hide only the selected occurrence when the selected text repeats on the page", async () => {
@@ -275,9 +283,10 @@ describe("PdfFloatingMenu", () => {
 
 		await waitFor(() => expect(selection.clear).toHaveBeenCalled());
 		const dto = vi.mocked(createCardAction).mock.calls[0][0];
-		expect(dto.front).toContain("Selected first, ");
-		expect(dto.front).toContain(" second");
-		expect(dto.back).toContain("Selected");
+		if (dto.content.type !== "cloze") throw new Error("Expected a cloze");
+		expect(lexicalJsonToText(dto.content.text)).toBe(
+			"Selected first, {{Selected}} second",
+		);
 	});
 
 	it("Should offer Open and Remove when the selection overlaps a highlight", async () => {
@@ -300,7 +309,7 @@ describe("PdfFloatingMenu", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Should not offer Open or Remove when the highlight is on another page", async () => {
+	it("Should grey out Open and Remove when the highlight is on another page", async () => {
 		// Arrange & Act
 
 		renderMenu({
@@ -313,10 +322,13 @@ describe("PdfFloatingMenu", () => {
 		// Assert
 
 		await screen.findByRole("button", { name: "Create Extract" });
-		expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 		expect(
-			screen.queryByRole("button", { name: "Remove Highlight" }),
-		).toBeNull();
+			screen.getByRole("button", { name: "Remove Highlight" }),
+		).toHaveAttribute("aria-disabled", "true");
 	});
 
 	it("Should delete the highlight without asking when its element no longer exists", async () => {
@@ -341,7 +353,7 @@ describe("PdfFloatingMenu", () => {
 		expect(onConfirmRemoval).not.toHaveBeenCalled();
 	});
 
-	it("Should hide the highlight actions when the highlight is removed", async () => {
+	it("Should grey out the highlight actions when the highlight is removed", async () => {
 		// Arrange
 
 		renderMenu({
@@ -361,10 +373,13 @@ describe("PdfFloatingMenu", () => {
 
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("button", { name: "Remove Highlight" }),
-			).toBeNull(),
+				screen.getByRole("button", { name: "Remove Highlight" }),
+			).toHaveAttribute("aria-disabled", "true"),
 		);
-		expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
 	});
 
 	it("Should ask to confirm instead of deleting when the highlight's element still exists", async () => {
@@ -415,5 +430,87 @@ describe("PdfFloatingMenu", () => {
 		expect(onConfirmRemoval).toHaveBeenCalledWith(
 			expect.objectContaining({ highlightIds: ["h1", "h2"] }),
 		);
+	});
+
+	it("Should save the piece for its own document when that was left while its text was read", async () => {
+		// Arrange
+
+		localStorage.clear();
+		const own = { type: "learningAsset", id: LEARNING_ASSET_ID } as const;
+		const { selection, store } = renderMenu({
+			pageText: "Selected passage",
+			start: 0,
+			end: 16,
+		});
+		let finishReading!: (text: string) => void;
+		selection.readTextInRange.mockReturnValue(
+			new Promise(resolve => (finishReading = resolve)),
+		);
+		const collect = await screen.findByRole("button", { name: /Collect/ });
+		act(() => {
+			store.dispatch(collectionOpened({ elementId: own, saved: [] }));
+		});
+		fireEvent.click(collect);
+		act(() => {
+			store.dispatch(collectionClosed());
+			store.dispatch(
+				collectionOpened({
+					elementId: { ...own, id: "other" },
+					saved: [],
+				}),
+			);
+		});
+
+		// Act
+
+		await act(async () => finishReading("Selected passage"));
+
+		// Assert
+
+		await waitFor(() =>
+			expect(loadCollectedPieces(own)).toMatchObject([
+				{ preview: "Selected passage" },
+			]),
+		);
+		expect(loadCollectedPieces({ ...own, id: "other" })).toEqual([]);
+	});
+
+	it("Should keep the selection after collecting it until the extract is created", async () => {
+		// Arrange
+
+		const { selection, onPassageTaken, store } = renderMenu({
+			pageText: "Selected passage",
+			start: 0,
+			end: 16,
+		});
+
+		act(() => {
+			store.dispatch(
+				collectionOpened({
+					elementId: { type: "learningAsset", id: LEARNING_ASSET_ID },
+					saved: [],
+				}),
+			);
+		});
+
+		// Act
+
+		fireEvent.click(await screen.findByRole("button", { name: /Collect/ }));
+
+		// Assert
+
+		expect(await screen.findByText("1 piece")).toBeInTheDocument();
+		expect(selection.clear).not.toHaveBeenCalled();
+		expect(onPassageTaken).toHaveBeenCalledExactlyOnceWith(0);
+		act(() => {
+			store.dispatch(
+				collectedPiecesCommitted({
+					extractId: "extract-1",
+					pieces: [],
+					pdfHighlights: [],
+				}),
+			);
+		});
+		expect(selection.clear).toHaveBeenCalled();
 	});
 });

@@ -16,8 +16,6 @@ import {
 import { LearningAssetHeadingDto } from "../../../../../types/elements/learningAssetHeadingDto";
 import { landOnBlock } from "../../core/landOnBlock";
 import { useReaderCore } from "../../core/readerCoreContext";
-import { topVisibleBlockIndex } from "../../core/useReadingAnchors";
-import { viewportTop } from "../../core/viewportTop";
 import {
 	findCurrentHeadingId,
 	headingEntryId,
@@ -57,9 +55,8 @@ export default function TableOfContentsProvider({
 	const {
 		learningAssetId,
 		splits,
-		scrollElement,
+		anchors,
 		primarySeq,
-		getContentRoot,
 		navigate,
 		onViewportChange,
 	} = useReaderCore();
@@ -136,18 +133,14 @@ export default function TableOfContentsProvider({
 	const activeIdRef = useRef<string | null | undefined>(undefined);
 	const highlightCurrent = useCallback(() => {
 		if (!headings) return;
-		const root = getContentRoot(primarySeq);
-		const block = root
-			? topVisibleBlockIndex(root, viewportTop(scrollElement))
-			: 0;
-		const id = findCurrentHeadingId(headings, {
-			split: primarySeq,
-			block,
-		});
+		const id = findCurrentHeadingId(
+			headings,
+			anchors.topVisibleBlock() ?? { split: primarySeq, block: 0 },
+		);
 		if (id === activeIdRef.current) return;
 		activeIdRef.current = id;
 		dispatch(setActiveTableOfContentsEntry(id));
-	}, [headings, getContentRoot, primarySeq, scrollElement, dispatch]);
+	}, [headings, anchors, primarySeq, dispatch]);
 	useEffect(() => highlightCurrent(), [highlightCurrent]);
 	useEffect(
 		() => onViewportChange(highlightCurrent),

@@ -6,6 +6,7 @@ import TagsFilterEditor from "./editors/TagsFilterEditor";
 import DateFilterEditor from "./editors/DateFilterEditor";
 import BibliographicalSourceFilterEditor from "./editors/BibliographicalSourceFilterEditor";
 import ElementTypeFilterEditor from "./editors/ElementTypeFilterEditor";
+import CardTypeFilterEditor from "./editors/CardTypeFilterEditor";
 import PriorityFilterEditor from "./editors/PriorityFilterEditor";
 import StudyProfileFilterEditor from "./editors/StudyProfileFilterEditor";
 import DescendantOfFilterEditor from "./editors/DescendantOfFilterEditor";
@@ -42,6 +43,8 @@ export default function FilterEditor({
 			return (
 				<ElementTypeFilterEditor filter={filter} onChange={onChange} />
 			);
+		case "cardType":
+			return <CardTypeFilterEditor filter={filter} onChange={onChange} />;
 		case "priority":
 			return <PriorityFilterEditor filter={filter} onChange={onChange} />;
 		case "studyProfile":

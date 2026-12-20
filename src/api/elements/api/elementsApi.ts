@@ -7,6 +7,8 @@ import { CreateFolderDto } from "../../../types/elements/createFolderDto";
 import { CreateLearningAssetDto } from "../../../types/elements/createLearningAssetDto";
 import { ElementId } from "../../../types/elements/elementId";
 import { MoveElementResponseDto } from "../dto/moveElementResponseDto";
+import { CardContent } from "../../../types/elements/cardContent";
+import { SetCardTypeDto } from "../../../types/elements/setCardTypeDto";
 import { UpdateCardDto } from "../../../types/elements/updateCardDto";
 import { UpdateExtractDto } from "../../../types/elements/updateExtractDto";
 import { UpdateLearningAssetDto } from "../../../types/elements/updateLearningAssetDto";
@@ -25,6 +27,12 @@ import { LearningAssetSplitTextDto } from "../../../types/elements/learningAsset
 import { AnyElementDto, MetaResponseDto } from "../dto/anyElementDto";
 import { ElementDetailsResponseDto } from "../dto/elementDetailsDto";
 import { NodeDto } from "../dto/nodeDto";
+import {
+	LearningAssetPartsPreviewRequestDto,
+	LearningAssetPartsPreviewResponseDto,
+} from "../dto/learningAssetPartsPreviewDto";
+import { SplitLearningAssetRequestDto } from "../dto/splitLearningAssetRequestDto";
+import { FindLearningAssetAnchorRequestDto } from "../dto/findLearningAssetAnchorRequestDto";
 import { NewElementPriorityDto } from "../dto/newElementPriorityDto";
 import { PriorityNeighborsResponseDto } from "../dto/priorityNeighborsDto";
 
@@ -87,14 +95,32 @@ export function getLearningAssetHeadings(
 	return invoke("get_learning_asset_headings", { learningAssetId });
 }
 
-export function findLearningAssetHighlight(
+export function previewLearningAssetParts(
+	dto: LearningAssetPartsPreviewRequestDto,
+): Promise<LearningAssetPartsPreviewResponseDto> {
+	return invoke("preview_learning_asset_parts", { dto });
+}
+
+export function splitLearningAsset(
+	dto: SplitLearningAssetRequestDto,
+): Promise<void> {
+	return invoke("split_learning_asset", { dto });
+}
+
+export function findLearningAssetHighlights(
 	learningAssetId: string,
 	elementId: string,
-): Promise<ReadingPosition | null> {
-	return invoke("find_learning_asset_highlight", {
+): Promise<ReadingPosition[]> {
+	return invoke("find_learning_asset_highlights", {
 		learningAssetId,
 		elementId,
 	});
+}
+
+export function findLearningAssetAnchor(
+	dto: FindLearningAssetAnchorRequestDto,
+): Promise<ReadingPosition | null> {
+	return invoke("find_learning_asset_anchor", { dto });
 }
 
 export function updateReadPoint(dto: UpdateReadPointDto): Promise<void> {
@@ -143,6 +169,10 @@ export function updateExtract(dto: UpdateExtractDto): Promise<void> {
 
 export function updateCard(dto: UpdateCardDto): Promise<void> {
 	return invoke("update_card", { dto });
+}
+
+export function setCardType(dto: SetCardTypeDto): Promise<CardContent> {
+	return invoke("set_card_type", { dto });
 }
 
 export function setElementNameSource(

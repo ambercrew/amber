@@ -8,14 +8,13 @@ import {
 	LexicalNode,
 	RangeSelection,
 } from "lexical";
-import { $unwrapMarkNode } from "@lexical/mark";
-import { $dfs } from "@lexical/utils";
 import { FloatingMenuItem } from "../../../components/Editor/plugins/FloatingMenuPlugin";
 import { CREATE_HIGHLIGHT_COMMAND } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import {
 	$isHighlightNode,
 	HighlightNode,
 } from "../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
+import { runReadingCommand } from "../../../commands/readingCommands";
 import { paths } from "../../../paths";
 import { CLOZE_COLOR, EXTRACT_COLOR } from "../utils/highlightColors";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -35,10 +34,14 @@ import {
 	ADD_AI_CONTEXT_BUTTON,
 	AI_CARDS_BUTTON,
 	CLOZE_BUTTON,
+	COLLECT_BUTTON,
 	EXTRACT_BUTTON,
+	NO_HIGHLIGHT_REASON,
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../utils/highlightFloatingMenuButtons";
+import CollectedPiecesStrip from "../components/CollectedPiecesStrip";
+import { COLLECT_SELECTION_COMMAND } from "../collect/collectCommands";
 
 function $getHighlightNodeFromSelection(selection: RangeSelection) {
 	for (const node of selection.getNodes()) {
@@ -95,33 +98,15 @@ function $getHighlightElementIdsFromSelection(
 	return elementIds;
 }
 
-// One highlight can span several mark nodes (e.g. across paragraphs), so every
-// node sharing a removed id is unwrapped, not just those under the selection.
-function removeHighlights(editor: LexicalEditor, highlightIds: string[]) {
-	editor.update(
-		() => {
-			for (const { node } of $dfs()) {
-				if (
-					$isHighlightNode(node) &&
-					highlightIds.includes(node.getHighlightId())
-				) {
-					$unwrapMarkNode(node);
-				}
-			}
-		},
-		{ discrete: true },
-	);
-}
-
 /** A highlight removal awaiting confirmation, since it also trashes the
  * highlights' extracts/cards. */
 export interface PendingHighlightRemoval {
-	editor: LexicalEditor;
 	highlightIds: string[];
 	/** Only the elements that still exist (not deleted or already trashed). */
 	elementIds: ElementId[];
 }
 
+/** The editor selection menu's items, the same in every text view. */
 export function useElementViewerButtons() {
 	const navigate = useNavigate();
 	const dispatch = useAppDispatch();
@@ -130,14 +115,24 @@ export function useElementViewerButtons() {
 	const [pendingHighlightRemoval, setPendingHighlightRemoval] =
 		useState<PendingHighlightRemoval | null>(null);
 
+	// The view handles it, in all its editors, as one extract can have highlights in several.
+	const removeHighlights = useCallback(
+		(highlightIds: string[]) => {
+			dispatch(
+				runReadingCommand({ type: "remove-highlights", highlightIds }),
+			);
+		},
+		[dispatch],
+	);
+
 	const confirmHighlightRemoval = useCallback(() => {
 		if (!pendingHighlightRemoval) return;
-		const { editor, highlightIds, elementIds } = pendingHighlightRemoval;
-		removeHighlights(editor, highlightIds);
+		const { highlightIds, elementIds } = pendingHighlightRemoval;
+		removeHighlights(highlightIds);
 		for (const elementId of elementIds) {
 			void dispatch(trashElementAction(elementId));
 		}
-	}, [pendingHighlightRemoval, dispatch]);
+	}, [pendingHighlightRemoval, dispatch, removeHighlights]);
 
 	const cancelHighlightRemoval = useCallback(
 		() => setPendingHighlightRemoval(null),
@@ -158,6 +153,16 @@ export function useElementViewerButtons() {
 				},
 			},
 			{
+				...COLLECT_BUTTON,
+				isActive: () => false,
+				onClick: editor => {
+					editor.dispatchCommand(
+						COLLECT_SELECTION_COMMAND,
+						undefined,
+					);
+				},
+			},
+			{
 				...CLOZE_BUTTON,
 				isActive: () => false,
 				onClick: editor => {
@@ -170,21 +175,11 @@ export function useElementViewerButtons() {
 			...(aiEnabled
 				? [
 						{
-							name: "add-ai-context-divider",
-							divider: true as const,
-						},
-						{
 							...ADD_AI_CONTEXT_BUTTON,
 							isActive: () => false,
-							onClick: (
-								editor: LexicalEditor,
-								_isActive: boolean,
-								closeMenu: () => void,
-							) => {
+							onClick: (editor: LexicalEditor) => {
 								const text = selectedText(editor);
-								if (!text) return;
-								dispatch(addAiContextSnippet(text));
-								closeMenu();
+								if (text) dispatch(addAiContextSnippet(text));
 							},
 						},
 						{
@@ -209,14 +204,15 @@ export function useElementViewerButtons() {
 						},
 					]
 				: []),
-			{ name: "create-highlight-divider", divider: true },
+			{ name: "create-highlight-divider", divider: true, row: 2 },
 			// Acts on the highlight (if any) under the current selection.
 			{
 				...OPEN_HIGHLIGHT_BUTTON,
 				actsOnCaret: true,
 				isActive: () => false,
-				isVisible: selection =>
+				isEnabled: selection =>
 					!!$getHighlightNodeFromSelection(selection),
+				disabledReason: NO_HIGHLIGHT_REASON,
 				onClick: editor => {
 					editor.getEditorState().read(() => {
 						const selection = $getSelection();
@@ -235,8 +231,9 @@ export function useElementViewerButtons() {
 				...REMOVE_HIGHLIGHT_BUTTON,
 				actsOnCaret: true,
 				isActive: () => false,
-				isVisible: selection =>
+				isEnabled: selection =>
 					!!$getHighlightNodeFromSelection(selection),
+				disabledReason: NO_HIGHLIGHT_REASON,
 				onClick: editor => {
 					const highlights = editor.getEditorState().read(() => {
 						const selection = $getSelection();
@@ -252,18 +249,19 @@ export function useElementViewerButtons() {
 					);
 					// Nothing would be trashed, so there's nothing to confirm.
 					if (elementIds.length === 0) {
-						removeHighlights(editor, highlightIds);
+						removeHighlights(highlightIds);
 						return;
 					}
-					setPendingHighlightRemoval({
-						editor,
-						highlightIds,
-						elementIds,
-					});
+					setPendingHighlightRemoval({ highlightIds, elementIds });
 				},
 			},
+			{
+				section: true,
+				name: "collected-pieces",
+				Content: CollectedPiecesStrip,
+			},
 		],
-		[navigate, dispatch, store, aiEnabled],
+		[navigate, dispatch, store, aiEnabled, removeHighlights],
 	);
 
 	return {

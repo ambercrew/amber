@@ -13,7 +13,7 @@ describe("extractMarkdown", () => {
 		// Assert
 
 		expect(actual.title).toBe("My Title");
-		expect(actual.html).toContain("<h1>My Title</h1>");
+		expect(actual.html).toContain('<h1 id="my-title">My Title</h1>');
 		expect(actual.html).toContain("<p>Some paragraph.</p>");
 		expect(actual.authors).toBeNull();
 		expect(actual.publicationDate).toBeNull();

@@ -27,6 +27,7 @@ import {
 	configExtension,
 	defineExtension,
 	type ElementNode,
+	HISTORIC_TAG,
 	HISTORY_MERGE_TAG,
 	type LexicalEditor,
 	type LexicalNode,
@@ -34,9 +35,12 @@ import {
 	type NodeKey,
 	type PointType,
 	safeCast,
+	SKIP_DOM_SELECTION_TAG,
+	SKIP_SCROLL_INTO_VIEW_TAG,
 	TextNode,
 } from "lexical";
 import { ClozeHiddenNode } from "../ClozePlugin/ClozeHiddenNode";
+import { trackCodeNearView } from "./trackCodeNearView";
 
 // Upstream's Shiki highlighter swaps a code block's children for flat tokens,
 // dropping highlight marks; this one keeps inline wrappers and cloze nodes.
@@ -252,6 +256,28 @@ function $splice(code: CodeNode, current: Leaf[], next: Leaf[]) {
 // In-flight theme and language loads, shared by every editor: each Shiki load recompiles its grammar.
 const loads = new Map<string, Promise<unknown>>();
 
+/** Re-runs the highlighting of the code blocks `keys`, without it counting as an edit or moving the page or the focus. */
+function highlightAgain(editor: LexicalEditor, keys: Iterable<NodeKey>) {
+	const root = editor.getRootElement();
+	const focused = !!root && root === root.ownerDocument.activeElement;
+	editor.update(
+		() => {
+			for (const key of keys) {
+				const node = $getNodeByKey(key);
+				if ($isCodeNode(node)) node.markDirty();
+			}
+		},
+		{
+			tag: [
+				HISTORY_MERGE_TAG,
+				SKIP_SCROLL_INTO_VIEW_TAG,
+				// Restoring the caret also moves the focus to it, e.g. out of the find bar while typing there.
+				...(focused ? [] : [SKIP_DOM_SELECTION_TAG]),
+			],
+		},
+	);
+}
+
 interface Loading {
 	editor: LexicalEditor;
 	/** Code blocks waiting on each load, re-highlighted together by one update once it's done. */
@@ -284,15 +310,7 @@ function awaitLoad(
 	loading.then(
 		() => {
 			waiting.delete(id);
-			editor.update(
-				() => {
-					for (const queuedKey of keys) {
-						const node = $getNodeByKey(queuedKey);
-						if ($isCodeNode(node)) node.markDirty();
-					}
-				},
-				{ tag: HISTORY_MERGE_TAG },
-			);
+			highlightAgain(editor, keys);
 		},
 		() => waiting.delete(id),
 	);
@@ -303,6 +321,7 @@ function $highlight(
 	loading: Loading,
 	theme: string,
 	highlighting: Set<NodeKey>,
+	$isDue: (code: CodeNode) => boolean,
 	code: CodeNode,
 ) {
 	const key = code.getKey();
@@ -310,6 +329,7 @@ function $highlight(
 	if (highlighting.has(key)) return;
 	if (highlighting.size === 0) $onUpdate(() => highlighting.clear());
 	highlighting.add(key);
+	if (!$isDue(code)) return;
 
 	const language = code.getLanguage() ?? DEFAULT_CODE_LANGUAGE;
 	if (code.getLanguage() !== language) code.setLanguage(language);
@@ -341,23 +361,69 @@ function $highlight(
 	);
 }
 
+// What an editor highlights at once, so a short text's code never shows plain first: a few ms' worth.
+const EAGER_CODE_LENGTH = 2000;
+
+/** Puts off highlighting until a code block nears the view, once the editor's first `EAGER_CODE_LENGTH` characters are. */
+function registerLazyHighlighting(editor: LexicalEditor) {
+	const due = new Set<NodeKey>();
+	let eagerLeft = EAGER_CODE_LENGTH;
+	const $isDue = (code: CodeNode) => {
+		const key = code.getKey();
+		if (due.has(key)) return true;
+		const size = code.getTextContentSize();
+		if (size > eagerLeft) return false;
+		eagerLeft -= size;
+		due.add(key);
+		return true;
+	};
+	const unregister = mergeRegister(
+		trackCodeNearView(editor, keys => {
+			const added = keys.filter(key => !due.has(key));
+			for (const key of added) due.add(key);
+			if (added.length > 0) highlightAgain(editor, added);
+		}),
+		// Undoing can bring back a block as it was before it neared the view; highlighting gives it its style.
+		editor.registerUpdateListener(({ editorState, tags }) => {
+			if (!tags.has(HISTORIC_TAG)) return;
+			const plain = editorState.read(() =>
+				[...due].filter(key => {
+					const node = $getNodeByKey(key);
+					return $isCodeNode(node) && node.getStyle() === "";
+				}),
+			);
+			if (plain.length > 0) highlightAgain(editor, plain);
+		}),
+	);
+	return { $isDue, unregister };
+}
+
 /** Shiki syntax highlighting that leaves highlight marks in code blocks intact. */
 export const CodeHighlightExtension = defineExtension({
 	name: "amber/code-highlight",
 	// The headless converter disables it: the editor re-highlights every code block once loaded.
-	config: safeCast<{ theme: string; disabled: boolean }>({
+	config: safeCast<{
+		theme: string;
+		disabled: boolean;
+		/** Whether to leave code far from the view plain until it's scrolled near, as highlighting it all is slow. */
+		lazy: boolean;
+	}>({
 		theme: "gruvbox-light-soft",
 		disabled: false,
+		lazy: false,
 	}),
 	nodes: [ClozeHiddenNode],
 	// Upstream's highlighting stays off; it still provides the nodes and indentation.
 	dependencies: [configExtension(CodeShikiExtension, { disabled: true })],
-	register: (editor, { theme, disabled }) => {
+	register: (editor, { theme, disabled, lazy }) => {
 		if (disabled) return mergeRegister();
 		const highlighting = new Set<NodeKey>();
 		const loading: Loading = { editor, waiting: new Map() };
+		const { $isDue, unregister } = lazy
+			? registerLazyHighlighting(editor)
+			: { $isDue: () => true, unregister: mergeRegister() };
 		const $highlightCode = (code: CodeNode) =>
-			$highlight(loading, theme, highlighting, code);
+			$highlight(loading, theme, highlighting, $isDue, code);
 		const $textTransform = (node: TextNode) => {
 			const code = $findMatchingParent(node, $isCodeNode);
 			if (code) $highlightCode(code);
@@ -366,6 +432,7 @@ export const CodeHighlightExtension = defineExtension({
 				node.replace($createTextNode(node.getTextContent()));
 		};
 		return mergeRegister(
+			unregister,
 			editor.registerNodeTransform(CodeNode, $highlightCode),
 			editor.registerNodeTransform(TextNode, $textTransform),
 			editor.registerNodeTransform(CodeHighlightNode, $textTransform),

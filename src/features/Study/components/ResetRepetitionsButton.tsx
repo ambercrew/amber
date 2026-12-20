@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Text } from "@mantine/core";
-import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
+import { ResetIcon } from "../../../config/icons";
 import { resetRepetitionsBulk } from "../../../api/study/api/studyApi";
 import { ElementId } from "../../../types/elements/elementId";
 import useApi from "../../../hooks/useApi";
@@ -28,7 +28,7 @@ function ResetRepetitionsButton({ elementId }: ResetRepetitionsButtonProps) {
 				variant="default"
 				size="xs"
 				loading={isSendingRequest}
-				leftSection={<ArrowCounterClockwiseIcon size={16} />}
+				leftSection={<ResetIcon size={16} />}
 				onClick={() => setConfirmOpened(true)}>
 				Reset repetitions
 			</Button>

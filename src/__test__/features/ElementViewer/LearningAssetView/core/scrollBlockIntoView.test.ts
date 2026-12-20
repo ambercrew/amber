@@ -90,6 +90,25 @@ describe("scrollBlockIntoView", () => {
 		expect(hidden).not.toHaveBeenCalled();
 	});
 
+	it("Should land the block below the header and keep it shown when opening past the header's fixed zone", () => {
+		// Arrange
+
+		const { scrollElement, scrollTo, hidden } = makeScrollElement();
+		const root = makeRoot([0, 800]);
+
+		// Act
+
+		scrollBlockIntoView(root, 1, scrollElement, true);
+
+		// Assert
+
+		expect(scrollTo).toHaveBeenCalledWith({
+			top: 800 - HEADER_IN_PX,
+			behavior: "instant",
+		});
+		expect(hidden).not.toHaveBeenCalled();
+	});
+
 	it("Should land on the last block when the block is out of range", () => {
 		// Arrange
 

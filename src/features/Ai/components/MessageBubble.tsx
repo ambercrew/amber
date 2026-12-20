@@ -18,12 +18,13 @@ import {
 } from "@mantine/hooks";
 import { createElement, CSSProperties, ReactNode } from "react";
 import {
-	CheckIcon,
-	CopyIcon,
-	FileIcon,
-	MagnifyingGlassIcon,
-} from "@phosphor-icons/react";
-import { AI_TOOL_ICONS, BranchAiChatIcon } from "../../../config/icons";
+	AI_TOOL_ICONS,
+	BranchAiChatIcon,
+	CopiedIcon,
+	CopyTextIcon,
+	GenericFileIcon,
+	SearchIcon,
+} from "../../../config/icons";
 import { MessageContentDto } from "../../../api/aiIntegration/dto/messageDto";
 import { DisplayMessage } from "../utils/buildDisplayMessages";
 import AiMarkdown from "./AiMarkdown";
@@ -58,8 +59,8 @@ function toolLabel(toolName: string | undefined, done: boolean): string {
 
 function toolIcon(toolName: string | undefined, done: boolean) {
 	const Component = done
-		? CheckIcon
-		: ((toolName ? AI_TOOL_ICONS[toolName] : null) ?? MagnifyingGlassIcon);
+		? CopiedIcon
+		: ((toolName ? AI_TOOL_ICONS[toolName] : null) ?? SearchIcon);
 	return createElement(Component, { size: 12 });
 }
 
@@ -115,9 +116,9 @@ function CopyMessageButton({ text }: { text: string }) {
 						onClick={copy}
 						aria-label="Copy message">
 						{copied ? (
-							<CheckIcon size={16} />
+							<CopiedIcon size={16} />
 						) : (
-							<CopyIcon size={16} />
+							<CopyTextIcon size={16} />
 						)}
 					</ActionIcon>
 				</AppTooltip>
@@ -258,7 +259,7 @@ function MessageBubble({
 						{isStreaming ? (
 							<Loader size={16} />
 						) : (
-							<FileIcon size={16} />
+							<GenericFileIcon size={16} />
 						)}
 						<Text size="xs" truncate>
 							{content.value.fileName}

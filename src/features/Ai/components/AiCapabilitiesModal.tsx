@@ -1,7 +1,12 @@
 import { Group, Stack, Text, ThemeIcon } from "@mantine/core";
-import { Icon, InfoIcon, QuotesIcon } from "@phosphor-icons/react";
+import type { Icon } from "@phosphor-icons/react";
 import AppModal from "../../../components/AppModal/AppModal";
-import { AiDocumentIcon, AI_TOOL_ICONS } from "../../../config/icons";
+import {
+	AI_TOOL_ICONS,
+	AiDocumentIcon,
+	InformationIcon,
+	SnippetIcon,
+} from "../../../config/icons";
 
 interface AiCapabilitiesModalProps {
 	opened: boolean;
@@ -16,7 +21,7 @@ interface Capability {
 
 const READS: Capability[] = [
 	{
-		icon: InfoIcon,
+		icon: InformationIcon,
 		title: "The element you have open",
 		detail: "Its name and origin, not its content.",
 	},
@@ -26,7 +31,7 @@ const READS: Capability[] = [
 		detail: "Finds text in it, like find in page.",
 	},
 	{
-		icon: QuotesIcon,
+		icon: SnippetIcon,
 		title: "Snippets",
 		detail: "Text you attach to a message as context.",
 	},

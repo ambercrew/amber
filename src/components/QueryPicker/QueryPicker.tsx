@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionIcon, Group } from "@mantine/core";
-import { PencilSimpleIcon, PlusIcon } from "@phosphor-icons/react";
+import { AddIcon, EditIcon } from "../../config/icons";
 import { getSavedSearchFilters } from "../../api/savedSearches/api/savedSearchesApi";
 import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
 import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
@@ -101,9 +101,9 @@ export default function QueryPicker({
 						disabled={disabled}
 						onClick={handleOpen}>
 						{editing ? (
-							<PencilSimpleIcon size={16} />
+							<EditIcon size={16} />
 						) : (
-							<PlusIcon size={16} />
+							<AddIcon size={16} />
 						)}
 					</ActionIcon>
 				</AppTooltip>

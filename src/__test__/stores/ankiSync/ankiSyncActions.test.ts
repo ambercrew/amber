@@ -482,8 +482,7 @@ function cardElement(id: string): AnyElementDto {
 				bibliographicalSourceId: null,
 				derivedFrom: null,
 			},
-			front: "",
-			back: "",
+			content: { type: "basic", front: "", back: "" },
 		},
 	} as AnyElementDto;
 }

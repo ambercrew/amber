@@ -11,6 +11,7 @@ use crate::elements::dto::create_card_dto::CreateCardDto;
 use crate::elements::dto::create_meta_dto::CreateMetaDto;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::services::element_creation_service::ElementCreationService;
+use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::new_card_due::NewCardDue;
 use crate::elements::value_objects::origin::Origin;
@@ -25,7 +26,6 @@ use crate::image_occlusion::services::image_occlusion_service::{
 use crate::image_occlusion::services::occlusion_card_content_builder::{
     OcclusionCardContentBuilder, OcclusionCardContentBuilderError,
 };
-use crate::image_occlusion::value_objects::occlusion_card_content::OcclusionCardContent;
 use crate::sync::store::SyncStore;
 use crate::trash::repositories::trash_repository::TrashRepository;
 use crate::trash::services::trash_service::TrashService;
@@ -236,7 +236,7 @@ impl DefaultImageOcclusionService {
         &self,
         occlusion: &ImageOcclusion,
         targets: &[(usize, String)],
-    ) -> Result<HashMap<String, OcclusionCardContent>, ImageOcclusionError> {
+    ) -> Result<HashMap<String, String>, ImageOcclusionError> {
         if targets.is_empty() {
             return Ok(HashMap::new());
         }
@@ -252,13 +252,13 @@ impl DefaultImageOcclusionService {
         &self,
         occlusion: &ImageOcclusion,
         targets: Vec<(usize, String)>,
-        mut contents: HashMap<String, OcclusionCardContent>,
+        mut contents: HashMap<String, String>,
         parent: Option<ElementId>,
         origin: Origin,
         due: NewCardDue,
     ) -> Result<(), ImageOcclusionError> {
         for (index, target_key) in targets {
-            let content = contents
+            let text = contents
                 .remove(&target_key)
                 .ok_or(OcclusionCardContentBuilderError::InvalidResponse)?;
             let card_id = Uuid::new_v4();
@@ -271,8 +271,10 @@ impl DefaultImageOcclusionService {
                             parent,
                             origin: origin.clone(),
                         },
-                        front: content.front,
-                        back: content.back,
+                        content: CardContent::ImageOcclusion {
+                            text: text.into(),
+                            extra: None,
+                        },
                     }],
                     due,
                 )
@@ -367,18 +369,11 @@ mod tests {
             &self,
             _occlusion: &ImageOcclusion,
             target_keys: &[String],
-        ) -> Result<HashMap<String, OcclusionCardContent>, OcclusionCardContentBuilderError>
-        {
+        ) -> Result<HashMap<String, String>, OcclusionCardContentBuilderError> {
             self.requested.lock().unwrap().push(target_keys.to_vec());
             Ok(target_keys
                 .iter()
-                .map(|key| {
-                    let content = OcclusionCardContent {
-                        front: format!("front:{key}"),
-                        back: format!("back:{key}"),
-                    };
-                    (key.clone(), content)
-                })
+                .map(|key| (key.clone(), format!("text:{key}")))
                 .collect())
         }
     }
@@ -1081,8 +1076,11 @@ mod tests {
             .get_by_id(card_id)
             .await
             .unwrap();
-        assert_eq!("front:a", card.front);
-        assert_eq!("back:a", card.back);
+        let expected = CardContent::ImageOcclusion {
+            text: "text:a".into(),
+            extra: None,
+        };
+        assert_eq!(expected, card.content);
     }
 
     #[tokio::test]

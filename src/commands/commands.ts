@@ -1,32 +1,6 @@
 import { createElement, ReactNode } from "react";
 import { NavigateFunction } from "react-router";
 import { notifications } from "@mantine/notifications";
-import {
-	ArrowCounterClockwiseIcon,
-	ArrowLeftIcon,
-	ArrowRightIcon,
-	ArrowUUpLeftIcon,
-	ArrowsClockwiseIcon,
-	ArrowsDownUpIcon,
-	BookOpenIcon,
-	CalendarBlankIcon,
-	CardsIcon,
-	EraserIcon,
-	FadersHorizontalIcon,
-	GearIcon,
-	KeyboardIcon,
-	TreeStructureIcon,
-	MagnifyingGlassIcon,
-	MagnifyingGlassMinusIcon,
-	MagnifyingGlassPlusIcon,
-	MoonIcon,
-	SignOutIcon,
-	QueueIcon,
-	SidebarSimpleIcon,
-	SlidersIcon,
-	TrashIcon,
-	UploadSimpleIcon,
-} from "@phosphor-icons/react";
 import { AppDispatch, RootState } from "../stores/store";
 import { setVirtualKeyboardSuppressedAction } from "../stores/app/appActions";
 import {
@@ -36,6 +10,7 @@ import {
 	openPriorityModal,
 	openShortcutsModal,
 	openSettingsModal,
+	openSplitIntoPartsModal,
 	openStudyProfileModal,
 	openStudySessionSettingsModal,
 } from "../stores/app/appReducer";
@@ -66,6 +41,7 @@ import {
 	selectUserInformation,
 } from "../stores/user/userSelectors";
 import { runReadingCommand } from "./readingCommands";
+import { selectCollectedPieces } from "../stores/collectedPieces/collectedPiecesSelectors";
 import { MarkSlot } from "../types/elements/learningAssetMark";
 import { isMobile } from "../utils/tauriUtils";
 import { isCoarsePointer } from "../utils/pointer";
@@ -73,6 +49,7 @@ import { selectIsVirtualKeyboardSuppressed } from "../stores/app/appSelectors";
 import { ZOOM_STEP, clampZoom } from "../utils/zoom";
 import {
 	CREATE_CARD_SHORTCUT,
+	CREATE_COLLECTED_EXTRACT_SHORTCUT,
 	FIND_IN_PAGE_SHORTCUT,
 	FOCUS_AI_CHAT_SHORTCUT,
 	FOCUS_TREE_SHORTCUT,
@@ -101,6 +78,7 @@ import {
 	ZOOM_IN_ALT_SHORTCUT,
 	ZOOM_IN_SHORTCUT,
 	ZOOM_OUT_SHORTCUT,
+	CAPTURE_AREA_SHORTCUT,
 } from "../config/shortcuts";
 import { TOGGLE_LEFT_SIDEBAR_REQUESTED } from "../types/events/toggleLeftSidebarRequestedEvent";
 import { requestFocus } from "../hooks/useFocusRequest";
@@ -114,12 +92,41 @@ import {
 	AiPromptLibraryIcon,
 	AnkiIcon,
 	AskAiIcon,
+	BackIcon,
 	BrowserIcon,
-	HomeIcon,
-	NewAiPromptIcon,
+	CaptureAreaIcon,
+	CardElementIcon,
+	ClearReadPointIcon,
+	CreateCollectedExtractIcon,
+	DeleteIcon,
+	ExitStudySessionIcon,
+	ForwardIcon,
 	GoToIcon,
+	HomeIcon,
+	ImportIcon,
 	MarkIcon,
+	NewAiPromptIcon,
+	OnScreenKeyboardIcon,
+	PriorityQueueIcon,
 	ReadPointIcon,
+	ResetIcon,
+	ReturnToSessionIcon,
+	RevealInTreeIcon,
+	SearchIcon,
+	SetDueDateIcon,
+	SetPriorityIcon,
+	SettingsIcon,
+	ShortcutsIcon,
+	SidebarIcon,
+	SplitIntoPartsIcon,
+	StudyModeIcon,
+	StudyProfilesIcon,
+	StudySessionSettingsIcon,
+	SyncIcon,
+	ThemeIcon,
+	TrashBinIcon,
+	ZoomInIcon,
+	ZoomOutIcon,
 } from "../config/icons";
 import {
 	LeftSidebarTab,
@@ -134,6 +141,8 @@ export const commandIds = [
 	"manage-study-profiles",
 	"import",
 	"create-card",
+	"change-card-type",
+	"split-into-parts",
 	"open-priority",
 	"open-due-date",
 	"set-read-point",
@@ -145,8 +154,11 @@ export const commandIds = [
 	"go-to-mark-1",
 	"go-to-mark-2",
 	"go-to-mark-3",
+	"capture-area",
+	"create-collected-extract",
+	"discard-collected-pieces",
 	"go-home",
-	"open-browser",
+	"go-to-browser",
 	"go-back",
 	"go-forward",
 	"focus-tree",
@@ -213,7 +225,8 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Start study session",
 		shortcutLabel: "Start or end a study session",
 		shortcut: TOGGLE_STUDY_SESSION_SHORTCUT,
-		icon: createElement(BookOpenIcon),
+		icon: createElement(StudyModeIcon),
+		searchOnly: true,
 		enabled: state => selectStudyStatus(state) !== "studying",
 		execute: (dispatch, _getState, navigate) => {
 			void dispatch(startStudySession(navigate)).then(started => {
@@ -226,7 +239,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Study",
 		label: "End study session",
 		shortcut: TOGGLE_STUDY_SESSION_SHORTCUT,
-		icon: createElement(SignOutIcon),
+		icon: createElement(ExitStudySessionIcon),
 		enabled: state => selectStudyStatus(state) === "studying",
 		execute: dispatch => dispatch(stopStudySessionAction()),
 	},
@@ -235,7 +248,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Study",
 		label: "Return to study session",
 		shortcut: RETURN_TO_STUDY_SESSION_SHORTCUT,
-		icon: createElement(ArrowUUpLeftIcon),
+		icon: createElement(ReturnToSessionIcon),
 		enabled: state => selectStudyReturnItem(state) !== null,
 		execute: (_dispatch, getState, navigate) => {
 			const item = selectStudyReturnItem(getState());
@@ -250,14 +263,14 @@ export const commandsById: Record<CommandId, Command> = {
 		id: "open-study-session-settings",
 		group: "Study",
 		label: "Study session settings",
-		icon: createElement(SlidersIcon),
+		icon: createElement(StudySessionSettingsIcon),
 		execute: dispatch => dispatch(openStudySessionSettingsModal()),
 	},
 	"manage-study-profiles": {
 		id: "manage-study-profiles",
 		group: "Study",
 		label: "Manage study profiles",
-		icon: createElement(FadersHorizontalIcon),
+		icon: createElement(StudyProfilesIcon),
 		execute: dispatch => dispatch(openStudyProfileModal()),
 	},
 	import: {
@@ -265,7 +278,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Elements",
 		label: "Import file or web page…",
 		shortcut: IMPORT_SHORTCUT,
-		icon: createElement(UploadSimpleIcon),
+		icon: createElement(ImportIcon),
 		execute: dispatch => dispatch(openImportModal()),
 	},
 	"create-card": {
@@ -274,7 +287,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "New card under current element",
 		searchOnly: true,
 		shortcut: CREATE_CARD_SHORTCUT,
-		icon: createElement(CardsIcon),
+		icon: createElement(CardElementIcon),
 		enabled: state => {
 			const type = selectCurrentElement(state)?.type;
 			return !!type && type !== "card";
@@ -298,12 +311,36 @@ export const commandsById: Record<CommandId, Command> = {
 			);
 		},
 	},
+	"change-card-type": {
+		id: "change-card-type",
+		group: "Elements",
+		label: "Change card type",
+		icon: createElement(CardElementIcon),
+		enabled: state => selectCurrentElement(state)?.type === "card",
+		execute: dispatch => dispatch(requestFocus("cardType")),
+	},
+	"split-into-parts": {
+		id: "split-into-parts",
+		group: "Elements",
+		label: "Split into parts…",
+		searchOnly: true,
+		icon: createElement(SplitIntoPartsIcon),
+		// A PDF kept as one has no stored text to split.
+		enabled: state => {
+			const element = selectCurrentElement(state);
+			return (
+				element?.type === "learningAsset" &&
+				element.data.type === "extracted"
+			);
+		},
+		execute: dispatch => dispatch(openSplitIntoPartsModal()),
+	},
 	"open-priority": {
 		id: "open-priority",
 		group: "Elements",
 		label: "Set priority",
 		shortcut: OPEN_PRIORITY_SHORTCUT,
-		icon: createElement(ArrowsDownUpIcon),
+		icon: createElement(SetPriorityIcon),
 		enabled: state => selectCurrentElement(state) !== null,
 		execute: dispatch => dispatch(openPriorityModal()),
 	},
@@ -312,7 +349,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Elements",
 		label: "Set due date",
 		shortcut: OPEN_DUE_DATE_SHORTCUT,
-		icon: createElement(CalendarBlankIcon),
+		icon: createElement(SetDueDateIcon),
 		enabled: state => {
 			const type = selectCurrentElement(state)?.type;
 			return !!type && hasDue(type);
@@ -332,6 +369,43 @@ export const commandsById: Record<CommandId, Command> = {
 			notifications.show({ message: "Read point set" });
 		},
 	},
+	"capture-area": {
+		id: "capture-area",
+		group: "Elements",
+		label: "Capture area",
+		searchOnly: true,
+		shortcut: CAPTURE_AREA_SHORTCUT,
+		icon: createElement(CaptureAreaIcon),
+		enabled: state => {
+			const element = selectCurrentElement(state);
+			return (
+				element?.type === "learningAsset" && element.data.type === "pdf"
+			);
+		},
+		execute: dispatch =>
+			dispatch(runReadingCommand({ type: "capture-area" })),
+	},
+	"create-collected-extract": {
+		id: "create-collected-extract",
+		group: "Elements",
+		label: "Create extract from collected pieces",
+		searchOnly: true,
+		shortcut: CREATE_COLLECTED_EXTRACT_SHORTCUT,
+		icon: createElement(CreateCollectedExtractIcon),
+		enabled: state => selectCollectedPieces(state).length > 0,
+		execute: dispatch =>
+			dispatch(runReadingCommand({ type: "create-collected-extract" })),
+	},
+	"discard-collected-pieces": {
+		id: "discard-collected-pieces",
+		group: "Elements",
+		label: "Discard collected pieces",
+		searchOnly: true,
+		icon: createElement(DeleteIcon),
+		enabled: state => selectCollectedPieces(state).length > 0,
+		execute: dispatch =>
+			dispatch(runReadingCommand({ type: "discard-collected-pieces" })),
+	},
 	"go-to-read-point": {
 		id: "go-to-read-point",
 		group: "Elements",
@@ -348,7 +422,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Elements",
 		label: "Clear read point",
 		searchOnly: true,
-		icon: createElement(EraserIcon),
+		icon: createElement(ClearReadPointIcon),
 		enabled: state => selectCurrentElement(state)?.type === "learningAsset",
 		execute: dispatch => {
 			dispatch(runReadingCommand({ type: "clear-read-point" }));
@@ -365,15 +439,17 @@ export const commandsById: Record<CommandId, Command> = {
 		id: "go-home",
 		group: "Navigation",
 		label: "Go to Home",
+		searchOnly: true,
 		icon: createElement(HomeIcon),
 		execute: (_dispatch, _getState, navigate) =>
 			void navigate(paths.root()),
 	},
-	"open-browser": {
-		id: "open-browser",
+	"go-to-browser": {
+		id: "go-to-browser",
 		group: "Navigation",
-		label: "Open Browser",
+		label: "Go to Browser",
 		icon: createElement(BrowserIcon),
+		searchOnly: true,
 		execute: (_dispatch, _getState, navigate) =>
 			void navigate(paths.browser()),
 	},
@@ -384,7 +460,7 @@ export const commandsById: Record<CommandId, Command> = {
 		searchOnly: true,
 		shortcut: GO_BACK_SHORTCUT,
 		outsideTextFields: true,
-		icon: createElement(ArrowLeftIcon),
+		icon: createElement(BackIcon),
 		enabled: () => canGoBack(),
 		execute: (_dispatch, _getState, navigate) => void navigate(-1),
 	},
@@ -395,7 +471,7 @@ export const commandsById: Record<CommandId, Command> = {
 		searchOnly: true,
 		shortcut: GO_FORWARD_SHORTCUT,
 		outsideTextFields: true,
-		icon: createElement(ArrowRightIcon),
+		icon: createElement(ForwardIcon),
 		execute: (_dispatch, _getState, navigate) => void navigate(1),
 	},
 	"focus-tree": {
@@ -404,7 +480,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Reveal current element in the tree",
 		searchOnly: true,
 		shortcut: FOCUS_TREE_SHORTCUT,
-		icon: createElement(TreeStructureIcon),
+		icon: createElement(RevealInTreeIcon),
 		execute: dispatch => dispatch(requestFocus("tree")),
 	},
 	"search-all-elements": {
@@ -413,7 +489,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Search in all elements",
 		searchOnly: true,
 		shortcut: SEARCH_ALL_ELEMENTS_SHORTCUT,
-		icon: createElement(MagnifyingGlassIcon),
+		icon: createElement(SearchIcon),
 		execute: dispatch => dispatch(requestFocus("globalSearch")),
 	},
 	"show-priority-queue": {
@@ -421,7 +497,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Navigation",
 		label: "Show priority queue",
 		searchOnly: true,
-		icon: createElement(QueueIcon),
+		icon: createElement(PriorityQueueIcon),
 		execute: () => showLeftSidebarTab("priority-queue"),
 	},
 	"show-trash": {
@@ -429,7 +505,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Navigation",
 		label: "Show trash",
 		searchOnly: true,
-		icon: createElement(TrashIcon),
+		icon: createElement(TrashBinIcon),
 		execute: () => showLeftSidebarTab("trash"),
 	},
 	"focus-ai-chat": {
@@ -466,7 +542,8 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Find in page",
 		label: "Find in page",
 		shortcut: FIND_IN_PAGE_SHORTCUT,
-		icon: createElement(MagnifyingGlassIcon),
+		icon: createElement(SearchIcon),
+		searchOnly: true,
 		enabled: state => selectCurrentElement(state) !== null,
 		execute: dispatch => dispatch(openSearch()),
 	},
@@ -477,7 +554,7 @@ export const commandsById: Record<CommandId, Command> = {
 		searchOnly: true,
 		shortcut: ZOOM_IN_SHORTCUT,
 		extraShortcuts: [ZOOM_IN_ALT_SHORTCUT],
-		icon: createElement(MagnifyingGlassPlusIcon),
+		icon: createElement(ZoomInIcon),
 		enabled: state => !isMobile() && selectCanZoomAppWide(state),
 		execute: (dispatch, getState) => {
 			const current = selectSettings(getState())?.zoomPercentage ?? 100;
@@ -496,7 +573,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Zoom out",
 		searchOnly: true,
 		shortcut: ZOOM_OUT_SHORTCUT,
-		icon: createElement(MagnifyingGlassMinusIcon),
+		icon: createElement(ZoomOutIcon),
 		enabled: state => !isMobile() && selectCanZoomAppWide(state),
 		execute: (dispatch, getState) => {
 			const current = selectSettings(getState())?.zoomPercentage ?? 100;
@@ -515,7 +592,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Reset zoom",
 		searchOnly: true,
 		shortcut: RESET_ZOOM_SHORTCUT,
-		icon: createElement(ArrowCounterClockwiseIcon),
+		icon: createElement(ResetIcon),
 		enabled: state => !isMobile() && selectCanZoomAppWide(state),
 		execute: dispatch => {
 			void dispatch(
@@ -530,7 +607,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "App",
 		label: "Sync",
 		shortcut: SYNC_SHORTCUT,
-		icon: createElement(ArrowsClockwiseIcon),
+		icon: createElement(SyncIcon),
 		enabled: state =>
 			selectIsSignedIn(state) &&
 			!!selectUserInformation(state)?.isEmailVerified &&
@@ -552,7 +629,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "App",
 		label: "Open settings",
 		shortcut: OPEN_SETTINGS_SHORTCUT,
-		icon: createElement(GearIcon),
+		icon: createElement(SettingsIcon),
 		execute: dispatch => dispatch(openSettingsModal()),
 	},
 	"show-shortcuts": {
@@ -560,7 +637,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "App",
 		label: "Show keyboard shortcuts",
 		shortcut: SHOW_SHORTCUTS_SHORTCUT,
-		icon: createElement(KeyboardIcon),
+		icon: createElement(ShortcutsIcon),
 		enabled: () => !isCoarsePointer(),
 		execute: dispatch => dispatch(openShortcutsModal()),
 	},
@@ -572,7 +649,7 @@ export const commandsById: Record<CommandId, Command> = {
 				? "Switch to light theme"
 				: "Switch to dark theme",
 		searchOnly: true,
-		icon: createElement(MoonIcon),
+		icon: createElement(ThemeIcon),
 		execute: (dispatch, getState) => {
 			const next = isCurrentlyDark(getState()) ? "Light" : "Dark";
 			void dispatch(
@@ -586,7 +663,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Toggle left sidebar",
 		searchOnly: true,
 		shortcut: TOGGLE_LEFT_SIDEBAR_SHORTCUT,
-		icon: createElement(SidebarSimpleIcon),
+		icon: createElement(SidebarIcon),
 		execute: () =>
 			window.dispatchEvent(new Event(TOGGLE_LEFT_SIDEBAR_REQUESTED)),
 	},
@@ -596,7 +673,7 @@ export const commandsById: Record<CommandId, Command> = {
 		label: "Toggle right sidebar",
 		searchOnly: true,
 		shortcut: TOGGLE_RIGHT_SIDEBAR_SHORTCUT,
-		icon: createElement(SidebarSimpleIcon, { mirrored: true }),
+		icon: createElement(SidebarIcon, { mirrored: true }),
 		execute: () =>
 			window.dispatchEvent(new Event(TOGGLE_RIGHT_SIDEBAR_REQUESTED)),
 	},
@@ -604,7 +681,7 @@ export const commandsById: Record<CommandId, Command> = {
 		id: "disable-virtual-keyboard",
 		group: "App",
 		label: "Disable on-screen keyboard",
-		icon: createElement(KeyboardIcon),
+		icon: createElement(OnScreenKeyboardIcon),
 		enabled: state =>
 			isCoarsePointer() && !selectIsVirtualKeyboardSuppressed(state),
 		execute: dispatch => dispatch(setVirtualKeyboardSuppressedAction(true)),
@@ -613,7 +690,7 @@ export const commandsById: Record<CommandId, Command> = {
 		id: "enable-virtual-keyboard",
 		group: "App",
 		label: "Enable on-screen keyboard",
-		icon: createElement(KeyboardIcon),
+		icon: createElement(OnScreenKeyboardIcon),
 		// Not gated on the pointer type: suppression outlives a restart, so it must stay reachable once
 		// the device stops reporting a coarse pointer (a tablet in a keyboard case).
 		enabled: state => selectIsVirtualKeyboardSuppressed(state),

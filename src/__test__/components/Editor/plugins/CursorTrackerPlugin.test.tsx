@@ -8,6 +8,7 @@ import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import {
 	$createNodeSelection,
 	$createParagraphNode,
+	$createRangeSelection,
 	$createTextNode,
 	$getNodeByKey,
 	$getRoot,
@@ -201,6 +202,57 @@ describe("CursorTrackerPlugin", () => {
 		// Assert
 
 		expect(onCursorMove).toHaveBeenCalledWith(2);
+	});
+
+	it("Should ignore a contextmenu event when it lands between blocks", async () => {
+		// Arrange
+
+		const onCursorMove = vi.fn();
+		const onError = vi.fn((event: ErrorEvent) => event.preventDefault());
+		window.addEventListener("error", onError);
+		const { editor } = renderEditor(onCursorMove);
+		await insertParagraphs(editor, "first", "second");
+		onCursorMove.mockClear();
+
+		// Act
+
+		await flush(() => {
+			editor
+				.getRootElement()!
+				.dispatchEvent(
+					new MouseEvent("contextmenu", { bubbles: true }),
+				);
+		});
+		window.removeEventListener("error", onError);
+
+		// Assert
+
+		expect(onError).not.toHaveBeenCalled();
+		expect(onCursorMove).not.toHaveBeenCalled();
+	});
+
+	it("Should not report a block when the selection is on the root", async () => {
+		// Arrange
+
+		const onCursorMove = vi.fn();
+		const { editor } = renderEditor(onCursorMove);
+		await insertParagraphs(editor, "first", "second");
+		onCursorMove.mockClear();
+
+		// Act
+
+		await flush(() => {
+			editor.update(() => {
+				const selection = $createRangeSelection();
+				selection.anchor.set("root", 0, "element");
+				selection.focus.set("root", 2, "element");
+				$setSelection(selection);
+			});
+		});
+
+		// Assert
+
+		expect(onCursorMove).not.toHaveBeenCalled();
 	});
 
 	it("Should not call onCursorMove when a contextmenu event targets an element outside the editor", async () => {

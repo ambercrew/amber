@@ -12,11 +12,11 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import {
-	ArrowsInLineVerticalIcon,
-	ArrowsOutLineVerticalIcon,
-	MagnifyingGlassIcon,
-	TextAaIcon,
-} from "@phosphor-icons/react";
+	CollapseAllIcon,
+	ExpandAllIcon,
+	MatchCaseIcon,
+	SearchIcon,
+} from "../../../../config/icons";
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ElementScopeDto } from "../../../../api/savedSearches/dto/elementScopeDto";
@@ -164,9 +164,9 @@ function GlobalSearchPanel() {
 					actions={[
 						{
 							icon: allCollapsed ? (
-								<ArrowsOutLineVerticalIcon />
+								<ExpandAllIcon />
 							) : (
-								<ArrowsInLineVerticalIcon />
+								<CollapseAllIcon />
 							),
 							label: allCollapsed ? "Expand all" : "Collapse all",
 							disabled: elements.length === 0,
@@ -191,7 +191,7 @@ function GlobalSearchPanel() {
 					value={query}
 					onChange={event => setQuery(event.currentTarget.value)}
 					onKeyDown={handleKeyDown}
-					leftSection={<MagnifyingGlassIcon size={16} />}
+					leftSection={<SearchIcon size={16} />}
 					rightSectionWidth={query ? 60 : 32}
 					rightSection={
 						<Group gap={2} wrap="nowrap">
@@ -216,7 +216,7 @@ function GlobalSearchPanel() {
 									onClick={() =>
 										setCaseSensitive(value => !value)
 									}>
-									<TextAaIcon size={16} />
+									<MatchCaseIcon size={16} />
 								</ActionIcon>
 							</AppTooltip>
 						</Group>

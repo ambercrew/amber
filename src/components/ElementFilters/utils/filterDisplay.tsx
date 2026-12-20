@@ -8,6 +8,7 @@ import { ElementNameState } from "../../../hooks/useElementName";
 import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
 import { elementTypeOptions } from "../../../utils/elementTypeOptions";
+import { cardTypeLabel } from "../../../utils/cardTypeOptions";
 import { elementStatusOptions } from "../../../types/study/elementStatus";
 import { formatPriorityPercentileRange } from "../../../utils/formatPriorityPercentile";
 
@@ -134,6 +135,11 @@ export function describeFilter(
 				valueLabel: joinNames(names),
 			};
 		}
+		case "cardType":
+			return {
+				operatorLabel: selectOperatorLabels[filter.operator],
+				valueLabel: joinNames(filter.types.map(cardTypeLabel)),
+			};
 		case "descendantOf":
 			return {
 				fieldLabel: descendantOperatorLabels[filter.operator],

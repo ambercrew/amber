@@ -1,5 +1,6 @@
 import { PropsWithChildren } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { addListener } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
 import {
@@ -27,6 +28,8 @@ import {
 import { CREATE_HIGHLIGHT_COMMAND } from "../../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { useElementViewerButtons } from "../../../../features/ElementViewer/hooks/useElementViewerButtons";
 import { FloatingMenuButton } from "../../../../components/Editor/plugins/FloatingMenuPlugin";
+import { COLLECT_SELECTION_COMMAND } from "../../../../features/ElementViewer/collect/collectCommands";
+import { runReadingCommand } from "../../../../commands/readingCommands";
 import { setupStore } from "../../../../stores/store";
 import SettingsDto from "../../../../api/settings/dto/settingsDto";
 import type { trashElementAction } from "../../../../stores/trash/trashActions";
@@ -129,6 +132,21 @@ function renderViewerButtons(
 	return renderHook(() => useElementViewerButtons(), {
 		wrapper: makeWrapper(store),
 	}).result;
+}
+
+/** The highlights the open view is asked to remove, as they come in. */
+function trackRemovals(store: ReturnType<typeof makeStore>): string[][] {
+	const removals: string[][] = [];
+	store.dispatch(
+		addListener({
+			actionCreator: runReadingCommand,
+			effect: ({ payload }) => {
+				if (payload.type === "remove-highlights")
+					removals.push(payload.highlightIds);
+			},
+		}),
+	);
+	return removals;
 }
 
 function renderButtons(store: ReturnType<typeof makeStore> = makeStore()) {
@@ -239,18 +257,30 @@ function withSelection<T>(
 	return result as T;
 }
 
-function getMarkTagNames(editor: LexicalEditor): string[] {
-	return editor.getEditorState().read(() => {
-		const paragraph = $getRoot().getFirstChild();
-		if (!$isElementNode(paragraph)) return [];
-		return paragraph
-			.getChildren()
-			.filter(node => node instanceof HighlightNode)
-			.map(node => (node as HighlightNode).getHighlightId());
-	});
-}
-
 describe("useElementViewerButtons", () => {
+	it("Should ask the editor to collect its selection when Collect is clicked", () => {
+		// Arrange
+		const { result } = renderHook(() => useElementViewerButtons(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+		const button = result.current.buttons.find(
+			item => item.name === "collect",
+		) as FloatingMenuButton;
+		const editor = createTestEditor();
+		const collected = vi.fn(() => true);
+		editor.registerCommand(
+			COLLECT_SELECTION_COMMAND,
+			collected,
+			COMMAND_PRIORITY_EDITOR,
+		);
+
+		// Act
+		button.onClick(editor, false, vi.fn());
+
+		// Assert
+		expect(collected).toHaveBeenCalledTimes(1);
+	});
+
 	afterEach(() => {
 		mockNavigate.mockReset();
 		mockTrashElementAction.mockClear();
@@ -276,7 +306,8 @@ describe("useElementViewerButtons", () => {
 			editor.registerCommand(
 				CREATE_HIGHLIGHT_COMMAND,
 				color => {
-					capturedColor = color;
+					capturedColor =
+						typeof color === "string" ? color : color.color;
 					return true;
 				},
 				COMMAND_PRIORITY_EDITOR,
@@ -312,7 +343,8 @@ describe("useElementViewerButtons", () => {
 			editor.registerCommand(
 				CREATE_HIGHLIGHT_COMMAND,
 				color => {
-					capturedColor = color;
+					capturedColor =
+						typeof color === "string" ? color : color.color;
 					return true;
 				},
 				COMMAND_PRIORITY_EDITOR,
@@ -342,7 +374,7 @@ describe("useElementViewerButtons", () => {
 			});
 		}
 
-		it("Should not be visible when selection has no highlight", () => {
+		it("Should be disabled when selection has no highlight", () => {
 			// Arrange
 
 			const button = getButton("remove-highlight");
@@ -352,16 +384,16 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(false);
+			expect(isEnabled).toBe(false);
 		});
 
-		it("Should be visible when selection touches a highlight", () => {
+		it("Should be enabled when selection touches a highlight", () => {
 			// Arrange
 
 			const button = getButton("remove-highlight");
@@ -373,19 +405,21 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(true);
+			expect(isEnabled).toBe(true);
 		});
 
-		it("Should unwrap without confirming when no element of the highlight exists", () => {
+		it("Should remove the highlight without confirming when no element of the highlight exists", () => {
 			// Arrange
 
-			const result = renderViewerButtons();
+			const store = makeStore();
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -398,7 +432,7 @@ describe("useElementViewerButtons", () => {
 
 			// Assert
 
-			expect(getMarkTagNames(editor)).toEqual([]);
+			expect(removals).toEqual([["id-1"]]);
 			expect(result.current.pendingHighlightRemoval).toBeNull();
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
@@ -406,9 +440,9 @@ describe("useElementViewerButtons", () => {
 		it("Should ask for confirmation with only existing elements when clicked", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [{ type: "card", id: "id-2" }]),
-			);
+			const store = makeStore(false, [{ type: "card", id: "id-2" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -424,20 +458,19 @@ describe("useElementViewerButtons", () => {
 			// Assert
 
 			expect(result.current.pendingHighlightRemoval).toEqual({
-				editor,
 				highlightIds: ["id-1", "id-2"],
 				elementIds: [{ type: "card", id: "id-2" }],
 			});
-			expect(getMarkTagNames(editor)).toEqual(["id-1", "id-2"]);
+			expect(removals).toEqual([]);
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
 
 		it("Should leave the highlight in place when the removal is cancelled", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [{ type: "extract", id: "id-1" }]),
-			);
+			const store = makeStore(false, [{ type: "extract", id: "id-1" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -452,16 +485,16 @@ describe("useElementViewerButtons", () => {
 			// Assert
 
 			expect(result.current.pendingHighlightRemoval).toBeNull();
-			expect(getMarkTagNames(editor)).toEqual(["id-1"]);
+			expect(removals).toEqual([]);
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
 
-		it("Should unwrap every node of the highlight and trash its extract when confirmed", () => {
+		it("Should remove the highlight and trash its extract when confirmed", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [{ type: "extract", id: "id-1" }]),
-			);
+			const store = makeStore(false, [{ type: "extract", id: "id-1" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -479,7 +512,7 @@ describe("useElementViewerButtons", () => {
 
 			// Assert
 
-			expect(getMarkTagNames(editor)).toEqual(["id-2"]);
+			expect(removals).toEqual([["id-1"]]);
 			expect(mockTrashElementAction).toHaveBeenCalledExactlyOnceWith({
 				type: "extract",
 				id: "id-1",
@@ -489,12 +522,12 @@ describe("useElementViewerButtons", () => {
 		it("Should trash each existing element once when confirmed after selecting several highlights", () => {
 			// Arrange
 
-			const result = renderViewerButtons(
-				makeStore(false, [
-					{ type: "extract", id: "id-1" },
-					{ type: "card", id: "id-2" },
-				]),
-			);
+			const store = makeStore(false, [
+				{ type: "extract", id: "id-1" },
+				{ type: "card", id: "id-2" },
+			]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
 			const editor = createTestEditor();
 			setContent(editor, [
 				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
@@ -510,7 +543,7 @@ describe("useElementViewerButtons", () => {
 
 			// Assert
 
-			expect(getMarkTagNames(editor)).toEqual([]);
+			expect(removals).toEqual([["id-1", "id-2"]]);
 			expect(mockTrashElementAction.mock.calls).toEqual([
 				[{ type: "extract", id: "id-1" }],
 				[{ type: "card", id: "id-2" }],
@@ -519,7 +552,7 @@ describe("useElementViewerButtons", () => {
 	});
 
 	describe("open-highlight button", () => {
-		it("Should not be visible when selection has no highlight", () => {
+		it("Should be disabled when selection has no highlight", () => {
 			// Arrange
 
 			const button = getButton("open-highlight");
@@ -529,16 +562,16 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(false);
+			expect(isEnabled).toBe(false);
 		});
 
-		it("Should be visible when the highlight under selection is an extract", () => {
+		it("Should be enabled when the highlight under selection is an extract", () => {
 			// Arrange
 
 			const button = getButton("open-highlight");
@@ -550,16 +583,16 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(true);
+			expect(isEnabled).toBe(true);
 		});
 
-		it("Should be visible when the highlight under selection is a cloze", () => {
+		it("Should be enabled when the highlight under selection is a cloze", () => {
 			// Arrange
 
 			const button = getButton("open-highlight");
@@ -571,13 +604,13 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			const isVisible = withSelection(editor, sel =>
-				button.isVisible!(sel),
+			const isEnabled = withSelection(editor, sel =>
+				button.isEnabled!(sel),
 			);
 
 			// Assert
 
-			expect(isVisible).toBe(true);
+			expect(isEnabled).toBe(true);
 		});
 
 		it("Should navigate to the extract when clicked on an extract highlight", () => {
@@ -651,7 +684,7 @@ describe("useElementViewerButtons", () => {
 			).toBe(true);
 		});
 
-		it("Should add the selected text as a context snippet when clicked", () => {
+		it("Should add the selected text as a context snippet and keep the menu open when clicked", () => {
 			// Arrange
 
 			const store = makeStore(true);
@@ -670,7 +703,26 @@ describe("useElementViewerButtons", () => {
 			expect(store.getState().ai.snippets).toEqual([
 				expect.objectContaining({ text: "Selected passage" }),
 			]);
-			expect(closeMenu).toHaveBeenCalledOnce();
+			expect(closeMenu).not.toHaveBeenCalled();
+		});
+
+		it("Should add the snippet once when clicked twice", () => {
+			// Arrange
+
+			const store = makeStore(true);
+			const button = getButton("add-ai-context", store);
+			const editor = createTestEditor();
+			setContent(editor, [{ text: "Selected passage" }]);
+			selectSegments(editor, 0, 0);
+
+			// Act
+
+			button.onClick(editor, false, vi.fn());
+			button.onClick(editor, false, vi.fn());
+
+			// Assert
+
+			expect(store.getState().ai.snippets).toHaveLength(1);
 		});
 
 		it("Should not add an empty snippet when the selection is blank", () => {

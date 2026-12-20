@@ -1,4 +1,5 @@
 import { LearningAssetPlugin } from "../types";
+import SearchOverlay from "./SearchOverlay";
 import SearchProvider from "./SearchProvider";
 import SearchSplitPlugin from "./SearchSplitPlugin";
 
@@ -7,4 +8,5 @@ export const searchPlugin: LearningAssetPlugin = {
 	id: "search",
 	Provider: SearchProvider,
 	SplitPlugin: SearchSplitPlugin,
+	Overlay: SearchOverlay,
 };

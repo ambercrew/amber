@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useWindowEvent } from "@mantine/hooks";
 import { ActionIcon, Alert, Group, Stack, Text } from "@mantine/core";
-import { CaretRightIcon, TargetIcon } from "@phosphor-icons/react";
+import { DrillInIcon, StudyScopeIcon } from "../../../config/icons";
 import { listSavedSearches } from "../../../api/savedSearches/api/savedSearchesApi";
 import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
 import useApi from "../../../hooks/useApi";
@@ -63,7 +63,7 @@ export default function StudyScopeBanner() {
 		<Alert
 			variant="light"
 			p="xs"
-			icon={<TargetIcon size={TARGET_ICON_SIZE} />}
+			icon={<StudyScopeIcon size={TARGET_ICON_SIZE} />}
 			styles={{
 				wrapper: { alignItems: "center" },
 				// Lets the body shrink below the name's width so it can truncate.
@@ -89,7 +89,7 @@ export default function StudyScopeBanner() {
 						onClick={() =>
 							runCommand("open-study-session-settings")
 						}>
-						<CaretRightIcon size={ACTION_ICON_SIZE} />
+						<DrillInIcon size={ACTION_ICON_SIZE} />
 					</ActionIcon>
 				</AppTooltip>
 			</Group>

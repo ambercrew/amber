@@ -418,8 +418,7 @@ mod tests {
         card_repo
             .create(Card {
                 meta: make_meta(card_id, None),
-                front: String::new(),
-                back: String::new(),
+                content: Default::default(),
             })
             .await
             .unwrap();

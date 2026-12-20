@@ -59,6 +59,10 @@ calls. Writes to Anki can't be undone, so they come after the Amber writes they 
     - Such an edit is found by rendering the card and comparing it with Anki's sides (`edits_to_sides`), never
       by converting Anki's HTML back: that round trip isn't exact (tables, links), so it would replace the
       card.
+- **A card reaches Anki as a question and an answer** (`basic_note`, from `CardContent::sides`), whatever its
+  type. Back from Anki, an edited cloze is read with `from_edited_sides`, whose back is the answer; one whose
+  placeholder was deleted becomes a basic card. An
+  imported card is read with `from_sides`, which keeps what its back says beyond the answer as the extra.
 - **Amber's occlusions: Amber only.** Amber draws them, so an occlusion note Anki edited since it was last
   sent (`plan.occlusions_edited_in_anki`) is sent again, dated after Anki's edit so its importer takes it, and
   counted as an edit sent to Anki.

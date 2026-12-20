@@ -1,3 +1,4 @@
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 #[cfg(test)]
 use crate::elements::value_objects::reading_position::ReadingPosition;
 use std::sync::Arc;
@@ -5,13 +6,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
-use uuid::fmt::Hyphenated;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::entities::extract::Extract;
 use crate::elements::repositories::extract_repository::ExtractRepository;
 use crate::elements::repositories::meta_repository::MetaRepository;
-use crate::elements::utils::plain_text_extractor::extract_plain_text;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::extract_row::ExtractRow;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 
@@ -27,13 +26,14 @@ impl ExtractRepository for SqliteExtractRepository {
         self.meta_repository.create_meta(&extract.meta).await?;
 
         let uuid = extract.meta.element_id.id().hyphenated();
-        let content_text = extract_plain_text(&extract.content);
+        let content_text = extract.content.plain_text();
+        let content = extract.content.as_str();
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
         sqlx::query!(
             "INSERT INTO extracts (id, content, content_text, interval_multiplier) VALUES ($1, $2, $3, $4)",
             uuid,
-            extract.content,
+            content,
             content_text,
             extract.interval_multiplier,
         )
@@ -111,8 +111,13 @@ impl ExtractRepository for SqliteExtractRepository {
         Ok(row.into())
     }
 
-    async fn update_content(&self, id: Uuid, content: String) -> Result<(), RepositoryError> {
-        let content_text = extract_plain_text(&content);
+    async fn update_content(
+        &self,
+        id: Uuid,
+        content: LexicalDocument,
+    ) -> Result<(), RepositoryError> {
+        let content_text = content.plain_text();
+        let content = content.as_str();
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
         sqlx::query!(
@@ -124,16 +129,6 @@ impl ExtractRepository for SqliteExtractRepository {
         .execute(&mut *tx)
         .await?;
         Ok(())
-    }
-
-    async fn find_ids_with_embedded_images(&self) -> Result<Vec<Uuid>, RepositoryError> {
-        let mut tx = self.tx.lock().await;
-        let ids = sqlx::query_scalar!(
-            r#"SELECT id as "id: Hyphenated" FROM extracts WHERE content LIKE '%data:image/%'"#
-        )
-        .fetch_all(tx.as_mut())
-        .await?;
-        Ok(ids.into_iter().map(Hyphenated::into_uuid).collect())
     }
 
     async fn update_interval_multiplier(
@@ -261,7 +256,7 @@ mod tests {
                 parent: Some(learning_asset.meta.element_id),
                 ..extract_meta()
             },
-            content: String::new(),
+            content: String::new().into(),
         };
         let child_extract = Extract {
             interval_multiplier: 1.2,
@@ -269,7 +264,7 @@ mod tests {
                 parent: Some(parent_extract.meta.element_id),
                 ..extract_meta()
             },
-            content: String::new(),
+            content: String::new().into(),
         };
         folder_repo.create(folder).await.unwrap();
         learning_asset_repo
@@ -326,15 +321,14 @@ mod tests {
                 parent: Some(learning_asset.meta.element_id),
                 ..extract_meta()
             },
-            content: String::new(),
+            content: String::new().into(),
         };
         let card = Card {
             meta: Meta {
                 parent: Some(extract.meta.element_id),
                 ..card_meta()
             },
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         };
         folder_repo.create(folder).await.unwrap();
         learning_asset_repo
@@ -387,7 +381,7 @@ mod tests {
                 parent: Some(learning_asset.meta.element_id),
                 ..extract_meta()
             },
-            content: String::new(),
+            content: String::new().into(),
         };
         folder_repo.create(folder).await.unwrap();
         learning_asset_repo
@@ -442,7 +436,7 @@ mod tests {
                 parent: Some(learning_asset.meta.element_id),
                 ..extract_meta()
             },
-            content: String::new(),
+            content: String::new().into(),
         };
         folder_repo.create(folder).await.unwrap();
         learning_asset_repo

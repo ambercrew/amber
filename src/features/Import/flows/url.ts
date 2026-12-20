@@ -7,6 +7,10 @@ import { normalize } from "../normalize";
 import { hydrateLazyImages } from "../normalize/hydrateLazyImages";
 import { markCodeLanguages } from "../normalize/codeBlocks";
 import { markMath } from "../normalize/convertMath";
+import {
+	rememberHeadingTargets,
+	restoreHeadingIds,
+} from "../normalize/linkTargets";
 import { hasContent } from "../html/extract";
 import { deriveTitle } from "../utils/deriveTitle";
 import { createImportedLearningAsset } from "../utils/createImportedLearningAsset";
@@ -20,6 +24,7 @@ import { epubFormat } from "../epub/format";
 import { markdownFormat } from "../markdown/format";
 
 export type UrlImportError =
+	| { kind: "pdf-options"; file: File; sourceUrl: string }
 	| { kind: "fetch-failed"; message: string }
 	| { kind: "no-article"; rawHtml: string; sourceUrl: string }
 	| FileImportError;
@@ -47,8 +52,12 @@ export async function runUrlImport(
 			resolvedUrl,
 			format,
 		);
-		// URL-imported PDFs have no import-modal toggle to opt out of extraction,
-		// so they always convert to an editable document as before.
+		// The downloaded PDF goes back to the import list, to be extracted or kept as the user chooses.
+		if (page.kind === "pdf")
+			return {
+				ok: false,
+				error: { kind: "pdf-options", file, sourceUrl: resolvedUrl },
+			};
 		return runFileImport(file, ctx, true, undefined, resolvedUrl);
 	}
 
@@ -82,12 +91,17 @@ export async function runUrlImport(
 	// Defuddle mutates the document while parsing, so capture the raw markup
 	// for the no-article fallback beforehand.
 	const rawHtml = doc.body.innerHTML;
+	// Defuddle drops the ids of headings, which links to sections point to.
+	const headingTargets = rememberHeadingTargets(doc, resolvedUrl);
 
 	const article = new Defuddle(doc, {
 		url: resolvedUrl,
 		removeContentPatterns: false,
 	}).parse();
-	const content = article.content?.trim() ?? "";
+	const content = restoreHeadingIds(
+		article.content?.trim() ?? "",
+		headingTargets,
+	);
 	if (!hasContent(content)) {
 		return {
 			ok: false,

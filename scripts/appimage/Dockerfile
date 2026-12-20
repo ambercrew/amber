@@ -2,7 +2,6 @@
 FROM ubuntu:24.04
 
 ARG TAURI_CLI_REV
-ARG QUICK_SHARUN_REV
 ARG PROTOC_VERSION=29.3
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -25,16 +24,10 @@ RUN curl -fsSLo /tmp/protoc.zip "https://github.com/protocolbuffers/protobuf/rel
 ENV PATH="/root/.cargo/bin:${PATH}"
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
 
-# Same source-built, patched Tauri CLI as the workflow's "install tauri CLI from source" step.
+# Same source-built Tauri CLI as the workflow's "install tauri CLI from source" step.
 RUN src=/tmp/tauri \
     && git clone --filter=blob:none https://github.com/tauri-apps/tauri "$src" \
     && git -C "$src" checkout "$TAURI_CLI_REV" \
-    && f="$src/crates/tauri-bundler/src/bundle/linux/appimage/sharun_cef.rs" \
-    && linux="$src/crates/tauri-bundler/src/bundle/linux" \
-    && sed -i "s|[A-Za-z]*/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh|pkgforge-dev/Anylinux-AppImages/$QUICK_SHARUN_REV/useful-tools/quick-sharun.sh|" "$f" \
-    && grep -q "pkgforge-dev/Anylinux-AppImages/$QUICK_SHARUN_REV/useful-tools/quick-sharun.sh" "$f" \
-    && sed -i -e '/^\s*\/\/ ANGLE support$/d' -e '/^\s*"libEGL\.so",$/d' -e '/^\s*"libGLESv2\.so",$/d' "$f" "$linux/debian.rs" "$linux/rpm.rs" \
-    && ! grep -q 'libEGL\|libGLESv2' "$f" "$linux/debian.rs" "$linux/rpm.rs" \
     && cargo install --path "$src/crates/tauri-cli" --locked \
     && rm -rf "$src" /root/.cargo/registry /root/.cargo/git
 

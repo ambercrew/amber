@@ -1,4 +1,4 @@
-import { CaretRightIcon } from "@phosphor-icons/react";
+import { DisclosureIcon } from "../../config/icons";
 import { MOTION_EASING } from "../../config/motion";
 import { useMotionDuration } from "../../hooks/useMotionDuration";
 
@@ -14,7 +14,7 @@ export default function DisclosureCaret({
 }: DisclosureCaretProps) {
 	const duration = useMotionDuration();
 	return (
-		<CaretRightIcon
+		<DisclosureIcon
 			size={size}
 			style={{
 				transform: opened ? "rotate(90deg)" : undefined,

@@ -3,7 +3,14 @@ import { flushSync } from "react-dom";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalExtensionComposer } from "@lexical/react/LexicalExtensionComposer";
 import { configExtension, defineExtension } from "lexical";
-import { CodeIndentExtension } from "@lexical/code-core";
+import { $isCodeNode, CodeIndentExtension } from "@lexical/code-core";
+import {
+	$defaultShouldInsertAfter,
+	ClickAfterLastBlockExtension,
+} from "@lexical/extension";
+import { LinkExtension } from "@lexical/link";
+import { ListExtension } from "@lexical/list";
+import { RichTextExtension } from "@lexical/rich-text";
 import {
 	Box,
 	Menu,
@@ -13,7 +20,7 @@ import {
 } from "@mantine/core";
 import { SlashMenuPlugin } from "./plugins/SlashMenuPlugin";
 import { CodeLanguagePlugin } from "./plugins/CodePlugin/CodeLanguagePlugin";
-import { CodeShortcutsExtension } from "./plugins/CodePlugin/CodeShortcutsExtension";
+import { MarkdownShortcutsExtension } from "./plugins/MarkdownShortcutsExtension";
 import { EquationExtension } from "./plugins/EquationPlugin/EquationExtension";
 import { CodeHighlightExtension } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
 import {
@@ -34,6 +41,9 @@ import {
 import { LinkClickPlugin } from "./plugins/LinkPlugin/LinkClickPlugin";
 import { LinkOpenerProvider } from "./plugins/LinkPlugin/LinkOpenerProvider";
 import { LinkMenuItems } from "./plugins/LinkPlugin/LinkMenuItems";
+import { EditLinkModal } from "./plugins/LinkPlugin/EditLinkModal";
+import type { LinkTarget } from "./plugins/LinkPlugin/linkTarget";
+import { isWebUrl } from "./plugins/LinkPlugin/isWebUrl";
 import {
 	editorExtensionDependencies,
 	editorNodes,
@@ -55,6 +65,8 @@ interface EditorProps {
 	imageMenuItems?: ImageMenuItems;
 	/** Draws an occlusion card's masks over its image. */
 	renderOcclusionOverlay?: RenderOcclusionOverlay;
+	/** Shown while the editor is empty; defaults to the slash command hint. */
+	placeholder?: string;
 }
 
 export default function Editor({
@@ -81,15 +93,17 @@ function EditorContent({
 	onHighlightCreated,
 	contextMenuItems,
 	onContextMenuClose,
+	placeholder = "Type '/' for commands...",
 }: EditorProps) {
 	const colorScheme = useComputedColorScheme("light");
-	const [contextMenuLinkUrl, setContextMenuLinkUrl] = useState<string | null>(
+	const [contextMenuLink, setContextMenuLink] = useState<LinkTarget | null>(
 		null,
 	);
+	const [editedLink, setEditedLink] = useState<LinkTarget | null>(null);
 	// The floating selection menu already covers this with a coarse pointer.
 	const coarsePointer = useIsCoarsePointer();
 	const contextMenuDisabled =
-		coarsePointer || (!contextMenuItems && !contextMenuLinkUrl);
+		coarsePointer || (!contextMenuItems && !contextMenuLink);
 	const spellCheck = useAppSelector(
 		state => state.settings.settings?.spellCheck ?? true,
 	);
@@ -98,8 +112,8 @@ function EditorContent({
 	);
 	const suppressKeyboard = keyboardSuppressed && coarsePointer;
 
-	const handleContextMenuLink = useCallback((url: string | null) => {
-		flushSync(() => setContextMenuLinkUrl(url));
+	const handleContextMenuLink = useCallback((link: LinkTarget | null) => {
+		flushSync(() => setContextMenuLink(link));
 	}, []);
 
 	const handleContextMenu = (event: React.MouseEvent) => {
@@ -108,7 +122,7 @@ function EditorContent({
 			event.target.closest("[contenteditable]") !== null;
 		if (inContent) return;
 
-		setContextMenuLinkUrl(null);
+		setContextMenuLink(null);
 		if (!contextMenuItems) event.preventDefault();
 	};
 
@@ -118,7 +132,28 @@ function EditorContent({
 				dependencies: [
 					...editorExtensionDependencies,
 					EquationExtension,
-					CodeShortcutsExtension,
+					MarkdownShortcutsExtension,
+					// A URL pasted over selected text links it.
+					configExtension(LinkExtension, { validateUrl: isWebUrl }),
+					// A list item can't skip a level.
+					configExtension(ListExtension, { hasStrictIndent: true }),
+					// Enter, an arrow or a click at inline code's edge, where its paragraph ends or starts, leaves the code.
+					configExtension(RichTextExtension, {
+						escapeFormatTriggers: {
+							code: {
+								onlyAtBoundary: true,
+								arrow: true,
+								click: true,
+								enter: true,
+							},
+						},
+					}),
+					// A click below a last code block adds a paragraph after it, as with images and tables.
+					configExtension(ClickAfterLastBlockExtension, {
+						$shouldInsertAfter: node =>
+							$defaultShouldInsertAfter(node) ||
+							$isCodeNode(node),
+					}),
 					// ArrowDown or ArrowRight at the end of a last code block adds a paragraph after it.
 					configExtension(CodeIndentExtension, {
 						escapeWithArrows: true,
@@ -128,14 +163,23 @@ function EditorContent({
 							colorScheme === "dark"
 								? "gruvbox-dark-medium"
 								: "gruvbox-light-soft",
+						lazy: true,
 					}),
 				],
 				theme: {
 					...editorTheme,
 					text: {
 						code: styles["inline-code"],
+						strikethrough: styles.strikethrough,
+						underline: styles.underline,
+						underlineStrikethrough:
+							styles["underline-strikethrough"],
 					},
 					code: styles["code-block"],
+					hrSelected: styles["horizontal-rule-selected"],
+					list: {
+						nested: { listitem: styles["nested-list-item"] },
+					},
 				},
 				name: "editor",
 				namespace: "editor",
@@ -148,58 +192,71 @@ function EditorContent({
 	);
 
 	return (
-		<Menu withinPortal shadow="lg" onClose={onContextMenuClose}>
-			<Menu.ContextMenu disabled={contextMenuDisabled}>
-				<Typography
-					className={styles.typography}
-					onContextMenu={handleContextMenu}>
-					<LexicalExtensionComposer
-						extension={editorExtension}
-						contentEditable={null}>
-						<Box className={styles.anchor}>
-							<ContentEditable
-								className={styles["content-editable"]}
-								inputMode={
-									suppressKeyboard ? "none" : undefined
-								}
-								spellCheck={spellCheck}
-								aria-label="Rich text editor"
-								aria-placeholder="Type '/' for commands..."
-								placeholder={
-									<Text
-										className={styles.placeholder}
-										c="dimmed">
-										Type &apos;/&apos; for commands...
-									</Text>
-								}
-							/>
-							<SlashMenuPlugin />
-							<CodeLanguagePlugin />
-							<ImagePlugin />
-							<EquationEditingPlugin />
-							<LinkClickPlugin
-								onContextMenuLink={handleContextMenuLink}
-							/>
-							<HighlightPlugin />
-							{onHighlightCreated && (
-								<HighlightCreatedListener
-									onHighlightCreated={onHighlightCreated}
+		<>
+			<Menu withinPortal shadow="lg" onClose={onContextMenuClose}>
+				<Menu.ContextMenu disabled={contextMenuDisabled}>
+					<Typography
+						className={styles.typography}
+						onContextMenu={handleContextMenu}>
+						<LexicalExtensionComposer
+							extension={editorExtension}
+							contentEditable={null}>
+							<Box className={styles.anchor}>
+								<ContentEditable
+									className={styles["content-editable"]}
+									inputMode={
+										suppressKeyboard ? "none" : undefined
+									}
+									spellCheck={spellCheck}
+									aria-label="Rich text editor"
+									aria-placeholder={placeholder}
+									placeholder={
+										<Text
+											className={styles.placeholder}
+											c="dimmed">
+											{placeholder}
+										</Text>
+									}
 								/>
-							)}
-							{children}
-						</Box>
-					</LexicalExtensionComposer>
-				</Typography>
-			</Menu.ContextMenu>
-			{!contextMenuDisabled && (
-				<Menu.Dropdown>
-					{contextMenuLinkUrl && (
-						<LinkMenuItems url={contextMenuLinkUrl} />
-					)}
-					{contextMenuLinkUrl && contextMenuItems && <Menu.Divider />}
-					{contextMenuItems}
-				</Menu.Dropdown>
+								<SlashMenuPlugin />
+								<CodeLanguagePlugin />
+								<EquationEditingPlugin />
+								<HighlightPlugin />
+								<ImagePlugin />
+								<LinkClickPlugin
+									onContextMenuLink={handleContextMenuLink}
+								/>
+								{onHighlightCreated && (
+									<HighlightCreatedListener
+										onHighlightCreated={onHighlightCreated}
+									/>
+								)}
+								{children}
+							</Box>
+						</LexicalExtensionComposer>
+					</Typography>
+				</Menu.ContextMenu>
+				{!contextMenuDisabled && (
+					<Menu.Dropdown>
+						{contextMenuLink && (
+							<LinkMenuItems
+								link={contextMenuLink}
+								onEdit={() => setEditedLink(contextMenuLink)}
+							/>
+						)}
+						{contextMenuLink && contextMenuItems && (
+							<Menu.Divider />
+						)}
+						{contextMenuItems}
+					</Menu.Dropdown>
+				)}
+			</Menu>
+			{editedLink && (
+				<EditLinkModal
+					link={editedLink}
+					onClose={() => setEditedLink(null)}
+				/>
 			)}
-		</Menu>
+		</>
 	);
 }

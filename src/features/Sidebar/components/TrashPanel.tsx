@@ -1,5 +1,5 @@
 import { Alert, Box, Stack, Text } from "@mantine/core";
-import { TrashIcon } from "@phosphor-icons/react";
+import { TrashBinIcon } from "../../../config/icons";
 import { useEffect, useState } from "react";
 import { TrashedElementDto } from "../../../api/trash/dto/trashedElementDto";
 import ConfirmModal from "../../../components/AppModal/ConfirmModal";
@@ -60,7 +60,7 @@ function TrashPanel() {
 			title="Trash"
 			actions={[
 				{
-					icon: <TrashIcon />,
+					icon: <TrashBinIcon />,
 					label: "Empty trash",
 					disabled: items.length === 0,
 					onClick: () => setPendingDeletion({ scope: "trash" }),

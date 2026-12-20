@@ -330,6 +330,7 @@ mod tests {
 
     fn heading(seq: u32, block: u32, level: u8, text: &str) -> LearningAssetBlock {
         LearningAssetBlock {
+            is_horizontal_rule: false,
             position: ReadingPosition { split: seq, block },
             heading_level: Some(level),
             text: text.to_string(),
@@ -338,6 +339,7 @@ mod tests {
 
     fn paragraph(seq: u32, block: u32, words: usize) -> LearningAssetBlock {
         LearningAssetBlock {
+            is_horizontal_rule: false,
             position: ReadingPosition { split: seq, block },
             heading_level: None,
             text: vec!["word"; words].join(" "),
@@ -496,6 +498,7 @@ mod tests {
 
         let blocks = vec![
             LearningAssetBlock {
+                is_horizontal_rule: false,
                 position: ReadingPosition { split: 1, block: 0 },
                 heading_level: None,
                 text: "In 1885 Hermann Ebbinghaus published a study of memory.".to_string(),
@@ -732,6 +735,7 @@ mod tests {
         // Arrange
 
         let text = |seq: u32, block: u32, opening: &str| LearningAssetBlock {
+            is_horizontal_rule: false,
             position: ReadingPosition { split: seq, block },
             heading_level: None,
             text: format!("{opening} {}", vec!["word"; 30].join(" ")),

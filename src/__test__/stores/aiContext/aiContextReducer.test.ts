@@ -1,4 +1,5 @@
 import aiContextReducer, {
+	addAiContextSnippet,
 	clearPendingAiPrompt,
 	requestAiPrompt,
 } from "../../../stores/aiContext/aiContextReducer";
@@ -61,5 +62,19 @@ describe("aiContextReducer", () => {
 
 		expect(state.pendingPrompt).toBeNull();
 		expect(state.pendingPromptElementId).toBeNull();
+	});
+
+	it("Should keep one snippet when the same text is added twice", () => {
+		// Arrange
+
+		const once = aiContextReducer(EMPTY, addAiContextSnippet("Passage"));
+
+		// Act
+
+		const state = aiContextReducer(once, addAiContextSnippet("Passage"));
+
+		// Assert
+
+		expect(state.snippets).toEqual(once.snippets);
 	});
 });

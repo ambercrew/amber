@@ -1,4 +1,5 @@
 import { $createCodeNode } from "@lexical/code-core";
+import { INSERT_HORIZONTAL_RULE_COMMAND } from "@lexical/extension";
 import {
 	INSERT_ORDERED_LIST_COMMAND,
 	INSERT_UNORDERED_LIST_COMMAND,
@@ -13,16 +14,17 @@ import {
 	LexicalEditor,
 } from "lexical";
 import {
-	CodeBlockIcon,
-	ListBulletsIcon,
-	ListNumbersIcon,
-	ParagraphIcon,
-	QuotesIcon,
-	TextHOneIcon,
-	TextHThreeIcon,
-	TextHTwoIcon,
-	type Icon,
-} from "@phosphor-icons/react";
+	BulletListFormatIcon,
+	CodeFormatIcon,
+	Heading1FormatIcon,
+	Heading2FormatIcon,
+	Heading3FormatIcon,
+	HorizontalRuleIcon,
+	NumberedListFormatIcon,
+	ParagraphFormatIcon,
+	QuoteFormatIcon,
+} from "../../../config/icons";
+import type { Icon } from "@phosphor-icons/react";
 import { OPEN_CODE_LANGUAGE_PICKER_COMMAND } from "./CodePlugin/codeCommands";
 
 export type BlockIcon = Icon;
@@ -54,7 +56,7 @@ export class BlockOption extends MenuOption {
 export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 	return [
 		new BlockOption("Text", {
-			Icon: ParagraphIcon,
+			Icon: ParagraphFormatIcon,
 			keywords: ["paragraph", "text", "p", "normal"],
 			onSelect: () =>
 				editor.update(() => {
@@ -65,7 +67,7 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 				}),
 		}),
 		new BlockOption("Heading 1", {
-			Icon: TextHOneIcon,
+			Icon: Heading1FormatIcon,
 			keywords: ["heading", "title", "h1"],
 			onSelect: () =>
 				editor.update(() => {
@@ -78,7 +80,7 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 				}),
 		}),
 		new BlockOption("Heading 2", {
-			Icon: TextHTwoIcon,
+			Icon: Heading2FormatIcon,
 			keywords: ["heading", "subtitle", "h2"],
 			onSelect: () =>
 				editor.update(() => {
@@ -91,7 +93,7 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 				}),
 		}),
 		new BlockOption("Heading 3", {
-			Icon: TextHThreeIcon,
+			Icon: Heading3FormatIcon,
 			keywords: ["heading", "h3"],
 			onSelect: () =>
 				editor.update(() => {
@@ -104,7 +106,7 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 				}),
 		}),
 		new BlockOption("Bulleted List", {
-			Icon: ListBulletsIcon,
+			Icon: BulletListFormatIcon,
 			keywords: ["bulleted list", "unordered list", "ul"],
 			onSelect: () =>
 				editor.dispatchCommand(
@@ -113,13 +115,13 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 				),
 		}),
 		new BlockOption("Numbered List", {
-			Icon: ListNumbersIcon,
+			Icon: NumberedListFormatIcon,
 			keywords: ["numbered list", "ordered list", "ol"],
 			onSelect: () =>
 				editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined),
 		}),
 		new BlockOption("Quote", {
-			Icon: QuotesIcon,
+			Icon: QuoteFormatIcon,
 			keywords: ["quote", "blockquote"],
 			onSelect: () =>
 				editor.update(() => {
@@ -129,8 +131,17 @@ export function getBlockOptions(editor: LexicalEditor): BlockOption[] {
 					}
 				}),
 		}),
+		new BlockOption("Horizontal Line", {
+			Icon: HorizontalRuleIcon,
+			keywords: ["horizontal line", "hr", "rule", "divider", "separator"],
+			onSelect: () =>
+				editor.dispatchCommand(
+					INSERT_HORIZONTAL_RULE_COMMAND,
+					undefined,
+				),
+		}),
 		new BlockOption("Code Block", {
-			Icon: CodeBlockIcon,
+			Icon: CodeFormatIcon,
 			keywords: ["code", "codeblock", "snippet", "pre"],
 			onSelect: () => {
 				editor.update(() => {

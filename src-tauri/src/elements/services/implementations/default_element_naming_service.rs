@@ -17,6 +17,7 @@ use crate::elements::utils::auto_name::auto_name;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::learning_asset_split_id::LearningAssetSplitId;
 use crate::elements::value_objects::learning_asset_type::LearningAssetType;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::name_source::NameSource;
 
 #[derive(ScopeInjectable)]
@@ -33,7 +34,7 @@ impl ElementNamingService for DefaultElementNamingService {
     async fn rename_from_content(
         &self,
         id: ElementId,
-        contents: &[&str],
+        contents: &[&LexicalDocument],
     ) -> Result<(), RepositoryError> {
         let created_at = self.meta_repository.get_by_id(id.id()).await?.created_at;
         let name = auto_name(contents, created_at);
@@ -59,7 +60,7 @@ impl ElementNamingService for DefaultElementNamingService {
             .await?;
         if name_source == NameSource::Automatic {
             let contents = self.contents(id).await?;
-            let contents: Vec<&str> = contents.iter().map(String::as_str).collect();
+            let contents: Vec<&LexicalDocument> = contents.iter().collect();
             self.rename_from_content(id, &contents).await?;
         }
         Ok(())
@@ -68,15 +69,15 @@ impl ElementNamingService for DefaultElementNamingService {
 
 impl DefaultElementNamingService {
     /// The content an element is named after, in the order `auto_name` tries it.
-    async fn contents(&self, id: ElementId) -> Result<Vec<String>, RepositoryError> {
+    async fn contents(&self, id: ElementId) -> Result<Vec<LexicalDocument>, RepositoryError> {
         Ok(match id {
             ElementId::Folder(_) => Vec::new(),
             ElementId::Extract(uuid) => {
                 vec![self.extract_repository.get_by_id(uuid).await?.content]
             }
             ElementId::Card(uuid) => {
-                let card = self.card_repository.get_by_id(uuid).await?;
-                vec![card.front, card.back]
+                let content = self.card_repository.get_by_id(uuid).await?.content;
+                content.documents().into_iter().cloned().collect()
             }
             ElementId::LearningAsset(uuid) => {
                 let learning_asset = self.learning_asset_repository.get_by_id(uuid).await?;
@@ -168,7 +169,10 @@ mod tests {
 
         // Act
 
-        service.rename_from_content(id, &[CONTENT]).await.unwrap();
+        service
+            .rename_from_content(id, &[&CONTENT.into()])
+            .await
+            .unwrap();
 
         // Assert
 
@@ -196,7 +200,10 @@ mod tests {
 
         // Act
 
-        service.rename_from_content(id, &[CONTENT]).await.unwrap();
+        service
+            .rename_from_content(id, &[&CONTENT.into()])
+            .await
+            .unwrap();
 
         // Assert
 

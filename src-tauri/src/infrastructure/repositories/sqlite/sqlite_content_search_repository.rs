@@ -242,6 +242,7 @@ impl ContentSearchRepository for SqliteContentSearchRepository {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::value_objects::card_content::CardContent;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::injector::Injector;
@@ -314,15 +315,14 @@ mod tests {
     fn make_card(front: &str, back: &str, priority: FractionalIndex) -> Card {
         Card {
             meta: make_meta(ElementId::Card(Uuid::new_v4()), "card", priority),
-            front: content_json(front),
-            back: content_json(back),
+            content: CardContent::basic(content_json(front), content_json(back)),
         }
     }
 
     fn make_extract(text: &str, priority: FractionalIndex) -> Extract {
         Extract {
             meta: make_meta(ElementId::Extract(Uuid::new_v4()), "extract", priority),
-            content: content_json(text),
+            content: content_json(text).into(),
             interval_multiplier: 1.2,
         }
     }
@@ -342,7 +342,7 @@ mod tests {
         let splits = splits
             .iter()
             .enumerate()
-            .map(|(seq, text)| LearningAssetSplit::new(seq as u32, content_json(text)))
+            .map(|(seq, text)| LearningAssetSplit::new(seq as u32, content_json(text).into()))
             .collect();
         repository
             .create(learning_asset, LearningAssetContent::Extracted(splits))

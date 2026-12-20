@@ -8,12 +8,11 @@ import {
 	Stack,
 	Text,
 } from "@mantine/core";
-import { UploadSimpleIcon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import PageTitle, {
 	PAGE_TITLE_FONT_SIZE,
 } from "../../../components/PageTitle/PageTitle";
-import { FolderElementIcon, HomeIcon } from "../../../config/icons";
+import { FolderElementIcon, HomeIcon, ImportIcon } from "../../../config/icons";
 import { useFolderTrail } from "../hooks/useFolderTrail";
 import HomeStatistics from "../HomeStatistics/HomeStatistics";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -99,7 +98,7 @@ export default function FolderView() {
 								py="md"
 								onClick={() => dispatch(openImportModal())}>
 								<Stack align="center" gap={4}>
-									<UploadSimpleIcon size={28} />
+									<ImportIcon size={28} />
 									<Text>Import file or web page…</Text>
 								</Stack>
 							</Button>

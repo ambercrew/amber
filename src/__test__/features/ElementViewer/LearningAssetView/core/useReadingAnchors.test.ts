@@ -4,6 +4,7 @@ import {
 	topVisibleBlockIndex,
 	useReadingAnchors,
 } from "../../../../../features/ElementViewer/LearningAssetView/core/useReadingAnchors";
+import { viewportTop } from "../../../../../features/ElementViewer/LearningAssetView/core/viewportTop";
 import { LEARNING_ASSET_VIEWPORT_TOP_OFFSET_IN_PX } from "../../../../../features/ElementViewer/LearningAssetView/core/learningAssetViewConstants";
 
 const VIEWPORT_BOTTOM_IN_PX = 768;
@@ -24,7 +25,7 @@ function makeRoot(spans: { top: number; bottom: number }[]): HTMLElement {
 	return root;
 }
 
-function renderAnchors(root: HTMLElement) {
+function renderAnchors(root: HTMLElement, nextRoot?: HTMLElement) {
 	// Spans the window like the app's, with the header covering its top.
 	const scrollElement = document.createElement("div");
 	scrollElement.style.scrollPaddingTop = `${LEARNING_ASSET_VIEWPORT_TOP_OFFSET_IN_PX}px`;
@@ -32,9 +33,11 @@ function renderAnchors(root: HTMLElement) {
 		({ top: 0, bottom: VIEWPORT_BOTTOM_IN_PX }) as DOMRect;
 	return renderHook(() =>
 		useReadingAnchors({
+			splits: [2, 3].map(seq => ({ seq, charCount: 100, blockCount: 1 })),
 			primarySeq: 2,
-			getContentRoot: seq => (seq === 2 ? root : undefined),
+			getContentRoot: seq => ({ 2: root, 3: nextRoot })[seq],
 			scrollElement,
+			getViewportTop: () => viewportTop(scrollElement, false),
 		}),
 	);
 }
@@ -92,6 +95,41 @@ describe("useReadingAnchors", () => {
 		// Assert
 
 		expect(anchor).toEqual({ split: 2, block: 1 });
+	});
+
+	it("Should resolve to the next split's first block when the header covers the rest of the top split", () => {
+		// Arrange
+
+		const behindHeader = {
+			top: -100,
+			bottom: LEARNING_ASSET_VIEWPORT_TOP_OFFSET_IN_PX - 20,
+		};
+		const { result } = renderAnchors(
+			makeRoot([ABOVE_VIEWPORT, behindHeader]),
+			makeRoot([IN_VIEWPORT]),
+		);
+
+		// Act
+
+		const top = result.current.topVisibleBlock();
+
+		// Assert
+
+		expect(top).toEqual({ split: 3, block: 0 });
+	});
+
+	it("Should resolve to no block when the header covers the top split and the next one is unmounted", () => {
+		// Arrange
+
+		const { result } = renderAnchors(makeRoot([ABOVE_VIEWPORT]));
+
+		// Act
+
+		const top = result.current.topVisibleBlock();
+
+		// Assert
+
+		expect(top).toBeNull();
 	});
 
 	describe("topVisibleBlockIndex", () => {

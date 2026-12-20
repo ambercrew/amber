@@ -6,6 +6,7 @@ import { useReadingAnchors } from "../../../../../../features/ElementViewer/Lear
 import { useViewportChange } from "../../../../../../features/ElementViewer/LearningAssetView/core/useViewportChange";
 import { useReadPoint } from "../../../../../../features/ElementViewer/LearningAssetView/plugins/readPoint/useReadPoint";
 import { AUTO_SAVE_DELAY_IN_MILLISECONDS } from "../../../../../../config/constants";
+import { viewportTop } from "../../../../../../features/ElementViewer/LearningAssetView/core/viewportTop";
 import { LEARNING_ASSET_VIEWPORT_TOP_OFFSET_IN_PX } from "../../../../../../features/ElementViewer/LearningAssetView/core/learningAssetViewConstants";
 import { ReadingPosition } from "../../../../../../types/elements/readingPosition";
 import { AppLayoutContext } from "../../../../../../components/AppLayout/appLayoutContext";
@@ -110,12 +111,15 @@ function renderReadPoint(overrides: {
 	} = overrides;
 	const scrollElement = makeScrollElement();
 	const getContentRoot = () => root;
+	const splits = [{ seq: primarySeq, charCount: 100, blockCount: 1 }];
 	const rendered = renderHook(
 		() => {
 			const anchors = useReadingAnchors({
+				splits,
 				primarySeq,
 				getContentRoot,
 				scrollElement,
+				getViewportTop: () => viewportTop(scrollElement, false),
 			});
 			const { onViewportChange } = useViewportChange(scrollElement);
 			const readPoint = useReadPoint({

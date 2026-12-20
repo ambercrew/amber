@@ -1,6 +1,6 @@
-import { useCallback, useMemo } from "react";
-import { useMounted } from "@mantine/hooks";
-import { MantineTransition, Transition } from "@mantine/core";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { addListener } from "@reduxjs/toolkit";
+import { Transition } from "@mantine/core";
 import { useStore } from "react-redux";
 import { useNavigate } from "react-router";
 import { useDocuments, useSelector } from "@embedpdf/react/runtime";
@@ -8,7 +8,21 @@ import { SelectionToken, useSelection } from "@embedpdf/react/selection";
 import FloatingMenuBar, {
 	FloatingMenuBarItem,
 } from "../../../../components/FloatingMenuBar/FloatingMenuBar";
-import { floatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
+import {
+	isFloatingMenuBarButton,
+	UNPLACED_MENU_STYLE,
+} from "../../../../components/FloatingMenuBar/floatingMenuBarItems";
+import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
+import { sanitizeHtml } from "../../../../utils/sanitizeHtml";
+import {
+	collectedPiecesCommitted,
+	pieceCollected,
+} from "../../../../stores/collectedPieces/collectedPiecesReducer";
+import { selectCollectedPiecesOf } from "../../../../stores/collectedPieces/collectedPiecesSelectors";
+import CollectedPiecesStrip from "../../components/CollectedPiecesStrip";
+import { piecePreview } from "../../utils/collectedPieces";
+import { saveCollectedPieces } from "../../utils/collectedPiecesStorage";
+import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
 import { MOTION_DURATION_MS, MOTION_EASING } from "../../../../config/motion";
 import {
 	AppHotkeyItem,
@@ -34,11 +48,17 @@ import {
 	ADD_AI_CONTEXT_BUTTON,
 	AI_CARDS_BUTTON,
 	CLOZE_BUTTON,
+	COLLECT_BUTTON,
 	EXTRACT_BUTTON,
+	NO_HIGHLIGHT_REASON,
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../../utils/highlightFloatingMenuButtons";
-import { buildClozeCardDto, buildExtractDto } from "./pdfFloatingMenuContent";
+import {
+	buildClozeCardDto,
+	buildExtractDto,
+	selectedTextToHtml,
+} from "./pdfFloatingMenuContent";
 import {
 	buildHighlightAnnotations,
 	CLOZE_HIGHLIGHT_COLOR,
@@ -57,19 +77,14 @@ import {
 } from "./pdfSelection";
 import { PdfHighlightRemoval } from "./usePdfHighlightRemoval";
 
-/** Mantine's `pop`, growing out of the selection whether the menu sits above or below it. */
-function popTransition(above: boolean): MantineTransition {
-	return {
-		...floatingMenuPop(above),
-		common: { transformOrigin: `${above ? "bottom" : "top"} center` },
-	};
-}
-
 interface PdfFloatingMenuProps {
 	learningAssetId: string;
 	/** Whether the menu sits above the selection, so it grows out of the right edge. */
 	above: boolean;
-	onHighlightCreated: (lastPageIndex: number) => void;
+	/** How long to wait before showing, as the selection may still be changing; its shortcuts work meanwhile. */
+	getOpenDelay: () => number;
+	/** Called once the selection became an extract, cloze or collected piece, to move the read point there. */
+	onPassageTaken: (lastPageIndex: number) => void;
 	/** Asks to confirm a removal that would trash elements created from the highlights. */
 	onConfirmRemoval: (removal: PdfHighlightRemoval) => void;
 }
@@ -78,11 +93,16 @@ interface PdfFloatingMenuProps {
 export default function PdfFloatingMenu({
 	learningAssetId,
 	above,
-	onHighlightCreated,
+	getOpenDelay,
+	onPassageTaken,
 	onConfirmRemoval,
 }: PdfFloatingMenuProps) {
 	// Mounts with the selection, so it opens a frame later for Mantine's enter animation to play.
-	const opened = useMounted();
+	const [opened, setOpened] = useState(false);
+	useEffect(() => {
+		const timeout = setTimeout(() => setOpened(true), getOpenDelay());
+		return () => clearTimeout(timeout);
+	}, [getOpenDelay]);
 	const dispatch = useAppDispatch();
 	const store = useStore<RootState>();
 	const navigate = useNavigate();
@@ -156,17 +176,16 @@ export default function PdfFloatingMenu({
 		onConfirmRemoval({ highlightIds, elementIds });
 	}, [highlights, selectedPages, store, removeHighlights, onConfirmRemoval]);
 
-	/** Attaches the selection to the AI chat, then sends `prompt` about it when given. */
+	/** Attaches the selection to the AI chat, then sends `prompt` about it when given; without one, keeps the selection, as Collect does. */
 	const sendSelectionToAi = useCallback(
 		(prompt?: string) => {
 			void readSelectedTexts(selection, selectedPages()).then(pages => {
 				const text = pages.join(" ").trim();
 				if (!text) return;
 				dispatch(addAiContextSnippet(text));
-				if (prompt) {
-					dispatch(requestAiPrompt(prompt));
-					dispatch(requestFocus("aiChat"));
-				}
+				if (!prompt) return;
+				dispatch(requestAiPrompt(prompt));
+				dispatch(requestFocus("aiChat"));
 				selection.clear();
 			});
 		},
@@ -197,12 +216,12 @@ export default function PdfFloatingMenu({
 					color,
 				),
 			);
-			onHighlightCreated(
+			onPassageTaken(
 				Math.max(...pages.map(({ pageIndex }) => pageIndex)),
 			);
 			selection.clear();
 		},
-		[addHighlights, onHighlightCreated, selection],
+		[addHighlights, onPassageTaken, selection],
 	);
 
 	const handleCreateExtract = useCallback(() => {
@@ -239,16 +258,55 @@ export default function PdfFloatingMenu({
 		});
 	}, [selectedPages, selection, parent, dispatch, highlightCreatedElement]);
 
+	// Keeps the selection, so the menu stays open with the new piece and Create at hand.
+	const handleCollect = useCallback(() => {
+		const pages = selectedPages();
+		const regions = selectedLineRects(pages);
+		if (regions.length === 0) return;
+		void readSelectedTexts(selection, pages).then(texts => {
+			const text = texts.join(" ").trim();
+			if (!text) return;
+			dispatch(
+				pieceCollected(
+					{
+						id: crypto.randomUUID(),
+						preview: piecePreview(text),
+						content: htmlToLexicalJson(
+							sanitizeHtml(selectedTextToHtml(texts)),
+						),
+						source: { kind: "pdf", regions },
+					},
+					parent,
+				),
+			);
+			// Left while its text was read, the element is no longer saved by `useCollectedPieces`.
+			saveCollectedPieces(
+				parent,
+				selectCollectedPiecesOf(store.getState(), parent),
+			);
+			onPassageTaken(
+				Math.max(...pages.map(({ pageIndex }) => pageIndex)),
+			);
+		});
+	}, [selectedPages, selection, parent, dispatch, store, onPassageTaken]);
+	useEffect(
+		() =>
+			dispatch(
+				addListener({
+					actionCreator: collectedPiecesCommitted,
+					effect: () => selection.clear(),
+				}),
+			),
+		[dispatch, selection],
+	);
+
 	const items = useMemo<FloatingMenuBarItem[]>(
 		() => [
 			{ ...EXTRACT_BUTTON, onClick: handleCreateExtract },
+			{ ...COLLECT_BUTTON, onClick: handleCollect },
 			{ ...CLOZE_BUTTON, onClick: handleCreateCloze },
 			...(aiEnabled
 				? [
-						{
-							name: "add-ai-context-divider",
-							divider: true as const,
-						},
 						{
 							...ADD_AI_CONTEXT_BUTTON,
 							onClick: handleAddAiContext,
@@ -256,16 +314,25 @@ export default function PdfFloatingMenu({
 						{ ...AI_CARDS_BUTTON, onClick: handleAiCards },
 					]
 				: []),
-			{ name: "create-highlight-divider", divider: true },
+			{ name: "create-highlight-divider", divider: true, row: 2 },
 			{
 				...OPEN_HIGHLIGHT_BUTTON,
-				isVisible: !!highlightUnderSelection,
+				disabledReason: highlightUnderSelection
+					? undefined
+					: NO_HIGHLIGHT_REASON,
 				onClick: handleOpenHighlight,
 			},
 			{
 				...REMOVE_HIGHLIGHT_BUTTON,
-				isVisible: !!highlightUnderSelection,
+				disabledReason: highlightUnderSelection
+					? undefined
+					: NO_HIGHLIGHT_REASON,
 				onClick: handleRemoveHighlight,
+			},
+			{
+				section: true,
+				name: "collected-pieces",
+				Content: CollectedPiecesStrip,
 			},
 		],
 		[
@@ -274,6 +341,7 @@ export default function PdfFloatingMenu({
 			handleAiCards,
 			handleCreateExtract,
 			handleCreateCloze,
+			handleCollect,
 			highlightUnderSelection,
 			handleOpenHighlight,
 			handleRemoveHighlight,
@@ -283,10 +351,11 @@ export default function PdfFloatingMenu({
 	// This menu only mounts while text is selected, so its shortcuts can be global.
 	useAppHotkeys(
 		items.flatMap(item =>
-			!item.divider &&
+			isFloatingMenuBarButton(item) &&
 			item.shortcut &&
 			item.onClick &&
-			item.isVisible !== false
+			item.isVisible !== false &&
+			!item.disabledReason
 				? [[item.shortcut, item.onClick] satisfies AppHotkeyItem]
 				: [],
 		),
@@ -295,11 +364,16 @@ export default function PdfFloatingMenu({
 	return (
 		<Transition
 			mounted={opened}
-			transition={popTransition(above)}
+			transition={centeredFloatingMenuPop(above)}
 			duration={MOTION_DURATION_MS}
 			timingFunction={MOTION_EASING}>
 			{transitionStyles => (
-				<FloatingMenuBar items={items} style={transitionStyles} />
+				<FloatingMenuBar
+					items={items}
+					layout="rows"
+					above={above}
+					style={{ ...UNPLACED_MENU_STYLE, ...transitionStyles }}
+				/>
 			)}
 		</Transition>
 	);

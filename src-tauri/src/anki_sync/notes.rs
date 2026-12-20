@@ -13,6 +13,7 @@ use crate::assets::entities::asset::Asset;
 use crate::assets::value_objects::asset_id::{ASSET_SRC_PREFIX, AssetId};
 use crate::common::utils::html::escape_html_text;
 use crate::elements::entities::card::Card;
+use crate::elements::value_objects::card_sides::CardSides;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::meta::Meta;
 use crate::image_occlusion::entities::image_occlusion::ImageOcclusion;
@@ -108,17 +109,12 @@ pub fn anki_tags(tags: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub fn basic_note(
-    card: &Card,
-    front: String,
-    back: String,
-    deck: String,
-    tags: Vec<String>,
-) -> AnkiNote {
+pub fn basic_note(card: &Card, deck: String, tags: Vec<String>) -> AnkiNote {
+    let CardSides { front, back } = card.content.sides();
     AnkiNote {
         guid: card.meta.element_id.id().hyphenated().to_string(),
         notetype: AnkiNotetype::Basic,
-        fields: vec![front, back],
+        fields: vec![front.into(), back.into()],
         tags,
         deck,
         modified: card.meta.modified_at.timestamp(),
@@ -259,6 +255,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::elements::value_objects::card_content::CardContent;
     use crate::elements::value_objects::name_source::NameSource;
 
     fn meta(element_id: ElementId, name: &str, parent: Option<ElementId>) -> Meta {
@@ -281,8 +278,7 @@ mod tests {
     fn card(parent: Option<ElementId>) -> Card {
         Card {
             meta: meta(ElementId::Card(Uuid::new_v4()), "card", parent),
-            front: String::new(),
-            back: String::new(),
+            content: Default::default(),
         }
     }
 
@@ -628,23 +624,8 @@ mod tests {
         // Arrange
 
         let card = card(None);
-        let previous = sent(
-            &basic_note(
-                &card,
-                "front".into(),
-                "back".into(),
-                ROOT_DECK.into(),
-                Vec::new(),
-            ),
-            100,
-        );
-        let mut note = basic_note(
-            &card,
-            "front".into(),
-            "back".into(),
-            ROOT_DECK.into(),
-            vec!["verbs".into()],
-        );
+        let previous = sent(&basic_note(&card, ROOT_DECK.into(), Vec::new()), 100);
+        let mut note = basic_note(&card, ROOT_DECK.into(), vec!["verbs".into()]);
         note.modified = 50;
 
         // Act
@@ -663,13 +644,7 @@ mod tests {
     fn resolve_modified_unchanged_note_keeps_last_sent_time() {
         // Arrange
 
-        let mut note = basic_note(
-            &card(None),
-            "front".into(),
-            "back".into(),
-            ROOT_DECK.into(),
-            Vec::new(),
-        );
+        let mut note = basic_note(&card(None), ROOT_DECK.into(), Vec::new());
         note.modified = 50;
         let previous = sent(&note, 100);
 
@@ -687,13 +662,7 @@ mod tests {
     fn resolve_modified_never_sent_keeps_own_time() {
         // Arrange
 
-        let mut note = basic_note(
-            &card(None),
-            "front".into(),
-            "back".into(),
-            ROOT_DECK.into(),
-            Vec::new(),
-        );
+        let mut note = basic_note(&card(None), ROOT_DECK.into(), Vec::new());
         note.modified = 50;
 
         // Act
@@ -735,13 +704,11 @@ mod tests {
             mime_type: "image/svg+xml".into(),
             data: Vec::new(),
         };
-        let mut notes = vec![basic_note(
-            &card(None),
-            format!("<img src=\"{}\">", asset.id.src()),
-            String::new(),
-            ROOT_DECK.into(),
-            Vec::new(),
-        )];
+        let image_card = Card {
+            content: CardContent::basic(format!("<img src=\"{}\">", asset.id.src()), ""),
+            ..card(None)
+        };
+        let mut notes = vec![basic_note(&image_card, ROOT_DECK.into(), Vec::new())];
         let names = HashMap::from([(asset.id.as_str().to_string(), media_name(&asset))]);
 
         // Act

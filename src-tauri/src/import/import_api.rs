@@ -170,12 +170,7 @@ fn extract_pdf_html(
     let doc = PdfDocument::from_bytes(bytes)?;
     let page_count = doc.page_count()?;
 
-    let options = ConversionOptions {
-        include_images: true,
-        detect_headings: true,
-        include_form_fields: false,
-        ..Default::default()
-    };
+    let options = pdf_conversion_options();
 
     let mut html = String::new();
     let mut saw_text = false;
@@ -212,12 +207,38 @@ fn extract_pdf_html(
     })
 }
 
+/// One set of options for every PDF import path, so a page converts the same way in each.
+/// Ligatures are expanded so substring search finds "fi"/"fl", and tagged page chrome is dropped.
+fn pdf_conversion_options() -> ConversionOptions {
+    ConversionOptions {
+        include_images: true,
+        detect_headings: true,
+        include_form_fields: false,
+        expand_ligatures: true,
+        include_artifacts: false,
+        ..Default::default()
+    }
+}
+
 fn page_to_html(
     doc: &PdfDocument,
     page_index: usize,
     options: &ConversionOptions,
 ) -> Result<String, ApiError> {
-    Ok(doc.to_html(page_index, options)?)
+    Ok(wrap_page(page_index, &doc.to_html(page_index, options)?))
+}
+
+/// Gives a page the anchor pdf_oxide's links to it point to (`#page-N`, written only by `to_html_all`),
+/// and its footnotes ids of their own, as many PDFs restart their numbering on every page.
+fn wrap_page(page_index: usize, html: &str) -> String {
+    let number = page_index + 1;
+    let prefix = format!("p{number}-");
+    let html = html
+        .replace("id=\"fnref-", &format!("id=\"{prefix}fnref-"))
+        .replace("href=\"#fnref-", &format!("href=\"#{prefix}fnref-"))
+        .replace("id=\"fn-", &format!("id=\"{prefix}fn-"))
+        .replace("href=\"#fn-", &format!("href=\"#{prefix}fn-"));
+    format!("<div class=\"page\" id=\"page-{number}\">\n{html}</div>\n")
 }
 
 #[tauri::command]
@@ -238,11 +259,7 @@ pub async fn get_pdf_page_html(bytes_base64: String, page_index: u32) -> Result<
 
     tauri::async_runtime::spawn_blocking(move || {
         let doc = PdfDocument::from_bytes(bytes)?;
-        let options = ConversionOptions {
-            include_images: true,
-            ..Default::default()
-        };
-        page_to_html(&doc, page_index as usize, &options)
+        page_to_html(&doc, page_index as usize, &pdf_conversion_options())
     })
     .await
     .map_err(|e| ApiError::new(e.to_string()))?
@@ -468,19 +485,33 @@ mod tests {
 
         let doc =
             PdfDocument::from_bytes(fixture_bytes()).expect("expected the fixture PDF to parse");
-        let options = ConversionOptions {
-            include_images: true,
-            ..Default::default()
-        };
 
         // Act
 
-        let html = page_to_html(&doc, 0, &options)
+        let html = page_to_html(&doc, 0, &pdf_conversion_options())
             .ok()
             .expect("expected page_to_html to succeed");
 
         // Assert
 
         assert!(html.contains("Page 1 content"));
+    }
+
+    #[test]
+    fn wrap_page_footnotes_returns_page_anchor_and_footnote_ids_scoped_to_the_page() {
+        // Arrange
+
+        let html = r##"<p>Text<sup id="fnref-1"><a href="#fn-1">1</a></sup></p><p id="fn-1">Note <a href="#fnref-1">back</a></p>"##;
+
+        // Act
+
+        let actual = wrap_page(2, html);
+
+        // Assert
+
+        assert_eq!(
+            "<div class=\"page\" id=\"page-3\">\n<p>Text<sup id=\"p3-fnref-1\"><a href=\"#p3-fn-1\">1</a></sup></p><p id=\"p3-fn-1\">Note <a href=\"#p3-fnref-1\">back</a></p></div>\n",
+            actual
+        );
     }
 }

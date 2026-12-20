@@ -1,4 +1,5 @@
 import { NameSource } from "../../../types/elements/nameSource";
+import { CardContent } from "../../../types/elements/cardContent";
 import { ElementId } from "../../../types/elements/elementId";
 import { ReadingPosition } from "../../../types/elements/readingPosition";
 import { Tag } from "../../../types/elements/tag";
@@ -37,8 +38,7 @@ export interface ExtractResponseDto {
 
 export interface CardResponseDto {
 	meta: MetaResponseDto;
-	front: string;
-	back: string;
+	content: CardContent;
 }
 
 export type AnyElementDto =

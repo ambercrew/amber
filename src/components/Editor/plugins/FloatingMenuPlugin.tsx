@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	ComponentType,
+	ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
 	$getSelection,
@@ -10,7 +17,13 @@ import {
 } from "lexical";
 import { MantineColor } from "@mantine/core";
 import type { Placement, VirtualElement } from "@floating-ui/dom";
-import { isBackwardSelection, selectionEndRect } from "./selectionEndRect";
+import {
+	isBackwardSelection,
+	selectionEndRect,
+	TripleClickAnchor,
+	tripleClickAnchor,
+	tripleClickRect,
+} from "./selectionEndRect";
 import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import styles from "../Editor.module.css";
 import FloatingMenuBar, {
@@ -18,6 +31,8 @@ import FloatingMenuBar, {
 } from "../../FloatingMenuBar/FloatingMenuBar";
 import { floatingMenuPop } from "../../FloatingMenuBar/floatingMenuPop";
 import { useFloatingMenuPosition } from "../../FloatingMenuBar/useFloatingMenuPosition";
+import { useSelectionGesture } from "../../FloatingMenuBar/useSelectionGesture";
+import { useVisibleAreaElement } from "../../AppLayout/appLayoutContext";
 import { MOTION_EASING } from "../../../config/motion";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
 import { matchesShortcut } from "../../../commands/useAppHotkeys";
@@ -27,7 +42,7 @@ export interface FloatingMenuButton {
 	divider?: false;
 	name: string;
 	title: string;
-	label?: string;
+	label?: ReactNode;
 	showLabel?: boolean;
 	color?: MantineColor;
 	Icon: React.ComponentType<{ size?: number }>;
@@ -42,19 +57,39 @@ export interface FloatingMenuButton {
 	) => void;
 	isActive: (selection: RangeSelection) => boolean;
 	isVisible?: (selection: RangeSelection) => boolean;
+	/** Whether it applies to `selection`; when not, it stays in place greyed out, `disabledReason` as its tooltip. */
+	isEnabled?: (selection: RangeSelection) => boolean;
+	disabledReason?: string;
+	/** 1 for the main actions, 2 for the rest (`FloatingMenuBar`'s `rows` layout). */
+	row?: 1 | 2;
 }
 
 export interface FloatingMenuDivider {
 	divider: true;
 	name: string;
+	row?: 1 | 2;
 }
 
-export type FloatingMenuItem = FloatingMenuButton | FloatingMenuDivider;
+/** Content beside the buttons, as wide as the menu. */
+export interface FloatingMenuSection {
+	section: true;
+	name: string;
+	/** Told whether the menu sits above its selection. */
+	Content: ComponentType<{ above: boolean }>;
+}
 
-function isFloatingMenuDivider(
+export type FloatingMenuItem =
+	FloatingMenuButton | FloatingMenuDivider | FloatingMenuSection;
+
+function isFloatingMenuButton(
 	item: FloatingMenuItem,
-): item is FloatingMenuDivider {
-	return !!item.divider;
+): item is FloatingMenuButton {
+	return !("divider" in item && item.divider) && !("section" in item);
+}
+
+/** Tells selections apart, so an update that leaves the selection alone doesn't count as a new one. */
+function selectionKeyOf({ anchor, focus }: RangeSelection) {
+	return `${anchor.key}:${anchor.offset}-${focus.key}:${focus.offset}`;
 }
 
 interface Props {
@@ -104,6 +139,9 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 	const [visibleState, setVisibleState] = useState<Record<string, boolean>>(
 		{},
 	);
+	const [enabledState, setEnabledState] = useState<Record<string, boolean>>(
+		{},
+	);
 	const isEditorFocused = useIsEditorFocused();
 	const [isMenuFocused, setIsMenuFocused] = useState(false);
 	const [menuElement, setMenuElement] = useState<HTMLDivElement | null>(null);
@@ -113,7 +151,11 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 	const motionDuration = useMotionDuration();
 
 	// The selection the menu is placed against, re-measured on every placement as the page scrolls.
-	const anchorRef = useRef<{ range: Range; backward: boolean } | null>(null);
+	const anchorRef = useRef<{
+		range: Range;
+		backward: boolean;
+		tripleClick: TripleClickAnchor | null;
+	} | null>(null);
 	const [reference, setReference] = useState<VirtualElement | null>(null);
 	const coarsePointer = useIsCoarsePointer();
 	const [placement, setPlacement] = useState<Placement>("bottom");
@@ -122,54 +164,118 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 		floating: menuElement,
 		reference,
 		placement,
+		growing: buttons.some(btn => "section" in btn),
 	});
 
-	const hideMenu = useCallback(() => setIsOpen(false), []);
+	const { getOpenDelay, getTripleClick } = useSelectionGesture();
+	const visibleAreaElement = useVisibleAreaElement();
+	/** The selection the menu is open for or about to open for. */
+	const placedKeyRef = useRef<string | null>(null);
+	const pendingOpenRef = useRef<number | null>(null);
+	const cancelPendingOpen = useCallback(() => {
+		if (pendingOpenRef.current === null) return;
+		clearTimeout(pendingOpenRef.current);
+		pendingOpenRef.current = null;
+	}, []);
+	useEffect(() => cancelPendingOpen, [cancelPendingOpen]);
 
-	const calculatePosition = useCallback(() => {
-		const domSelection = getSelection();
-		// A double/triple click keeps the open menu in place, then moves it on release.
-		if (isPointerDown && isMultiClickRef.current && isOpen) return;
-		if (!menuElement || isPointerDown || !domSelection?.rangeCount) {
-			hideMenu();
-			return;
-		}
+	const hideMenu = useCallback(() => {
+		cancelPendingOpen();
+		setIsOpen(false);
+	}, [cancelPendingOpen]);
 
-		const range = domSelection.getRangeAt(0);
-		const backward = isBackwardSelection(domSelection, range);
-		anchorRef.current = { range, backward };
-		const root = editor.getRootElement() ?? undefined;
-		setReference(current =>
-			current?.contextElement === root
-				? current
-				: {
-						contextElement: root,
-						getBoundingClientRect: () => {
-							const anchor = anchorRef.current;
-							return anchor
-								? selectionEndRect(
-										anchor.range,
-										anchor.backward,
-									)
-								: new DOMRect();
+	const openAtSelection = useCallback(
+		(sameSelection: boolean) => {
+			const domSelection = getSelection();
+			if (!domSelection?.rangeCount) {
+				hideMenu();
+				return;
+			}
+			const range = domSelection.getRangeAt(0);
+			const backward = isBackwardSelection(domSelection, range);
+			const click = backward ? null : getTripleClick();
+			const visibleBottom =
+				visibleAreaElement?.getBoundingClientRect().bottom ??
+				window.innerHeight;
+			anchorRef.current = {
+				range,
+				backward,
+				// Kept for the same selection, as the page may have scrolled since the click.
+				tripleClick: sameSelection
+					? (anchorRef.current?.tripleClick ?? null)
+					: click && tripleClickAnchor(range, click, visibleBottom),
+			};
+			const root = editor.getRootElement() ?? undefined;
+			setReference(current =>
+				current?.contextElement === root
+					? current
+					: {
+							contextElement: root,
+							getBoundingClientRect: () => {
+								const anchor = anchorRef.current;
+								if (!anchor) return new DOMRect();
+								const { range, backward, tripleClick } = anchor;
+								return tripleClick
+									? tripleClickRect(range, tripleClick)
+									: selectionEndRect(range, backward);
+							},
 						},
-					},
-		);
-		// Away from the rest of the selection so it isn't covered, except on touch, where the
-		// menu stays above to clear the selection handles. It flips when scrolling leaves no room.
-		setPlacement(backward || coarsePointer ? "top" : "bottom");
-		setIsOpen(true);
-		position.update();
-	}, [
-		isPointerDown,
-		isMultiClickRef,
-		isOpen,
-		menuElement,
-		editor,
-		coarsePointer,
-		hideMenu,
-		position,
-	]);
+			);
+			// Away from the rest of the selection so it isn't covered, except on touch, where the
+			// menu stays above to clear the selection handles. It flips when scrolling leaves no room.
+			setPlacement(backward || coarsePointer ? "top" : "bottom");
+			setIsOpen(true);
+			position.update();
+		},
+		[
+			editor,
+			coarsePointer,
+			hideMenu,
+			position,
+			getTripleClick,
+			visibleAreaElement,
+		],
+	);
+
+	const calculatePosition = useCallback(
+		(selectionKey: string) => {
+			// A double/triple click keeps the open menu in place, then moves it on release.
+			if (isPointerDown && isMultiClickRef.current && isOpen) return;
+			if (!menuElement || isPointerDown) {
+				hideMenu();
+				return;
+			}
+			const sameSelection = selectionKey === placedKeyRef.current;
+			if (sameSelection && pendingOpenRef.current !== null) return;
+			placedKeyRef.current = selectionKey;
+			cancelPendingOpen();
+			if (isOpen && sameSelection) {
+				openAtSelection(true);
+				return;
+			}
+			const delay = getOpenDelay();
+			if (delay === 0) {
+				openAtSelection(false);
+				return;
+			}
+			// Out of the way while the selection is still being made.
+			setIsOpen(false);
+			pendingOpenRef.current = window.setTimeout(() => {
+				pendingOpenRef.current = null;
+				openAtSelection(false);
+			}, delay);
+		},
+		[
+			isPointerDown,
+			isMultiClickRef,
+			isOpen,
+			menuElement,
+			hideMenu,
+			cancelPendingOpen,
+			getOpenDelay,
+			openAtSelection,
+		],
+	);
 
 	const $handleSelectionChange = useCallback(() => {
 		if (
@@ -185,7 +291,8 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 			$isRangeSelection(selection) &&
 			!selection.anchor.is(selection.focus)
 		) {
-			if (!escapedRef.current) calculatePosition();
+			if (!escapedRef.current)
+				calculatePosition(selectionKeyOf(selection));
 		} else {
 			escapedRef.current = false;
 			hideMenu();
@@ -202,15 +309,20 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 
 				const newActive: Record<string, boolean> = {};
 				const newVisible: Record<string, boolean> = {};
+				const newEnabled: Record<string, boolean> = {};
 				for (const btn of buttons) {
-					if (isFloatingMenuDivider(btn)) continue;
+					if (!isFloatingMenuButton(btn)) continue;
 					newActive[btn.name] = btn.isActive(selection);
 					newVisible[btn.name] = btn.isVisible
 						? btn.isVisible(selection)
 						: true;
+					newEnabled[btn.name] = btn.isEnabled
+						? btn.isEnabled(selection)
+						: true;
 				}
 				setActiveState(newActive);
 				setVisibleState(newVisible);
+				setEnabledState(newEnabled);
 			});
 		});
 	}, [editor, $handleSelectionChange, buttons]);
@@ -226,7 +338,8 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 		return editor.registerCommand(
 			KEY_DOWN_COMMAND,
 			e => {
-				if (e.key === "Escape" && isOpen) {
+				const opening = pendingOpenRef.current !== null;
+				if (e.key === "Escape" && (isOpen || opening)) {
 					e.stopPropagation();
 					escapedRef.current = true;
 					hideMenu();
@@ -249,7 +362,7 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 			event => {
 				const button = buttons.find(
 					(btn): btn is FloatingMenuButton =>
-						!isFloatingMenuDivider(btn) &&
+						isFloatingMenuButton(btn) &&
 						!!btn.shortcut &&
 						matchesShortcut(btn.shortcut, event),
 				);
@@ -260,6 +373,8 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 					if (selection.isCollapsed() && !button.actsOnCaret)
 						return null;
 					if (button.isVisible && !button.isVisible(selection))
+						return null;
+					if (button.isEnabled && !button.isEnabled(selection))
 						return null;
 					return button.isActive(selection);
 				});
@@ -282,7 +397,7 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 	const popState = shouldShow ? pop.in : pop.out;
 
 	const items: FloatingMenuBarItem[] = buttons.map(btn => {
-		if (isFloatingMenuDivider(btn)) return btn;
+		if (!isFloatingMenuButton(btn)) return btn;
 		return {
 			name: btn.name,
 			title: btn.title,
@@ -291,8 +406,13 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 			color: btn.color,
 			Icon: btn.Icon,
 			shortcut: btn.shortcut,
+			row: btn.row,
 			isActive: activeState[btn.name] ?? false,
 			isVisible: visibleState[btn.name] ?? true,
+			disabledReason:
+				enabledState[btn.name] === false
+					? (btn.disabledReason ?? btn.title)
+					: undefined,
 			onClick: () =>
 				btn.onClick(editor, activeState[btn.name] ?? false, closeMenu),
 		};
@@ -302,6 +422,8 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 		<FloatingMenuBar
 			ref={setMenuElement}
 			items={items}
+			layout="rows"
+			above={!below}
 			className={styles["floating-menu"]}
 			style={{
 				transform: popState.transform,

@@ -1,13 +1,11 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createEditor } from "lexical";
 import RemoveHighlightModal from "../../../../features/ElementViewer/components/RemoveHighlightModal";
 import { PendingHighlightRemoval } from "../../../../features/ElementViewer/hooks/useElementViewerButtons";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 function makeRemoval(count: number): PendingHighlightRemoval {
 	return {
-		editor: createEditor(),
 		highlightIds: Array.from({ length: count }, (_, i) => `id-${i}`),
 		elementIds: Array.from({ length: count }, (_, i) => ({
 			type: "extract" as const,

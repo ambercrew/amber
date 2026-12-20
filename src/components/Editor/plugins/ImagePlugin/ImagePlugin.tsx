@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Alert } from "@mantine/core";
-import { WarningCircleIcon } from "@phosphor-icons/react";
+import { ErrorIcon } from "../../../../config/icons";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { readImage } from "@tauri-apps/plugin-clipboard-manager";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
@@ -114,7 +114,7 @@ export function ImagePlugin() {
 	return (
 		<Alert
 			color="red"
-			icon={<WarningCircleIcon />}
+			icon={<ErrorIcon />}
 			title="Couldn't store the image"
 			withCloseButton
 			onClose={clearErrorMessage}>

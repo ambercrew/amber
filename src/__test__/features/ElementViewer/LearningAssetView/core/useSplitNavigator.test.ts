@@ -87,6 +87,177 @@ describe("useSplitNavigator", () => {
 		vi.useRealTimers();
 	});
 
+	describe("holding the landing", () => {
+		let resize: () => void;
+		const disconnect = vi.fn();
+
+		beforeEach(() => {
+			vi.stubGlobal(
+				"ResizeObserver",
+				class {
+					constructor(callback: () => void) {
+						resize = callback;
+					}
+					observe = vi.fn();
+					disconnect = disconnect;
+				},
+			);
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		function renderHeld() {
+			const land = vi.fn<Land>();
+			const rendered = renderNavigator({
+				initial: { split: 2, block: 1 },
+				initialLand: land,
+				getContentRoot: () => makeRoot(3),
+			});
+			rendered.result.current.holdLandingRef(
+				document.createElement("div"),
+			);
+			return { ...rendered, land };
+		}
+
+		function finishOpening({ result }: ReturnType<typeof renderHeld>) {
+			act(() => {
+				result.current.notifySplitReady(2);
+				vi.runAllTimers();
+			});
+		}
+
+		it("Should land again as the opening did when the stack's height changes", () => {
+			// Arrange
+
+			const rendered = renderHeld();
+			finishOpening(rendered);
+
+			// Act
+
+			resize();
+
+			// Assert
+
+			expect(rendered.land).toHaveBeenCalledTimes(2);
+			expect(rendered.land).toHaveBeenLastCalledWith(
+				expect.any(HTMLElement),
+				null,
+				true,
+			);
+		});
+
+		it("Should not land when the stack's height changes before the opening has landed", () => {
+			// Arrange
+
+			const { land } = renderHeld();
+
+			// Act
+
+			resize();
+
+			// Assert
+
+			expect(land).not.toHaveBeenCalled();
+		});
+
+		it.each(["wheel", "pointerdown", "keydown"])(
+			"Should leave the view alone when the reader has acted with %s",
+			type => {
+				// Arrange
+
+				const rendered = renderHeld();
+				finishOpening(rendered);
+
+				// Act
+
+				window.dispatchEvent(new Event(type));
+				resize();
+
+				// Assert
+
+				expect(rendered.land).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it("Should not hold the landing when the reader acted before it", () => {
+			// Arrange
+
+			const rendered = renderHeld();
+			window.dispatchEvent(new Event("wheel"));
+			finishOpening(rendered);
+
+			// Act
+
+			resize();
+
+			// Assert
+
+			expect(rendered.land).toHaveBeenCalledTimes(1);
+		});
+
+		it("Should hold the latest landing when a navigation follows the opening", () => {
+			// Arrange
+
+			const rendered = renderHeld();
+			finishOpening(rendered);
+			const later = vi.fn<Land>();
+			act(() => rendered.result.current.navigate(2, later));
+
+			// Act
+
+			resize();
+
+			// Assert
+
+			expect(rendered.land).toHaveBeenCalledTimes(1);
+			expect(later).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	describe("opened", () => {
+		it("Should open only once the read point has been landed on when there is one", () => {
+			// Arrange
+
+			const root = makeRoot(3);
+			(root.children[1] as HTMLElement).scrollIntoView = vi.fn();
+			const { result } = renderNavigator({
+				initial: { split: 2, block: 1 },
+				getContentRoot: () => root,
+			});
+			const before = result.current.opened;
+
+			// Act
+
+			act(() => {
+				result.current.notifySplitReady(2);
+				vi.runAllTimers();
+			});
+
+			// Assert
+
+			expect(before).toBe(false);
+			expect(result.current.opened).toBe(true);
+		});
+
+		it.each([
+			["there is no read point", { split: 0, block: 0 }],
+			["the read point's split is gone", { split: 99, block: 3 }],
+		])("Should be open from the start when %s", (_case, initial) => {
+			// Arrange & Act
+
+			const { result } = renderNavigator({
+				initial,
+				getContentRoot: () => undefined,
+			});
+
+			// Assert
+
+			expect(result.current.opened).toBe(true);
+		});
+	});
+
 	describe("restore on open", () => {
 		it("Should not restore when the ready split is not the target split", () => {
 			// Arrange
@@ -137,7 +308,7 @@ describe("useSplitNavigator", () => {
 
 			// Assert
 
-			expect(initialLand).toHaveBeenCalledWith(root, null);
+			expect(initialLand).toHaveBeenCalledWith(root, null, true);
 			expect(scrollIntoView).not.toHaveBeenCalled();
 			expect(result.current.restoredRef.current).toBe(true);
 		});
@@ -334,7 +505,7 @@ describe("useSplitNavigator", () => {
 			// Assert
 
 			expect(landedEarly).toBe(0);
-			expect(laterLand).toHaveBeenCalledWith(root, null);
+			expect(laterLand).toHaveBeenCalledWith(root, null, true);
 			expect(restoreScroll).not.toHaveBeenCalled();
 		});
 
@@ -516,7 +687,7 @@ describe("useSplitNavigator", () => {
 			// Assert
 
 			expect(scrollTo).not.toHaveBeenCalled();
-			expect(land).toHaveBeenCalledWith(root, scrollElement);
+			expect(land).toHaveBeenCalledWith(root, scrollElement, false);
 		});
 
 		it("Should mark restored when a navigation replaced the pending restore before it landed", () => {

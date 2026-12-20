@@ -72,6 +72,7 @@ mod tests {
 
     fn block(seq: u32, block: u32, text: &str) -> LearningAssetBlock {
         LearningAssetBlock {
+            is_horizontal_rule: false,
             position: ReadingPosition { split: seq, block },
             heading_level: None,
             text: text.to_string(),

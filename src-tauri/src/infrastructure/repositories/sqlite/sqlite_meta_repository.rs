@@ -15,6 +15,7 @@ use crate::elements::value_objects::meta::Meta;
 use crate::elements::value_objects::name_source::NameSource;
 use crate::elements::value_objects::tree_entry::TreeEntry;
 use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
+use crate::infrastructure::repositories::sqlite::json_rows::parse_json_rows;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::meta_row::MetaRow;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::tag_row::TagRow;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::tree_entry_row::TreeEntryRow;
@@ -629,20 +630,16 @@ impl MetaRepository for SqliteMetaRepository {
     async fn get_tree_entries(&self) -> Result<Vec<TreeEntry>, RepositoryError> {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
-        let rows = sqlx::query_as!(
-            TreeEntryRow,
-            r#"SELECT
-                element_id as "element_id: _",
-                element_type,
-                name,
-                position as "position: _",
-                parent_id as "parent_id: _",
-                parent_type
+        let rows = sqlx::query_scalar!(
+            r#"SELECT json_group_array(json_array(
+                element_id, element_type, name, lower(hex(position)), parent_id, parent_type
+            )) as "rows!: String"
             FROM meta
             WHERE trashed_at IS NULL"#
         )
-        .fetch_all(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
+        let rows: Vec<TreeEntryRow> = parse_json_rows(&rows)?;
         Ok(rows.into_iter().map(Into::into).collect())
     }
 
@@ -782,17 +779,22 @@ impl MetaRepository for SqliteMetaRepository {
     async fn get_ids_ordered_by_priority(&self) -> Result<Vec<ElementId>, RepositoryError> {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
-        let rows = sqlx::query!(
-            r#"SELECT element_id as "element_id: uuid::fmt::Hyphenated", element_type
-               FROM meta
-               WHERE trashed_at IS NULL
-               ORDER BY priority"#
+        // Sorted in the subquery, as an ORDER BY inside the aggregate takes twice as long.
+        let rows = sqlx::query_scalar!(
+            r#"SELECT json_group_array(json_array(element_id, element_type)) as "rows!: String"
+               FROM (
+                   SELECT element_id, element_type
+                   FROM meta
+                   WHERE trashed_at IS NULL
+                   ORDER BY priority
+               )"#
         )
-        .fetch_all(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
+        let rows: Vec<(Uuid, String)> = parse_json_rows(&rows)?;
         Ok(rows
             .into_iter()
-            .map(|row| (row.element_id.into_uuid(), row.element_type).into_element_id())
+            .map(IntoElementIdExt::into_element_id)
             .collect())
     }
 

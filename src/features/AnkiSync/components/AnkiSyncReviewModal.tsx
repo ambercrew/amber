@@ -11,11 +11,7 @@ import {
 	Stack,
 	Text,
 } from "@mantine/core";
-import {
-	DownloadSimpleIcon,
-	UploadSimpleIcon,
-	WarningIcon,
-} from "@phosphor-icons/react";
+import { CautionIcon, DownloadIcon, UploadIcon } from "../../../config/icons";
 import { AnkiSyncPreviewDto } from "../../../api/ankiSync/dto/ankiSyncPreviewDto";
 import AppModal from "../../../components/AppModal/AppModal";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -120,7 +116,7 @@ function AnkiSyncReviewBody({ preview, missedCloudSync, onClose }: BodyProps) {
 			</Text>
 
 			<SyncDirection
-				icon={<DownloadSimpleIcon size={18} />}
+				icon={<DownloadIcon size={18} />}
 				title="From Anki to Amber">
 				<UpdatedCards
 					count={preview.cardsEditedInAnki}
@@ -173,7 +169,7 @@ function AnkiSyncReviewBody({ preview, missedCloudSync, onClose }: BodyProps) {
 			</SyncDirection>
 
 			<SyncDirection
-				icon={<UploadSimpleIcon size={18} />}
+				icon={<UploadIcon size={18} />}
 				title="From Amber to Anki">
 				<UpdatedCards
 					count={preview.cardsToUpdate}
@@ -225,7 +221,7 @@ function AnkiSyncReviewBody({ preview, missedCloudSync, onClose }: BodyProps) {
 			{missedCloudSync && Object.values(imports).some(Boolean) && (
 				<Alert
 					color="yellow"
-					icon={<WarningIcon />}
+					icon={<CautionIcon />}
 					title="Amber couldn’t sync first">
 					If another device of yours already imported these decks,
 					they’ll be imported twice. Sync Amber, then sync with Anki
@@ -236,7 +232,7 @@ function AnkiSyncReviewBody({ preview, missedCloudSync, onClose }: BodyProps) {
 			{(preview.cardsToTrash > 0 || preview.notesToDelete > 0) && (
 				<Alert
 					color="yellow"
-					icon={<WarningIcon />}
+					icon={<CautionIcon />}
 					title="Deletions will carry over">
 					<Stack gap={4}>
 						{preview.cardsToTrash > 0 && (
@@ -296,7 +292,7 @@ function FailedPreview({
 		<Stack gap="md">
 			<Alert
 				color="red"
-				icon={<WarningIcon />}
+				icon={<CautionIcon />}
 				title="Couldn’t read Anki">
 				{error}
 			</Alert>

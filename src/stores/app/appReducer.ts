@@ -20,7 +20,7 @@ export interface PublishedMark {
 	progress: number | null;
 }
 
-export type FocusTarget = "tree" | "aiChat" | "globalSearch";
+export type FocusTarget = "tree" | "aiChat" | "globalSearch" | "cardType";
 
 export interface AppState {
 	startedInitialStateLoading: boolean;
@@ -29,6 +29,7 @@ export interface AppState {
 	settingsModalOpened: boolean;
 	priorityModalOpened: boolean;
 	dueDateModalOpened: boolean;
+	splitIntoPartsModalOpened: boolean;
 	shortcutsModalOpened: boolean;
 	aiPromptLibraryModalOpened: boolean;
 	/** Bumped on each request to start a blank new prompt in the library, even while it's open. */
@@ -74,6 +75,7 @@ const initialState: AppState = {
 	settingsModalOpened: false,
 	priorityModalOpened: false,
 	dueDateModalOpened: false,
+	splitIntoPartsModalOpened: false,
 	shortcutsModalOpened: false,
 	aiPromptLibraryModalOpened: false,
 	aiPromptLibraryNewPromptRequest: 0,
@@ -132,6 +134,12 @@ const appSlice = createSlice({
 		},
 		closeDueDateModal: state => {
 			state.dueDateModalOpened = false;
+		},
+		openSplitIntoPartsModal: state => {
+			state.splitIntoPartsModalOpened = true;
+		},
+		closeSplitIntoPartsModal: state => {
+			state.splitIntoPartsModalOpened = false;
 		},
 		openShortcutsModal: state => {
 			state.shortcutsModalOpened = true;
@@ -257,6 +265,8 @@ export const {
 	closePriorityModal,
 	openDueDateModal,
 	closeDueDateModal,
+	openSplitIntoPartsModal,
+	closeSplitIntoPartsModal,
 	openShortcutsModal,
 	closeShortcutsModal,
 	openAiPromptLibraryModal,

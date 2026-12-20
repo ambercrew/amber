@@ -1,6 +1,7 @@
 import { createContext, RefObject, use } from "react";
 import { LearningAssetSplitMetaDto } from "../../../../types/elements/learningAssetSplitMetaDto";
 import { ReadingPosition } from "../../../../types/elements/readingPosition";
+import { ViewPosition } from "../../../../types/elements/viewPosition";
 import { ReadingAnchors } from "./useReadingAnchors";
 import { Navigate } from "./useSplitNavigator";
 import { OnViewportChange } from "./useViewportChange";
@@ -27,19 +28,29 @@ export interface ReaderCore {
 	navigate: Navigate;
 	/** `true` once the read point restore on open has landed; scrolling before then isn't the reader's. */
 	restoredRef: RefObject<boolean>;
+	/** Viewport y where the visible text starts, below the header while it's shown. */
+	getViewportTop: () => number;
 	/** Where the reader is: the caret, the right-clicked block and the top visible block, for "set here" actions. */
 	anchors: ReadingAnchors;
-	/** Calls back at most once a frame when what's at the viewport top may have changed: a scroll, or a split mounting after one settles. */
+	/** Calls back at most once a frame when what's at the viewport top may have changed: a scroll, the header showing or hiding, or a split mounting after a scroll settles. */
 	onViewportChange: OnViewportChange;
-	/** Calls back with a split's seq each time its edits have been saved; returns the unsubscribe. */
+	/** Where the reader is scrolled to, for `landOnViewPosition` to return there; `null` before a split is laid out. */
+	getViewPosition: () => ViewPosition | null;
+	/** Calls back with a split's seq and the content saved each time its edits have been; returns the unsubscribe. */
 	onSplitSaved: OnSplitSaved;
+	/** Whether split `seq`'s content couldn't be loaded, so its live editor is empty though the split isn't. */
+	hasSplitFailedToLoad: (seq: number) => boolean;
 	/** Whether the text is blurred, which the gutter markers follow. */
 	textBlurred: boolean;
 	/** Hides the text while any `owner` asks to; each owner releases its own request. */
 	blurText: (owner: string, blurred: boolean) => void;
+	/** Keeps splits `seqs` live wherever the reader scrolls, while `owner` needs their editors; `[]` releases them. */
+	keepMounted: (owner: string, seqs: readonly number[]) => void;
 }
 
-export type OnSplitSaved = (listener: (seq: number) => void) => () => void;
+export type OnSplitSaved = (
+	listener: (seq: number, content: string) => void,
+) => () => void;
 
 export const ReaderCoreContext = createContext<ReaderCore | null>(null);
 

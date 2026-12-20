@@ -12,6 +12,7 @@ use crate::elements::value_objects::learning_asset_split_content::LearningAssetS
 use crate::elements::value_objects::learning_asset_split_id::LearningAssetSplitId;
 use crate::elements::value_objects::learning_asset_split_meta::LearningAssetSplitMeta;
 use crate::elements::value_objects::learning_asset_split_text::LearningAssetSplitText;
+use crate::elements::value_objects::lexical_document::LexicalDocument;
 use crate::elements::value_objects::reading_position::ReadingPosition;
 
 #[async_trait]
@@ -34,7 +35,7 @@ pub trait LearningAssetRepository: Send + Sync {
     async fn get_split_content(
         &self,
         split_id: LearningAssetSplitId,
-    ) -> Result<String, RepositoryError>;
+    ) -> Result<LexicalDocument, RepositoryError>;
     /// Plain-text content of every split, ordered by `seq`. Used by find-in-page to
     /// search splits that aren't currently mounted (and so have no live editor).
     async fn get_split_texts(
@@ -58,21 +59,25 @@ pub trait LearningAssetRepository: Send + Sync {
         learning_asset_id: Uuid,
         seqs: RangeInclusive<u32>,
     ) -> Result<Vec<LearningAssetSplitContent>, RepositoryError>;
-    /// Where the highlight of `element_id`, an extract or card made from this learning asset, is.
-    async fn find_highlight(
+    /// Where the highlights of `element_id`, an extract or card made from this learning asset, are: the
+    /// first block in each split holding one, ordered by `seq`.
+    async fn find_highlights(
         &self,
         learning_asset_id: Uuid,
         element_id: Uuid,
+    ) -> Result<Vec<ReadingPosition>, RepositoryError>;
+    /// Where the block an imported in-document link points to is: the first block holding a node whose
+    /// `anchors` node state lists `anchor`, in the lowest `seq` holding one.
+    async fn find_anchor(
+        &self,
+        learning_asset_id: Uuid,
+        anchor: &str,
     ) -> Result<Option<ReadingPosition>, RepositoryError>;
     async fn update_content(
         &self,
         learning_asset_id: Uuid,
         split: LearningAssetSplit,
     ) -> Result<(), RepositoryError>;
-    /// Splits whose content still embeds a `data:image/` URI.
-    async fn find_split_ids_with_embedded_images(
-        &self,
-    ) -> Result<Vec<LearningAssetSplitId>, RepositoryError>;
     async fn update_read_point(
         &self,
         learning_asset_id: Uuid,

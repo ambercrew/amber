@@ -1,3 +1,4 @@
+import { CardType } from "../../../types/elements/cardType";
 import { ElementId } from "../../../types/elements/elementId";
 import { ElementNodeType } from "../../../types/elements/elementNodeType";
 import { ElementStatus } from "../../../types/study/elementStatus";
@@ -51,6 +52,13 @@ export interface ElementTypeFilter {
 	types: ElementNodeType[];
 }
 
+export interface CardTypeFilter {
+	id: string;
+	field: "cardType";
+	operator: SelectFilterOperator;
+	types: CardType[];
+}
+
 export interface PriorityFilter {
 	id: string;
 	field: "priority";
@@ -86,6 +94,7 @@ export type ElementFilter =
 	| DateFilter
 	| BibliographicalSourceFilter
 	| ElementTypeFilter
+	| CardTypeFilter
 	| PriorityFilter
 	| StudyProfileFilter
 	| DescendantOfFilter

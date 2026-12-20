@@ -12,15 +12,15 @@ import {
 	ThemeIcon,
 } from "@mantine/core";
 import { getHotkeyHandler, useClickOutside } from "@mantine/hooks";
-import {
-	ArrowCounterClockwiseIcon,
-	ArrowRightIcon,
-	CheckIcon,
-	XIcon,
-} from "@phosphor-icons/react";
 import { RecallSectionDto } from "../../../../../api/recall/dto/recallSectionDto";
 import AppTooltip from "../../../../../components/AppTooltip/AppTooltip";
-import { RecallIcon } from "../../../../../config/icons";
+import {
+	CloseIcon,
+	ConfirmIcon,
+	ProceedIcon,
+	RecallIcon,
+	RetryIcon,
+} from "../../../../../config/icons";
 import { SUBMIT_RECALL_SHORTCUT } from "../../../../../config/shortcuts";
 import {
 	RECALL_COLOR,
@@ -222,9 +222,7 @@ export default function RecallCheckpointCard({
 						<Button
 							size="compact-sm"
 							variant="subtle"
-							leftSection={
-								<ArrowCounterClockwiseIcon size="1em" />
-							}
+							leftSection={<RetryIcon size="1em" />}
 							onClick={() =>
 								update(state => setStatus(state, "shown"))
 							}>
@@ -236,7 +234,7 @@ export default function RecallCheckpointCard({
 								color="gray"
 								aria-label="Remove this checkpoint"
 								onClick={remove}>
-								<XIcon size="50%" />
+								<CloseIcon size="50%" />
 							</ActionIcon>
 						</AppTooltip>
 					</Group>
@@ -482,7 +480,7 @@ export default function RecallCheckpointCard({
 						<Button
 							variant="subtle"
 							color="gray"
-							leftSection={<XIcon size="1em" />}
+							leftSection={<CloseIcon size="1em" />}
 							onClick={cancelCurrentAttempt}>
 							Cancel try
 						</Button>
@@ -498,7 +496,7 @@ export default function RecallCheckpointCard({
 							{/* data-disabled rather than disabled, so the tooltip still shows its reason */}
 							<Button
 								variant="default"
-								leftSection={<CheckIcon size="1em" />}
+								leftSection={<ConfirmIcon size="1em" />}
 								data-disabled={!hasDraft || undefined}
 								aria-disabled={!hasDraft}
 								onClick={() => hasDraft && finish()}>
@@ -509,9 +507,7 @@ export default function RecallCheckpointCard({
 					{current.finished && !hidden && (
 						<Button
 							variant="default"
-							leftSection={
-								<ArrowCounterClockwiseIcon size="1em" />
-							}
+							leftSection={<RetryIcon size="1em" />}
 							onClick={retry}>
 							Try again
 						</Button>
@@ -531,7 +527,7 @@ export default function RecallCheckpointCard({
 									: undefined
 							}>
 							<Button
-								rightSection={<ArrowRightIcon size="1em" />}
+								rightSection={<ProceedIcon size="1em" />}
 								loading={pending}
 								data-disabled={!canSendFeedback || undefined}
 								aria-disabled={!canSendFeedback}

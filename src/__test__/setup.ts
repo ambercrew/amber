@@ -125,6 +125,10 @@ const localStorageMock = (() => {
 		removeItem: (key: string) => {
 			delete store[key];
 		},
+		key: (index: number) => Object.keys(store)[index] ?? null,
+		get length() {
+			return Object.keys(store).length;
+		},
 	};
 })();
 

@@ -1,14 +1,22 @@
+import { findClozes } from "../../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
 import { useHighlightCreatedHandler } from "../../../../features/ElementViewer/hooks/useHighlightCreatedHandler";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import {
 	createCardAction,
 	createExtractAction,
 } from "../../../../stores/elements/elementsActions";
+import { CreateCardDto } from "../../../../types/elements/createCardDto";
 import { ElementId } from "../../../../types/elements/elementId";
 import { HighlightCreatedPayload } from "../../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { type SerializedLexicalNodeTree } from "../../../../components/Editor/lexicalJsonConversion";
 
 vi.mock(import("../../../../stores/elements/elementsActions"));
+
+function clozeTextOf({ content }: CreateCardDto) {
+	if (content.type !== "cloze") throw new Error("Expected a cloze");
+	expect(content.extra).toBeNull();
+	return parseRoot(content.text);
+}
 
 const ELEMENT_ID: ElementId = { type: "learningAsset", id: "learningAsset-1" };
 function HookWrapper({
@@ -82,7 +90,26 @@ function collectByType(
 }
 
 describe("useHighlightCreatedHandler", () => {
-	it("Should create a card with a hidden cloze front and a plain-text back when color is blue", () => {
+	it("Should avoid creating another element when linking a selection to a saved collection", () => {
+		// Arrange
+		const handleHighlightCreated = renderHandler();
+
+		// Act
+		handleHighlightCreated({
+			id: "saved-extract",
+			existingElement: true,
+			selectionNodes: [paragraph([text("Passage")])],
+			fullNodes: [],
+			color: "yellow",
+			endBlockIndex: 0,
+		});
+
+		// Assert
+		expect(createExtractAction).not.toHaveBeenCalled();
+		expect(createCardAction).not.toHaveBeenCalled();
+	});
+
+	it("Should create a cloze card of the whole text hiding the highlighted part when color is blue", () => {
 		// Arrange
 
 		const handleHighlightCreated = renderHandler();
@@ -116,15 +143,10 @@ describe("useHighlightCreatedHandler", () => {
 			origin: { type: "inherited" },
 		});
 
-		const frontRoot = parseRoot(dto.front);
-		expect(collectText(frontRoot)).toBe("A Old B [...] C");
-		expect(collectByType(frontRoot, "highlight")).toHaveLength(0);
-		const frontClozes = collectByType(frontRoot, "cloze-hidden");
-		expect(frontClozes).toHaveLength(1);
-		expect(frontClozes[0].text).toBe("[...]");
-		expect(frontClozes[0].hiddenText).toBe("New Text");
-
-		expect(collectText(parseRoot(dto.back))).toBe("New Text");
+		const textRoot = clozeTextOf(dto);
+		expect(collectText(textRoot)).toBe("A Old B {{New Text}} C");
+		expect(collectByType(textRoot, "highlight")).toHaveLength(0);
+		expect(collectByType(textRoot, "cloze-hidden")).toHaveLength(0);
 	});
 
 	it("Should create an extract stripped of other highlights when color is not blue", () => {
@@ -160,7 +182,43 @@ describe("useHighlightCreatedHandler", () => {
 		expect(createCardAction).not.toHaveBeenCalled();
 	});
 
-	it("Should strip every other highlight from the cloze front and back when there is more than one", () => {
+	it("Should escape braces and :: so the highlighted part stays one cloze when they're written in it", () => {
+		// Arrange
+
+		const handleHighlightCreated = renderHandler();
+		const fullNodes = [
+			paragraph([
+				text("Use {{name}} and "),
+				highlight("new-id", "blue", [text("{{Vec::std}}")]),
+			]),
+		];
+
+		// Act
+
+		handleHighlightCreated({
+			id: "new-id",
+			selectionNodes: [text("{{Vec::std}}")],
+			fullNodes,
+			color: "blue",
+			endBlockIndex: 0,
+		});
+
+		// Assert
+
+		const written = collectText(
+			clozeTextOf(vi.mocked(createCardAction).mock.calls[0][0]),
+		);
+		expect(written).toBe(
+			String.raw`Use \{\{name\}\} and {{\{\{Vec\:\:std\}\}}}`,
+		);
+		expect(
+			findClozes(written).map(match =>
+				written.slice(match.answerStart, match.answerEnd),
+			),
+		).toEqual([String.raw`\{\{Vec\:\:std\}\}`]);
+	});
+
+	it("Should strip every other highlight from the cloze's text when there is more than one", () => {
 		// Arrange
 
 		const handleHighlightCreated = renderHandler();
@@ -201,18 +259,13 @@ describe("useHighlightCreatedHandler", () => {
 			origin: { type: "inherited" },
 		});
 
-		const frontRoot = parseRoot(dto.front);
-		expect(collectText(frontRoot)).toBe("First Second [...] Third");
-		expect(collectByType(frontRoot, "highlight")).toHaveLength(0);
-		const frontClozes = collectByType(frontRoot, "cloze-hidden");
-		expect(frontClozes).toHaveLength(1);
-		expect(frontClozes[0].text).toBe("[...]");
-		expect(frontClozes[0].hiddenText).toBe("New Text");
-
-		expect(collectText(parseRoot(dto.back))).toBe("Old New Text");
+		const textRoot = clozeTextOf(dto);
+		expect(collectText(textRoot)).toBe("First Second {{New Text}} Third");
+		expect(collectByType(textRoot, "highlight")).toHaveLength(0);
+		expect(collectByType(textRoot, "cloze-hidden")).toHaveLength(0);
 	});
 
-	it("Should unwrap a pre-existing cloze-hidden marker from the front and back when creating a new cloze card", () => {
+	it("Should unwrap a pre-existing cloze-hidden marker from the text when creating a new cloze card", () => {
 		// Arrange
 
 		const handleHighlightCreated = renderHandler();
@@ -250,16 +303,9 @@ describe("useHighlightCreatedHandler", () => {
 			origin: { type: "inherited" },
 		});
 
-		const frontRoot = parseRoot(dto.front);
-		expect(collectText(frontRoot)).toBe("Old Cloze [...]");
-		const frontClozes = collectByType(frontRoot, "cloze-hidden");
-		expect(frontClozes).toHaveLength(1);
-		expect(frontClozes[0].text).toBe("[...]");
-		expect(frontClozes[0].hiddenText).toBe("New Text");
-
-		expect(collectText(parseRoot(dto.back))).toBe(
-			"Before Old Cloze New Text",
-		);
+		const textRoot = clozeTextOf(dto);
+		expect(collectText(textRoot)).toBe("Old Cloze {{New Text}}");
+		expect(collectByType(textRoot, "cloze-hidden")).toHaveLength(0);
 	});
 
 	it("Should unwrap a pre-existing cloze-hidden marker from the extract content when creating a new extract", () => {

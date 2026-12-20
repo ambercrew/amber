@@ -13,7 +13,6 @@ export function newCardDto(
 			parent,
 			origin: { type: "custom" },
 		},
-		front: "",
-		back: "",
+		content: { type: "basic", front: "", back: "" },
 	};
 }
