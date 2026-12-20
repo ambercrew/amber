@@ -13,6 +13,7 @@ use crate::elements::services::priority_service::{PriorityError, PriorityInfo, P
 use crate::elements::value_objects::element_id::ElementId;
 use crate::infrastructure::repositories::sqlite::escape_like::escape_like;
 use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
+use crate::infrastructure::repositories::sqlite::json_rows::parse_json_rows;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::search_row::SearchRow;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::saved_searches::entities::saved_search_filter::{
@@ -55,13 +56,9 @@ impl SearchRepository for SqliteSearchRepository {
             let mut tx = self.tx.lock().await;
             let conn = tx.as_mut();
 
-            let rows: Vec<SearchRow> = query_builder
-                .build_query_as::<SearchRow>()
-                .fetch_all(&mut *conn)
-                .await?;
+            let rows = fetch_rows(&mut *conn, query_builder).await?;
 
-            let element_ids: Vec<Uuid> =
-                rows.iter().map(|row| row.element_id.into_uuid()).collect();
+            let element_ids: Vec<Uuid> = rows.iter().map(|row| row.element_id).collect();
             let tags_by_element_id = fetch_tag_names(conn, &element_ids).await?;
 
             (rows, tags_by_element_id)
@@ -69,7 +66,7 @@ impl SearchRepository for SqliteSearchRepository {
 
         let element_ids: Vec<_> = rows
             .iter()
-            .map(|row| (row.element_id.into_uuid(), row.element_type.clone()).into_element_id())
+            .map(|row| (row.element_id, row.element_type.clone()).into_element_id())
             .collect();
         let mut priority_by_element_id = self.priority_info_batch(&element_ids).await?;
 
@@ -84,7 +81,7 @@ impl SearchRepository for SqliteSearchRepository {
                 });
             results.push(ElementSearchResult {
                 tags: tags_by_element_id
-                    .remove(&row.element_id.into_uuid())
+                    .remove(&row.element_id)
                     .unwrap_or_default(),
                 element_id,
                 name: row.name,
@@ -108,14 +105,11 @@ impl SearchRepository for SqliteSearchRepository {
     ) -> Result<HashSet<ElementId>, RepositoryError> {
         let rows: Vec<SearchRow> = {
             let mut tx = self.tx.lock().await;
-            filtered_query(filters)
-                .build_query_as::<SearchRow>()
-                .fetch_all(tx.as_mut())
-                .await?
+            fetch_rows(tx.as_mut(), filtered_query(filters)).await?
         };
         let element_ids: Vec<ElementId> = rows
             .into_iter()
-            .map(|row| (row.element_id.into_uuid(), row.element_type).into_element_id())
+            .map(|row| (row.element_id, row.element_type).into_element_id())
             .collect();
 
         if !has_priority_filter(filters) {
@@ -149,10 +143,23 @@ impl SqliteSearchRepository {
     }
 }
 
-/// Live elements matching every filter except priority, which needs computed percentiles.
+/// Runs a `filtered_query`, whose subquery this closes; the aggregate keeps the subquery's order.
+async fn fetch_rows(
+    conn: &mut sqlx::SqliteConnection,
+    mut query_builder: QueryBuilder<Sqlite>,
+) -> Result<Vec<SearchRow>, RepositoryError> {
+    query_builder.push(")");
+    let rows: String = query_builder.build_query_scalar().fetch_one(conn).await?;
+    parse_json_rows(&rows)
+}
+
+/// Live elements matching every filter except priority, which needs computed percentiles. Left open for an
+/// ORDER BY and a LIMIT, then run by `fetch_rows`.
 fn filtered_query(filters: &[ElementFilter]) -> QueryBuilder<Sqlite> {
     let mut query_builder: QueryBuilder<Sqlite> = QueryBuilder::new(
-        r#"SELECT
+        r#"SELECT json_group_array(json_array(
+                element_id, element_type, name, strftime('%Y-%m-%dT%H:%M:%fZ', due)
+            )) FROM (SELECT
                 m.element_id as "element_id",
                 m.element_type as "element_type",
                 m.name as "name",
@@ -217,22 +224,23 @@ async fn fetch_tag_names(
     element_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Vec<String>>, RepositoryError> {
     let ids = ids_json(element_ids.iter().copied());
-    let rows = sqlx::query!(
-        r#"SELECT element_id as "element_id: Hyphenated", tag_id
-           FROM element_tags
-           WHERE element_id IN (SELECT value FROM json_each($1))
-           ORDER BY element_id, sort_index"#,
+    let rows = sqlx::query_scalar!(
+        r#"SELECT json_group_array(json_array(element_id, tag_id)) as "rows!: String"
+           FROM (
+               SELECT element_id, tag_id
+               FROM element_tags
+               WHERE element_id IN (SELECT value FROM json_each($1))
+               ORDER BY element_id, sort_index
+           )"#,
         ids
     )
-    .fetch_all(conn)
+    .fetch_one(conn)
     .await?;
+    let rows: Vec<(Uuid, String)> = parse_json_rows(&rows)?;
 
     let mut tags_by_element_id: HashMap<Uuid, Vec<String>> = HashMap::new();
-    for row in rows {
-        tags_by_element_id
-            .entry(row.element_id.into_uuid())
-            .or_default()
-            .push(row.tag_id);
+    for (element_id, tag) in rows {
+        tags_by_element_id.entry(element_id).or_default().push(tag);
     }
     Ok(tags_by_element_id)
 }

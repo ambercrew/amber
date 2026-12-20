@@ -237,7 +237,7 @@ A session ends only when its queue runs out or the user ends it (`enter-edit-mod
 
 ### Search Results
 
-`SearchResultsTable` (the Browser and `QueryBuilderModal`, which share `useElementSearch` and `useFilterOptions`) can list every element, so `SearchResultRows` virtualizes it with spacer rows, keeping it a real table. `useFocusedRow` keeps its focused row mounted, as it does in `TrashList`, which virtualizes the trash like the queue. Columns need fixed widths, or they'd shift as rows mount; `Table.ScrollContainer` is `type="native"` so `useVirtualListScroll` finds the outer scroll area. Pass id lists to SQLite through `ids_json`: a bind per id fails past 32,766 ids. `search_elements` sends tag names only, and `get_priority_info_batch` reads ids only, as both run on every search.
+`SearchResultsTable` (the Browser and `QueryBuilderModal`, which share `useElementSearch` and `useFilterOptions`) can list every element, so `SearchResultRows` virtualizes it with spacer rows, keeping it a real table. `useFocusedRow` keeps its focused row mounted, as it does in `TrashList`, which virtualizes the trash like the queue. Columns need fixed widths, or they'd shift as rows mount; `Table.ScrollContainer` is `type="native"` so `useVirtualListScroll` finds the outer scroll area. Pass id lists to SQLite through `ids_json`: a bind per id fails past 32,766 ids. Read a list that can hold every element (the tree, a search, the priority order) as one JSON value (`json_group_array`, `parse_json_rows`), as sqlx hands rows over one at a time, several times slower than SQLite finds them. `search_elements` sends tag names only, and `get_priority_info_batch` reads ids only, as both run on every search.
 
 ### Global Search
 

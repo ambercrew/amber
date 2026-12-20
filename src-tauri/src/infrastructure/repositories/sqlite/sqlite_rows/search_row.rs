@@ -1,9 +1,11 @@
 use chrono::{DateTime, Utc};
-use uuid::fmt::Hyphenated;
+use serde::Deserialize;
+use uuid::Uuid;
 
-#[derive(Debug, Clone, sqlx::FromRow)]
+/// Read as a JSON array, so its fields are in the query's column order.
+#[derive(Debug, Clone, Deserialize)]
 pub struct SearchRow {
-    pub element_id: Hyphenated,
+    pub element_id: Uuid,
     pub element_type: String,
     pub name: String,
     pub due: Option<DateTime<Utc>>,
