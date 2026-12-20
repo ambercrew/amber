@@ -25,7 +25,8 @@ pub fn auto_name(contents: &[&LexicalDocument], created_at: DateTime<Utc>) -> St
         })
 }
 
-fn truncate_to_words(text: &str) -> String {
+/// `text` cut to a name's length, back to its last whole word.
+pub fn truncate_to_words(text: &str) -> String {
     if text.chars().count() <= AUTO_NAME_MAX_LENGTH {
         return text.to_string();
     }

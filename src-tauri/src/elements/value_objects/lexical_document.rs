@@ -1,11 +1,13 @@
 mod anchor_locator;
 mod block_extractor;
+mod block_range;
 mod heading_extractor;
 mod highlight_locator;
 mod plain_text;
+mod source_detacher;
 mod top_level_blocks;
 
-use std::ops::Deref;
+use std::ops::{Deref, RangeInclusive};
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -16,11 +18,13 @@ use crate::elements::value_objects::learning_asset_block::LearningAssetBlock;
 use crate::elements::value_objects::learning_asset_heading::LearningAssetHeading;
 use anchor_locator::find_anchor_block;
 use block_extractor::extract_blocks;
+use block_range::blocks_in_range;
 use heading_extractor::extract_headings;
 use highlight_locator::find_highlight_block;
 /// For a node within a document, as when taking blocks out of one.
 pub(crate) use plain_text::is_blank_node;
 use plain_text::{node_plain_text, node_plain_text_hiding_clozes};
+use source_detacher::detach_from_source;
 use top_level_blocks::top_level_blocks;
 
 /// What an editor holds: a serialized Lexical editor state, stored and sent as its JSON text. Empty when
@@ -33,6 +37,18 @@ impl LexicalDocument {
     /// A document of these top-level blocks; empty when there are none.
     pub fn from_blocks(blocks: Vec<Value>) -> Self {
         Self(document(blocks))
+    }
+
+    /// A copy of the top-level blocks at each range of the document beside it, in order, belonging to a new
+    /// element: without highlights or image occlusions, as `$prepareCopiedContent` does in an editor.
+    pub fn copy_of_ranges<'a>(
+        ranges: impl IntoIterator<Item = (&'a LexicalDocument, RangeInclusive<u32>)>,
+    ) -> Self {
+        let blocks = ranges
+            .into_iter()
+            .flat_map(|(source, range)| blocks_in_range(source, range))
+            .collect();
+        Self::from_blocks(detach_from_source(blocks))
     }
 
     pub fn as_str(&self) -> &str {
@@ -126,6 +142,29 @@ impl From<LexicalDocument> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_of_ranges_several_documents_joins_their_blocks_in_order() {
+        // Arrange
+
+        let of = |texts: &[&str]| {
+            LexicalDocument::from_blocks(
+                texts
+                    .iter()
+                    .map(|text| serde_json::json!({"type": "paragraph", "text": text}))
+                    .collect(),
+            )
+        };
+        let (first, second) = (of(&["a", "b", "c"]), of(&["d", "e"]));
+
+        // Act
+
+        let actual = LexicalDocument::copy_of_ranges([(&first, 1..=2), (&second, 0..=0)]);
+
+        // Assert
+
+        assert_eq!(of(&["b", "c", "d"]), actual);
+    }
 
     #[test]
     fn plain_text_single_paragraph_returns_text() {

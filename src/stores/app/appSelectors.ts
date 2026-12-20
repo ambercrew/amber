@@ -21,6 +21,9 @@ export const selectIsPriorityModalOpened = (state: RootState) =>
 export const selectIsDueDateModalOpened = (state: RootState) =>
 	state.app.dueDateModalOpened;
 
+export const selectIsSplitIntoPartsModalOpened = (state: RootState) =>
+	state.app.splitIntoPartsModalOpened;
+
 export const selectIsShortcutsModalOpened = (state: RootState) =>
 	state.app.shortcutsModalOpened;
 

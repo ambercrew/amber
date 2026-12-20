@@ -85,6 +85,8 @@ use crate::elements::services::element_details_service::ElementDetailsService;
 use crate::elements::services::element_index_service::ElementIndexService;
 use crate::elements::services::element_move_service::ElementMoveService;
 use crate::elements::services::element_tree_service::ElementTreeService;
+use crate::elements::services::implementations::default_learning_asset_parts_service::DefaultLearningAssetPartsService;
+use crate::elements::services::learning_asset_parts_service::LearningAssetPartsService;
 use crate::elements::services::implementations::default_element_content_service::DefaultElementContentService;
 use crate::elements::services::implementations::default_element_creation_service::DefaultElementCreationService;
 use crate::elements::services::implementations::default_element_naming_service::DefaultElementNamingService;
@@ -499,6 +501,11 @@ pub async fn create_injector<R: tauri::Runtime>(
         injector,
         dyn ElementNamingService,
         DefaultElementNamingService
+    );
+    register_scope!(
+        injector,
+        dyn LearningAssetPartsService,
+        DefaultLearningAssetPartsService
     );
 
     // Bibliographical sources

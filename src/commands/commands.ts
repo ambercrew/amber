@@ -10,6 +10,7 @@ import {
 	openPriorityModal,
 	openShortcutsModal,
 	openSettingsModal,
+	openSplitIntoPartsModal,
 	openStudyProfileModal,
 	openStudySessionSettingsModal,
 } from "../stores/app/appReducer";
@@ -117,6 +118,7 @@ import {
 	SettingsIcon,
 	ShortcutsIcon,
 	SidebarIcon,
+	SplitIntoPartsIcon,
 	StudyModeIcon,
 	StudyProfilesIcon,
 	StudySessionSettingsIcon,
@@ -140,6 +142,7 @@ export const commandIds = [
 	"import",
 	"create-card",
 	"change-card-type",
+	"split-into-parts",
 	"open-priority",
 	"open-due-date",
 	"set-read-point",
@@ -315,6 +318,22 @@ export const commandsById: Record<CommandId, Command> = {
 		icon: createElement(CardElementIcon),
 		enabled: state => selectCurrentElement(state)?.type === "card",
 		execute: dispatch => dispatch(requestFocus("cardType")),
+	},
+	"split-into-parts": {
+		id: "split-into-parts",
+		group: "Elements",
+		label: "Split into parts…",
+		searchOnly: true,
+		icon: createElement(SplitIntoPartsIcon),
+		// A PDF kept as one has no stored text to split.
+		enabled: state => {
+			const element = selectCurrentElement(state);
+			return (
+				element?.type === "learningAsset" &&
+				element.data.type === "extracted"
+			);
+		},
+		execute: dispatch => dispatch(openSplitIntoPartsModal()),
 	},
 	"open-priority": {
 		id: "open-priority",

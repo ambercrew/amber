@@ -27,6 +27,11 @@ import { LearningAssetSplitTextDto } from "../../../types/elements/learningAsset
 import { AnyElementDto, MetaResponseDto } from "../dto/anyElementDto";
 import { ElementDetailsResponseDto } from "../dto/elementDetailsDto";
 import { NodeDto } from "../dto/nodeDto";
+import {
+	LearningAssetPartsPreviewRequestDto,
+	LearningAssetPartsPreviewResponseDto,
+} from "../dto/learningAssetPartsPreviewDto";
+import { SplitLearningAssetRequestDto } from "../dto/splitLearningAssetRequestDto";
 import { FindLearningAssetAnchorRequestDto } from "../dto/findLearningAssetAnchorRequestDto";
 import { NewElementPriorityDto } from "../dto/newElementPriorityDto";
 import { PriorityNeighborsResponseDto } from "../dto/priorityNeighborsDto";
@@ -88,6 +93,18 @@ export function getLearningAssetHeadings(
 	learningAssetId: string,
 ): Promise<LearningAssetHeadingDto[]> {
 	return invoke("get_learning_asset_headings", { learningAssetId });
+}
+
+export function previewLearningAssetParts(
+	dto: LearningAssetPartsPreviewRequestDto,
+): Promise<LearningAssetPartsPreviewResponseDto> {
+	return invoke("preview_learning_asset_parts", { dto });
+}
+
+export function splitLearningAsset(
+	dto: SplitLearningAssetRequestDto,
+): Promise<void> {
+	return invoke("split_learning_asset", { dto });
 }
 
 export function findLearningAssetHighlights(

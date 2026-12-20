@@ -196,11 +196,13 @@ mod tests {
     fn blocks() -> Vec<LearningAssetBlock> {
         vec![
             LearningAssetBlock {
+                is_horizontal_rule: false,
                 position: ReadingPosition { split: 1, block: 0 },
                 heading_level: Some(2),
                 text: "The forgetting curve".to_string(),
             },
             LearningAssetBlock {
+                is_horizontal_rule: false,
                 position: ReadingPosition { split: 1, block: 1 },
                 heading_level: None,
                 text: "He served as his own and only subject.".to_string(),
@@ -332,6 +334,7 @@ mod tests {
         // Arrange
 
         let long = vec![LearningAssetBlock {
+            is_horizontal_rule: false,
             position: ReadingPosition { split: 1, block: 0 },
             heading_level: None,
             text: "a".repeat(MAX_SECTION_CHARS + 10),

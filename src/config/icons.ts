@@ -3,6 +3,7 @@ import {
 	ArrowClockwiseIcon,
 	ArrowCounterClockwiseIcon,
 	ArrowLeftIcon,
+	ArrowLineUpIcon,
 	ArrowRightIcon,
 	ArrowSquareOutIcon,
 	ArrowUUpLeftIcon,
@@ -108,6 +109,7 @@ import {
 	SignOutIcon,
 	SlidersIcon,
 	SparkleIcon,
+	SplitVerticalIcon,
 	StackIcon,
 	StackPlusIcon,
 	StarIcon,
@@ -306,6 +308,10 @@ export const CreateCollectedExtractIcon = CheckIcon;
 export const RemoveHighlightIcon = EraserIcon;
 export const ClearReadPointIcon = EraserIcon;
 export const CaptureAreaIcon = CropIcon;
+/** Splitting a learning asset into parts, and joining a part with the one above it. */
+export const SplitIntoPartsIcon = SplitVerticalIcon;
+export const MergeUpIcon = ArrowLineUpIcon;
+export const SeparateIcon = ArrowCounterClockwiseIcon;
 export const RecalledIcon = CheckIcon;
 export const PartlyRecalledIcon = ExclamationMarkIcon;
 export const MissedIcon = XIcon;

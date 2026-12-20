@@ -113,6 +113,7 @@ function appStateFor(priorityModalOpened: boolean): AppState {
 		settingsModalOpened: false,
 		priorityModalOpened,
 		dueDateModalOpened: false,
+		splitIntoPartsModalOpened: false,
 		shortcutsModalOpened: false,
 		aiPromptLibraryModalOpened: false,
 		aiPromptLibraryNewPromptRequest: 0,

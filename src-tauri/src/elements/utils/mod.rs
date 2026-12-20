@@ -1,6 +1,9 @@
 pub mod auto_name;
+pub mod build_parts;
+pub mod chunk_blocks;
 pub mod cloze_answers;
 pub mod cloze_sides;
 pub mod cloze_syntax;
 pub mod lexical_json;
 pub mod occlusion_sides;
+pub mod part_starts;

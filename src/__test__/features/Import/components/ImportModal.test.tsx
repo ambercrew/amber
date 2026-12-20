@@ -103,6 +103,7 @@ async function renderOpenedModal(currentElement: AnyElementDto | null = null) {
 				settingsModalOpened: false,
 				priorityModalOpened: false,
 				dueDateModalOpened: false,
+				splitIntoPartsModalOpened: false,
 				shortcutsModalOpened: false,
 				aiPromptLibraryModalOpened: false,
 				aiPromptLibraryNewPromptRequest: 0,

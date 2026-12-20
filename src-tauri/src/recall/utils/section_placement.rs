@@ -314,6 +314,7 @@ mod tests {
 
     fn paragraph(split: u32, block: u32, text: &str) -> LearningAssetBlock {
         LearningAssetBlock {
+            is_horizontal_rule: false,
             position: position(split, block),
             heading_level: None,
             text: text.to_string(),
@@ -369,6 +370,7 @@ mod tests {
 
     fn heading(split: u32, block: u32, text: &str) -> LearningAssetBlock {
         LearningAssetBlock {
+            is_horizontal_rule: false,
             position: position(split, block),
             heading_level: Some(2),
             text: text.to_string(),

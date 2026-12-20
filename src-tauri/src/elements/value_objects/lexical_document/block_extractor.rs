@@ -2,6 +2,7 @@ use serde_json::Value;
 
 use super::plain_text::node_plain_text;
 use super::top_level_blocks::{heading_level, top_level_blocks};
+use crate::elements::utils::lexical_json::{HORIZONTAL_RULE_NODE_TYPE, type_of};
 use crate::elements::value_objects::learning_asset_block::LearningAssetBlock;
 use crate::elements::value_objects::reading_position::ReadingPosition;
 
@@ -17,6 +18,7 @@ pub(super) fn extract_blocks(seq: u32, content: &str) -> Vec<LearningAssetBlock>
         .enumerate()
         .filter_map(|(block, node)| {
             Some(LearningAssetBlock {
+                is_horizontal_rule: type_of(node) == HORIZONTAL_RULE_NODE_TYPE,
                 position: ReadingPosition {
                     split: seq,
                     block: u32::try_from(block).ok()?,
@@ -29,7 +31,7 @@ pub(super) fn extract_blocks(seq: u32, content: &str) -> Vec<LearningAssetBlock>
 }
 
 fn block_heading_level(node: &Value) -> Option<u8> {
-    if node.get("type").and_then(Value::as_str) != Some("heading") {
+    if type_of(node) != "heading" {
         return None;
     }
     node.get("tag")
@@ -59,11 +61,13 @@ mod tests {
         assert_eq!(
             vec![
                 LearningAssetBlock {
+                    is_horizontal_rule: false,
                     position: ReadingPosition { split: 3, block: 0 },
                     heading_level: Some(2),
                     text: "Title".to_string(),
                 },
                 LearningAssetBlock {
+                    is_horizontal_rule: false,
                     position: ReadingPosition { split: 3, block: 1 },
                     heading_level: None,
                     text: "One two".to_string(),
