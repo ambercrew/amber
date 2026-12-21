@@ -1,0 +1,23 @@
+name: "setup Android"
+description: "Installs Java, the Android SDK and the NDK, as every Android job needs the same versions"
+
+runs:
+  using: composite
+  steps:
+    - name: setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: setup Android SDK
+      uses: android-actions/setup-android@v4
+      with:
+        packages: "platform-tools"
+
+    - name: install NDK
+      shell: bash
+      run: |
+        sdkmanager "ndk;27.0.12077973"
+        echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> $GITHUB_ENV
+        echo "$ANDROID_SDK_ROOT/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH

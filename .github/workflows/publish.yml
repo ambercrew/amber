@@ -253,76 +253,27 @@ jobs:
       #     product-id: ${{ secrets.MS_STORE_PRODUCT_ID }}
       #     package-path: src-tauri/target/msix/*.msixbundle
 
+  build-android:
+    uses: ./.github/workflows/publish_build_android.yml
+    secrets: inherit
+
   publish-tauri-android:
-    needs: create-release
+    needs: [create-release, build-android]
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-
-      - name: setup node
-        uses: actions/setup-node@v5
+      - uses: actions/download-artifact@v8
         with:
-          node-version: lts/*
-
-      - name: setup Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-
-      - name: setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools"
-
-      - name: install NDK
-        run: sdkmanager "ndk;27.0.12077973"
-
-      - name: add NDK toolchain to PATH
-        run: |
-          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> $GITHUB_ENV
-          echo "$ANDROID_SDK_ROOT/ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
-
-      - name: install protoc
-        uses: taiki-e/install-action@v2
-        with:
-          tool: protoc
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: install frontend dependencies
-        run: npm ci
-
-      - name: setup Android signing
-        run: |
-          cd src-tauri/gen/android
-          echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}" > keystore.properties
-          echo "password=${{ secrets.ANDROID_KEY_PASSWORD }}" >> keystore.properties
-          base64 -d <<< "${{ secrets.ANDROID_KEY_BASE64 }}" > $RUNNER_TEMP/keystore.jks
-          echo "storeFile=$RUNNER_TEMP/keystore.jks" >> keystore.properties
-
-      - name: build Android APK and AAB
-        run: npm run android:build -- --apk --aab
+          name: android-release
+          path: android-release
 
       # Upload by release id: a draft has no tag yet, so tag lookups can miss it and create a duplicate release.
       - name: upload Android artifacts to release
         run: |
           repo="${{ github.repository }}"
           id="${{ needs.create-release.outputs.release_id }}"
-          for f in src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk \
-                   src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab; do
+          for f in android-release/*.apk android-release/*.aab; do
             name=$(basename "$f")
             # Replace an asset left by a previous run of this job.
             existing=$(gh api "repos/$repo/releases/$id/assets" --paginate \
@@ -345,7 +296,7 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: dev.amberapp.amber
-          releaseFiles: src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
+          releaseFiles: android-release/*.aab
           tracks: alpha
           releaseName: ${{ needs.create-release.outputs.version }}
           status: completed
