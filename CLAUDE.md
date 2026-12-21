@@ -12,6 +12,7 @@ Load the matching skill in `.claude/skills/` before working in its area:
 
 - `amber-coding-standards` — **always**, when writing or reviewing code: no global mutable state, few React contexts, built-ins first and ask before adding a dependency or custom replacement
 - `amber-ai` (AI assistant), `anki-sync` (Anki desktop sync), `learning-asset` (text reader view), `recall` (recall checkpoints)
+- `amber-website` — the website (amberapp.dev, its own repository) and what stays in step with it: the README, screenshots, store metadata and the privacy policy
 - `skill-creator` — when creating, changing or reviewing a skill, with the Amber rules in `amber-coding-standards`' "Writing skills"
 - `mantine-form`, `mantine-combobox`, `mantine-custom-components`, `vercel-react-best-practices`, `vitest`, `rust-best-practices`, `skill-creator` — third-party, installed with `npx skills` into `.agents/skills/` (symlinked here, pinned in `skills-lock.json`); update with `npx skills update -p`, don't edit them by hand
 

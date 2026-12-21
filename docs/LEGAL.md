@@ -4,79 +4,109 @@ Privacy Policy and Terms of Service for Amber
 
 ## Privacy Policy
 
-_Last updated: August 24, 2025_
+_Last updated: December 21, 2026_
 
-This privacy policy explains how Amber ("we," "us," or "our") collects, uses, and protects your personal data in compliance with regulations like the EU General Data Protection Regulation (GDPR).
+This privacy policy explains how Amber ("we," "us," or "our") collects, uses, and protects your personal data in compliance with regulations like the EU General Data Protection Regulation (GDPR). It covers the Amber app, its sync service and its website, amberapp.dev.
 
-### 1. What data do we collect?
+### 1. In short
 
-We collect the following personal identification information that you provide directly:
+- Amber works without an account. Your library then stays on your device, and we never receive it.
+- If you create an account, we store what's needed to run it and to sync your library between your devices.
+- We don't sell your data, show ads, or use analytics in the app or on the website.
 
-- First name
-- Last name
-- Email address
-- Username
-- Password (stored in a secure, hashed format)
+### 2. What data do we collect?
 
-**Learning and Usage Data:** Data generated from your activity within the App, such as your folder and files, reviews, and content within files.
+**Without an account**, we collect nothing. Your library is a database on your own device.
 
-### 2. How do we collect your data?
+**With an account**, we collect the following:
 
-You directly provide us with all of the data we collect when you:
+- First name, last name, email address and username
+- Your password, stored only in a secure, hashed form
+- If you sign in with Google: your name, email address and Google account ID, which Google gives us
+- Your sign-in sessions, so you stay signed in and can sign out everywhere
 
-- Register for an account in the App.
-- Use the App. To maintain your progress across devices, data is automatically synced. You have full control over this feature and can disable automatic sync or trigger manual sync at any time.
+**Your library, if you sync:** the content you sync between your devices, such as your texts, extracts, cards, tags, review history and synced settings.
 
-### 3. How will we use your data?
+**Server logs:** our servers record technical details of requests and account events (such as signing up or deleting an account), which can include your username, email address or IP address. We use them to keep the service working and secure.
 
-We collect and process your data so that we can:
+### 3. How do we collect your data?
 
-- **Manage your account and provide our service:** To create your account and authenticate you.
-- **Synchronize your data:** To ensure your learning progress and data are consistent and available across all devices where you are logged in.
-- Send you emails, including transactional service communications.
+You provide it when you register for an account, sign in with Google, or sync. You have full control over syncing: you can turn off syncing on start and close, and sync only when you ask for it.
 
-**Legal Basis for Processing (EU GDPR):** We process your personal data on the basis of performing our contract with you (Article 6(1)(b) GDPR) to provide the App's services. For any optional processing, we will ask for your clear consent.
+### 4. How do we use your data?
 
-### 4. How do we store your data?
+We use your data to:
 
-We securely store your data on our servers. All data in transit is protected using TLS encryption.
+- Create your account and sign you in
+- Keep your library the same on all your devices
+- Send you emails about your account, such as a verification code or a notice that it was deleted
+- Keep the service secure, and find and fix problems
 
-**Data Retention:** We retain your personal data for as long as your account is active. You can delete your account at any time via the App's settings. Upon account deletion, we will promptly remove your personal data from our primary production systems. Please note that some data may persist in our encrypted backup systems for a limited period before being automatically overwritten, as part of our standard disaster recovery procedures.
+**Legal basis (EU GDPR):** we process your personal data to perform our contract with you (Article 6(1)(b)), and server logs in our legitimate interest in running a secure, reliable service (Article 6(1)(f)). For any optional processing, we will ask for your clear consent.
 
-**Automatic Deletion Due to Inactivity:** To minimize unnecessary data retention, accounts with no sync activity for 6 consecutive months will be automatically deleted, along with all associated personal data. Upon deletion, your data will be removed in accordance with the erasure process described above. Please ensure you use the App regularly to avoid automatic deletion of your account.
+### 5. Services Amber connects to
 
-### 5. Marketing
+Some features send data from your device straight to another service, not through us. That service's own privacy policy then applies. All but the update check happen only when you use them:
+
+- **AI features** send your question and the text it concerns to the provider you choose: OpenAI, Google Gemini or OpenRouter, with your own API key. With Ollama, they go to the Ollama server you run. You can turn AI off in the settings.
+- **Importing a link** downloads that page and its images from the site it's on.
+- **Anki sync** talks to Anki on the same computer.
+- **Checking for updates** happens by itself on a computer, and asks GitHub for the latest version.
+
+### 6. Who processes data for us?
+
+We use these companies to run the service. They process data only on our behalf:
+
+- **Hetzner:** servers, storage and backups
+- **Lettermint:** sending account emails
+- **Grafana Labs:** server logs and performance monitoring
+
+If you sign in with Google, Google also processes your sign-in under its own privacy policy.
+
+### 7. Our website
+
+amberapp.dev sets no cookies and has no analytics. It's hosted on GitHub Pages, and your browser asks GitHub for Amber's latest version, so GitHub receives your IP address. The version is remembered in your browser until you close the tab.
+
+### 8. How do we store your data, and for how long?
+
+All data in transit is protected using TLS encryption.
+
+**Retention:** we keep your personal data for as long as your account is active. You can delete your account at any time in the app's settings, which removes your data from our live systems. Copies in our backups are overwritten within about 14 days.
+
+**Inactivity:** accounts with no sync activity for 6 consecutive months are automatically deleted, along with all their data. The library on your own device isn't affected.
+
+### 9. Marketing
 
 We do not use your personal data for direct marketing. If this changes in the future, we will first obtain your explicit opt-in consent and provide you with a clear way to opt out at any time.
 
-### 6. Data Breach Notification
+### 10. Data breach notification
 
 In the event of a personal data breach that poses a risk to your rights and freedoms, we will notify the relevant supervisory authority within 72 hours of becoming aware of it, as required by GDPR Article 33. Where the breach is likely to result in a high risk to you personally, we will also notify you directly without undue delay.
 
-### 7. What are your data protection rights?
+### 11. What are your data protection rights?
 
 Under the GDPR, you have the following rights:
 
-- **The right to access:** You can request copies of your personal data.
-- **The right to rectification:** You can request that we correct any information you believe is inaccurate.
-- **The right to erasure ("Right to be Forgotten"):** You can request that we erase your personal data. This can be done at any time by you directly through the account deletion function in the App.
-- **The right to restrict processing:** You can request that we restrict the processing of your personal data.
-- **The right to data portability:** You can request that we transfer your data to another organization or directly to you in a machine-readable format, under certain conditions.
-- **The right to object to processing:** You can object to our processing of your personal data.
+- **Access:** you can request copies of your personal data.
+- **Rectification:** you can ask us to correct information you believe is inaccurate.
+- **Erasure ("right to be forgotten"):** you can ask us to erase your personal data, or do it yourself at any time by deleting your account in the app.
+- **Restriction:** you can ask us to restrict the processing of your personal data.
+- **Portability:** you can ask us to transfer your data to another organization, or to you in a machine-readable format, under certain conditions.
+- **Objection:** you can object to our processing of your personal data.
 
-If you make a request, we have one month to respond. Please contact us using the details at the end of this policy to exercise any of these rights.
+If you make a request, we have one month to respond. You can also complain to your local data protection authority.
 
-### 8. Privacy policies of other websites
+### 12. Children
 
-Our App may contain links to other websites. This privacy policy applies only to our App.
+You must be at least 13 years old to create an account. If you are between 13 and 15, you need the consent of a parent or legal guardian where your country requires it.
 
-### 9. Changes to our privacy policy
+### 13. Changes to this policy
 
-We keep our privacy policy under regular review and will place any updates on this page or within the App.
+We keep this policy under regular review and place any updates on this page.
 
-### 10. How to contact us
+### 14. How to contact us
 
-If you have questions, wish to exercise your data rights, or have concerns about this privacy policy, please contact us via our [Discord community](https://discord.gg/krb7uWTQjt) or by opening an issue on [GitHub](https://github.com/ambercrew/amber/issues/new).
+For questions about this policy, or to exercise your rights, contact us through our [Discord community](https://discord.gg/krb7uWTQjt) or by opening an issue on [GitHub](https://github.com/ambercrew/amber/issues/new). Both are public, so leave personal details out and we'll arrange a private way to continue.
 
 ## Terms of Service
 

@@ -3,10 +3,10 @@
   <id>dev.amberapp.amber</id>
   
   <name>Amber</name>
-  <summary>Free, Open-source, AI-integrated learning app built around spaced repetition</summary>
+  <summary>Remember what you read, with incremental reading and flashcards</summary>
   
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>AGPL-3.0-only</project_license>
+  <project_license>MIT</project_license>
 
   <content_rating type="oars-1.1" />
 
@@ -26,27 +26,36 @@
   </supports>
 
   <releases>
-    <release version="1.6.0" date="2026-05-28">
-      <url type="details">https://github.com/ambercrew/amber/releases/tag/v1.6.0</url>
+    <release version="0.28.0" date="2026-12-20">
+      <url type="details">https://github.com/ambercrew/amber/releases/tag/v0.28.0</url>
     </release>
   </releases>
   
   <description>
     <p>
-    Distraction-free, minimalist yet powerful incremental learning — free and open source.
+    Amber is a free, open-source app for incremental reading. Keep the best parts of your articles, books and PDFs, turn them into flashcards, and review each one just before you'd forget it.
     </p>
+    <ul>
+      <li>Import PDFs, EPUBs, Word and Markdown files, web pages and Anki decks</li>
+      <li>Extract the passages worth keeping, still linked to where you found them</li>
+      <li>Turn them into cards, or let AI draft cards for you to approve</li>
+      <li>Review everything in one queue, ordered by priority and scheduled with FSRS</li>
+    </ul>
   </description>
   
   <launchable type="desktop-id">dev.amberapp.amber.desktop</launchable>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/ambercrew/amber/1610737b6f5d6ec122d4ef3debbe1adf7ae0f723/screenshots/screenshot1.svg</image>
+      <caption>An article with its extracts and cards in the sidebar</caption>
+      <image>https://raw.githubusercontent.com/ambercrew/amber/main/docs/screenshots/main.png</image>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/ambercrew/amber/1610737b6f5d6ec122d4ef3debbe1adf7ae0f723/screenshots/screenshot2.svg</image>
+      <caption>Turning a phrase into a card</caption>
+      <image>https://raw.githubusercontent.com/ambercrew/amber/main/docs/screenshots/cards.png</image>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/ambercrew/amber/1610737b6f5d6ec122d4ef3debbe1adf7ae0f723/screenshots/screenshot3.svg</image>
+      <caption>Reviewing the day's queue</caption>
+      <image>https://raw.githubusercontent.com/ambercrew/amber/main/docs/screenshots/review.png</image>
     </screenshot>
   </screenshots>
 </component>

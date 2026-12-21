@@ -2,10 +2,11 @@ name: amber
 base: core24
 title: Amber
 version: '1.0.0'
-license: AGPL-3.0
-summary: Distraction-free, minimalist yet powerful incremental learning — free and open source.
+license: MIT
+summary: Remember what you read, with incremental reading and flashcards
 description: |
-  Distraction-free, minimalist yet powerful incremental learning — free and open source.
+  Amber is a free, open-source app for incremental reading. Keep the best parts of your articles,
+  books and PDFs, turn them into flashcards, and review each one just before you'd forget it.
 website: https://amberapp.dev
 issues: https://github.com/ambercrew/amber/issues/new
 source-code: https://github.com/ambercrew/amber
