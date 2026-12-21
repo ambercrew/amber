@@ -347,7 +347,8 @@ jobs:
           packageName: dev.amberapp.amber
           releaseFiles: src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
           tracks: alpha
-          status: draft
+          releaseName: ${{ needs.create-release.outputs.version }}
+          status: completed
 
   update-latest-tag:
     needs: [create-release, publish-tauri, publish-tauri-android]
