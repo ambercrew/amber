@@ -39,3 +39,30 @@
 		color: var(--anchor-hover-color);
 	}
 }
+
+/* From `--scrollbar-*` in theme.ts: the browser's own scrollbars (modals, code blocks, text fields…)
+   look like `ScrollArea`'s. Touch keeps its overlay ones, which styling would replace. */
+@media not (pointer: coarse) {
+	::-webkit-scrollbar {
+		width: 0.75rem;
+		height: 0.75rem;
+	}
+
+	::-webkit-scrollbar-track,
+	::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+
+	::-webkit-scrollbar-thumb {
+		/* The transparent border is ScrollArea's padding, a fifth of the width. */
+		border: 0.15rem solid transparent;
+		border-radius: 0.75rem;
+		background-color: var(--scrollbar-thumb);
+		background-clip: padding-box;
+	}
+
+	::-webkit-scrollbar-thumb:hover,
+	::-webkit-scrollbar-thumb:active {
+		background-color: var(--scrollbar-thumb-hover);
+	}
+}

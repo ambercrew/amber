@@ -42,6 +42,8 @@ import { CollectedPiece } from "../../../types/elements/collectedPiece";
 const EXPANDED_STORAGE_KEY = "collected-pieces-expanded";
 // About four pieces of a line or two before the list scrolls; a menu with less room shrinks it further.
 const LIST_MAX_HEIGHT = "12.5rem";
+/** As thin as a dropdown's, which Mantine makes 4 px. */
+const SCROLLBAR_SIZE = 4;
 const PIECE_TEXT_ATTRIBUTE = "data-piece-text";
 
 /** A press anywhere on the strip, as the menu closes once the editor loses the focus. */
@@ -186,7 +188,7 @@ function PieceList({
 			<ScrollArea.Autosize
 				mah={LIST_MAX_HEIGHT}
 				overscrollBehavior="contain"
-				scrollbarSize={COMPACT_SPACING}
+				scrollbarSize={SCROLLBAR_SIZE}
 				style={{ minHeight: 0 }}
 				// Else the browser scrolls along with a moved piece.
 				viewportProps={{ style: { overflowAnchor: "none" } }}>

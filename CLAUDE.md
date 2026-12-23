@@ -38,6 +38,7 @@ Keep comments to one or two lines. If a comment needs more than that, the code l
 - In a toolbar, separate groups with a vertical `Divider` and keep its controls one size (the PDF toolbar's `ActionIcon size="lg"` with 18 px icons); an icon-only button there needs `AppTooltip`'s `touch`, as its label is otherwise unreachable on touch.
 - End a modal that's `fullScreenOnSmallScreen` with **`ModalActions`** (`src/components/AppModal/ModalActions.tsx`), which on a small screen makes its buttons full width and pins them to the bottom; the elements around it need `flex={1}` to reach the body's height.
 - Size with Mantine's scales, never pixel values: components' `size` (`sm`, `lg`…) and spacing tokens for padding, margins and gaps (a compact menu's tighter gaps are half of `xs`, `COMPACT_SPACING`); don't add sizes to the theme. Only icons take a number (`size={16}`); a dimension with no token (a menu's width) is a named rem constant.
+- Scrollbars come in two sizes: Mantine's 12 px, which `theme.css` also gives the browser's own, and 4 px in dropdowns and other small lists. The results table's is 10 px, its cells' padding, so it covers no text.
 - Avoid custom CSS. Use Mantine's built-in style props (`p`, `px`, `h`, `w`, `gap`, `justify`, `align`) and inline `style` objects only when Mantine props are insufficient. Do not create `.module.css` files for layout or cosmetic concerns that Mantine already covers.
 
 ## Commands

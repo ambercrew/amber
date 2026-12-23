@@ -337,6 +337,9 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		// Spotlight's gray-0 hover is 1.09:1 on the palette's near-white surface.
 		"--spotlight-hover-bg": "var(--mantine-color-gray-2)",
 		"--subtle-primary-color": "var(--mantine-color-amber-light-color)",
+		// The browser's own scrollbars, in the colors of Mantine's `ScrollArea`.
+		"--scrollbar-thumb": "rgba(0, 0, 0, 0.4)",
+		"--scrollbar-thumb-hover": "rgba(0, 0, 0, 0.5)",
 
 		// Mantine's stock teal is the one cool color here; green-8 is closest to the brand seed.
 		"--mantine-color-success": "var(--mantine-color-green-8)",
@@ -376,6 +379,8 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		// Amber softened a fifth toward dimmed text: full amber on every icon button is loud, halfway read khaki.
 		"--subtle-primary-color":
 			"color-mix(in srgb, var(--mantine-color-amber-4) 80%, var(--mantine-color-dimmed))",
+		"--scrollbar-thumb": "rgba(255, 255, 255, 0.4)",
+		"--scrollbar-thumb-hover": "rgba(255, 255, 255, 0.5)",
 		// amber-6 reads 3.4:1 on hovered rows; amber-5 clears 4.5:1 on them and 6.5:1 on the sidebar.
 		"--primary-text-color": "var(--mantine-color-amber-5)",
 
