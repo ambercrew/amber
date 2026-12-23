@@ -18,11 +18,14 @@ export function useSavedSearchList(enabled = true) {
 	const [savedSearches, setSavedSearches] = useState<
 		SavedSearchResponseDto[]
 	>([]);
+	const [loaded, setLoaded] = useState(false);
 
 	const refresh = useCallback(
 		() =>
 			callApi(listSavedSearches).then(result => {
-				if (result) setSavedSearches(result);
+				if (!result) return;
+				setSavedSearches(result);
+				setLoaded(true);
 			}),
 		[callApi],
 	);
@@ -50,6 +53,7 @@ export function useSavedSearchList(enabled = true) {
 	return {
 		savedSearches,
 		setSavedSearches,
+		loaded,
 		errorMessage,
 	};
 }

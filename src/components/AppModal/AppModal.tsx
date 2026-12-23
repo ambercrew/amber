@@ -9,6 +9,8 @@ import { safeAreaVerticalStyle } from "../../utils/safeArea";
 export type AppModalProps = Omit<ModalProps, "styles"> & {
 	/** Go full screen once the viewport is too small for a dialog. */
 	fullScreenOnSmallScreen?: boolean;
+	/** Always as tall as the window allows, for content that scrolls itself; it needs `flex={1}` to reach the bottom. */
+	fullHeight?: boolean;
 };
 
 /**
@@ -18,6 +20,7 @@ export type AppModalProps = Omit<ModalProps, "styles"> & {
 function AppModal({
 	fullScreen = false,
 	fullScreenOnSmallScreen = false,
+	fullHeight = false,
 	centered = true,
 	closeButtonProps,
 	closeOnEscape = true,
@@ -48,12 +51,16 @@ function AppModal({
 			closeOnEscape={false}
 			closeButtonProps={{ "aria-label": "Close", ...closeButtonProps }}
 			styles={
-				isFullScreen
+				isFullScreen || fullHeight
 					? {
-							// A full-screen column, so a body using `flex`/`mt="auto"` reaches the bottom; only the body
+							// A column as tall as the screen, so a body using `flex`/`mt="auto"` reaches the bottom; only the body
 							// scrolls, so the padding and header never pass under the status bar.
 							content: {
-								...safeAreaVerticalStyle(),
+								...(isFullScreen
+									? safeAreaVerticalStyle()
+									: {
+											height: "calc(100dvh - var(--modal-y-offset) * 2)",
+										}),
 								display: "flex",
 								flexDirection: "column",
 								overflow: "hidden",

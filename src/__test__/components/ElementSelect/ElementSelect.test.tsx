@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../test-utils/searchResultDefaults";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ElementSelect from "../../../components/ElementSelect/ElementSelect";
@@ -22,6 +23,7 @@ const RESULTS: SearchElementResultDto[] = [
 		priority: { position: 1, total: 2, percentile: 0 },
 		due: null,
 		tags: [],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 	{
 		type: "learningAsset",
@@ -30,6 +32,7 @@ const RESULTS: SearchElementResultDto[] = [
 		priority: { position: 2, total: 2, percentile: 100 },
 		due: null,
 		tags: [],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 ];
 

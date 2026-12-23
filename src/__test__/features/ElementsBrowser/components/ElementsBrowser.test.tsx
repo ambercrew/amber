@@ -1,11 +1,18 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { DEFAULT_COLUMNS } from "../../../../components/SearchResultsTable/searchResultColumns";
+import { ElementsBrowserState } from "../../../../stores/elementsBrowser/elementsBrowserReducer";
+import { SEARCH_RESULT_DEFAULTS } from "../../../test-utils/searchResultDefaults";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
 import userEvent from "@testing-library/user-event";
 import ElementsBrowser from "../../../../features/ElementsBrowser/components/ElementsBrowser";
 import { TagsFilter } from "../../../../api/savedSearches/dto/elementFilter";
 import { SearchElementResultDto } from "../../../../api/search/dto/searchElementResultDto";
 import { listBibliographicalSources } from "../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { listStudyProfiles } from "../../../../api/study/api/studyProfileApi";
-import { listSavedSearches } from "../../../../api/savedSearches/api/savedSearchesApi";
+import {
+	getSavedSearchFilters,
+	listSavedSearches,
+} from "../../../../api/savedSearches/api/savedSearchesApi";
 import { searchElements } from "../../../../api/search/api/searchApi";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import { DEFAULT_SEARCH_SORT } from "../../../../utils/searchSort";
@@ -33,6 +40,7 @@ const RESULTS: SearchElementResultDto[] = [
 		priority: { position: 1, total: 3, percentile: 90 },
 		due: null,
 		tags: [],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 	{
 		type: "extract",
@@ -41,6 +49,7 @@ const RESULTS: SearchElementResultDto[] = [
 		priority: { position: 2, total: 3, percentile: 50 },
 		due: null,
 		tags: [],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 	{
 		type: "card",
@@ -49,12 +58,29 @@ const RESULTS: SearchElementResultDto[] = [
 		priority: { position: 3, total: 3, percentile: 10 },
 		due: null,
 		tags: [],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 ];
 
-function render(memoryRouterProps?: { initialEntries: object[] }) {
-	return renderWithProviders(<ElementsBrowser />, {
-		memoryRouterProps,
+function render(
+	browser: Partial<ElementsBrowserState> = {},
+	page = <ElementsBrowser />,
+) {
+	return renderWithProviders(page, {
+		preloadedState: {
+			elementsBrowser: {
+				filters: [],
+				sort: DEFAULT_SEARCH_SORT,
+				columns: DEFAULT_COLUMNS,
+				loadedSavedSearchId: null,
+				selectedIds: [],
+				results: null,
+				scrollTop: 0,
+				rowMeasurements: [],
+				resets: 0,
+				...browser,
+			},
+		},
 	});
 }
 
@@ -71,7 +97,7 @@ describe("ElementsBrowser", () => {
 		vi.mocked(searchElements).mockResolvedValue(RESULTS);
 	});
 
-	it("Should render the page title and subtitle when mounted", async () => {
+	it("Should render the page title when mounted", async () => {
 		// Arrange, Act
 
 		render();
@@ -80,9 +106,6 @@ describe("ElementsBrowser", () => {
 
 		expect(
 			screen.getByRole("heading", { name: "Browser" }),
-		).toBeInTheDocument();
-		expect(
-			screen.getByText(/Search and filter every element/),
 		).toBeInTheDocument();
 		await waitFor(() => expect(searchElements).toHaveBeenCalled());
 	});
@@ -148,18 +171,9 @@ describe("ElementsBrowser", () => {
 
 		const user = userEvent.setup();
 		render({
-			initialEntries: [
-				{
-					pathname: "/browser",
-					state: {
-						elementsBrowser: {
-							filters: [TAGS_FILTER],
-							loadedSavedSearchId: null,
-							selectedIds: [],
-						},
-					},
-				},
-			],
+			filters: [TAGS_FILTER],
+			loadedSavedSearchId: null,
+			selectedIds: [],
 		});
 		await screen.findByText("Intro to calculus");
 		vi.mocked(searchElements).mockClear();
@@ -202,24 +216,96 @@ describe("ElementsBrowser", () => {
 		await waitFor(() => expect(checkbox).not.toBeChecked());
 	});
 
-	it("Should restore filters and selected rows from location state when mounted", async () => {
+	it("Should clear the selection when Escape is pressed after ticking a row", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render();
+		const checkbox = await screen.findByLabelText(
+			"Select Intro to calculus",
+		);
+		await user.click(checkbox);
+
+		// Act
+
+		await user.keyboard("{Escape}");
+
+		// Assert
+
+		expect(checkbox).not.toBeChecked();
+	});
+
+	it("Should clear the selection when Escape is pressed with nothing focused", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({ selectedIds: [{ type: "learningAsset", id: "asset-1" }] });
+		const checkbox = await screen.findByLabelText(
+			"Select Intro to calculus",
+		);
+
+		// Act
+
+		await user.keyboard("{Escape}");
+
+		// Assert
+
+		expect(checkbox).not.toBeChecked();
+	});
+
+	it("Should keep the selection when Escape closes a menu", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render(
+			{ selectedIds: [{ type: "learningAsset", id: "asset-1" }] },
+			// Real portals, which the test environment renders in place.
+			<MantineProvider env="default">
+				<ElementsBrowser />
+			</MantineProvider>,
+		);
+		const checkbox = await screen.findByLabelText(
+			"Select Intro to calculus",
+		);
+		await user.click(screen.getByRole("button", { name: "Actions" }));
+		const menuItem = await screen.findByText("Set priority");
+
+		// Act
+
+		// Not typed, as jsdom, which has no layout, can't focus the item.
+		fireEvent.keyDown(menuItem, { key: "Escape" });
+
+		// Assert
+
+		expect(checkbox).toBeChecked();
+	});
+
+	it("Should keep the selection when Escape is pressed in a text field", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({ selectedIds: [{ type: "learningAsset", id: "asset-1" }] });
+		const checkbox = await screen.findByLabelText(
+			"Select Intro to calculus",
+		);
+		screen.getByRole("combobox", { name: "Saved search" }).focus();
+
+		// Act
+
+		await user.keyboard("{Escape}");
+
+		// Assert
+
+		expect(checkbox).toBeChecked();
+	});
+
+	it("Should restore filters and selected rows from the store when mounted", async () => {
 		// Arrange, Act
 
 		render({
-			initialEntries: [
-				{
-					pathname: "/browser",
-					state: {
-						elementsBrowser: {
-							filters: [TAGS_FILTER],
-							loadedSavedSearchId: null,
-							selectedIds: [
-								{ type: "learningAsset", id: "asset-1" },
-							],
-						},
-					},
-				},
-			],
+			filters: [TAGS_FILTER],
+			loadedSavedSearchId: null,
+			selectedIds: [{ type: "learningAsset", id: "asset-1" }],
 		});
 
 		// Assert
@@ -251,23 +337,14 @@ describe("ElementsBrowser", () => {
 		);
 	});
 
-	it("Should search with the sort from location state when mounted", async () => {
+	it("Should search with the sort from the store when mounted", async () => {
 		// Arrange, Act
 
 		render({
-			initialEntries: [
-				{
-					pathname: "/",
-					state: {
-						elementsBrowser: {
-							filters: [],
-							loadedSavedSearchId: null,
-							selectedIds: [],
-							sort: { column: "priority", direction: "desc" },
-						},
-					},
-				},
-			],
+			filters: [],
+			loadedSavedSearchId: null,
+			selectedIds: [],
+			sort: { column: "priority", direction: "desc" },
 		});
 
 		// Assert
@@ -293,6 +370,7 @@ describe("ElementsBrowser", () => {
 				modifiedAt: "2026-01-01T00:00:00Z",
 				name: "Plants",
 				sort: null,
+				columns: null,
 			},
 		]);
 
@@ -302,11 +380,129 @@ describe("ElementsBrowser", () => {
 			window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
 		});
 		await user.click(
-			screen.getByRole("button", { name: /Untitled search/ }),
+			screen.getByRole("combobox", { name: "Saved search" }),
 		);
 
 		// Assert
 
 		expect(await screen.findByText("Plants")).toBeInTheDocument();
+	});
+
+	it("Should come back to the same search and selection when left and opened again", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { store, unmount } = render();
+		await user.click(
+			await screen.findByLabelText("Select Intro to calculus"),
+		);
+		await user.click(screen.getByRole("button", { name: "Due" }));
+		unmount();
+
+		// Act
+
+		renderWithProviders(<ElementsBrowser />, { store });
+
+		// Assert
+
+		expect(
+			await screen.findByLabelText("Select Intro to calculus"),
+		).toBeChecked();
+		expect(
+			screen.getByRole("columnheader", { name: "Due" }),
+		).toHaveAttribute("aria-sort", "ascending");
+	});
+
+	it("Should show the last results at once when opened again, then the new ones", async () => {
+		// Arrange
+
+		const { store, unmount } = render();
+		await screen.findByText("Intro to calculus");
+		unmount();
+		let finishSearch: (results: SearchElementResultDto[]) => void = vi.fn();
+		vi.mocked(searchElements).mockReturnValue(
+			new Promise(resolve => (finishSearch = resolve)),
+		);
+
+		// Act
+
+		renderWithProviders(<ElementsBrowser />, { store });
+		const before = screen.queryByText("Intro to calculus");
+		await act(async () => {
+			finishSearch([{ ...RESULTS[0], name: "Renamed meanwhile" }]);
+			await Promise.resolve();
+		});
+
+		// Assert
+
+		expect(before).not.toBeNull();
+		expect(screen.getByText("Renamed meanwhile")).toBeInTheDocument();
+		expect(screen.queryByText("Intro to calculus")).not.toBeInTheDocument();
+	});
+
+	it("Should drop selected elements when they no longer match", async () => {
+		// Arrange, Act
+
+		render({
+			selectedIds: [
+				{ type: "learningAsset", id: "asset-1" },
+				{ type: "card", id: "gone" },
+			],
+		});
+
+		// Assert
+
+		expect(await screen.findByText("1 of 3 selected")).toBeInTheDocument();
+	});
+
+	it("Should keep the filters as an unsaved search when the loaded saved search was deleted", async () => {
+		// Arrange
+
+		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
+
+		// Act
+
+		const { store } = render({
+			filters: [TAGS_FILTER],
+			loadedSavedSearchId: "deleted",
+		});
+		await screen.findByText("Intro to calculus");
+
+		// Assert
+
+		expect(
+			screen.getByRole("combobox", { name: "Saved search" }),
+		).toHaveValue("Unsaved search");
+		expect(store.getState().elementsBrowser.filters).toEqual([TAGS_FILTER]);
+	});
+
+	it("Should show a column and resolve its values when it's picked", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render();
+		await screen.findByText("Intro to calculus");
+		await user.click(screen.getByRole("button", { name: "Columns" }));
+
+		// Act
+
+		await user.click(
+			await screen.findByRole("menuitemcheckbox", {
+				name: "Study profile",
+			}),
+		);
+
+		// Assert
+
+		expect(
+			await screen.findByText("Study profile", { selector: "th *" }),
+		).toBeInTheDocument();
+		await waitFor(() =>
+			expect(searchElements).toHaveBeenLastCalledWith({
+				filters: [],
+				sort: DEFAULT_SEARCH_SORT,
+				includeStudyProfile: true,
+			}),
+		);
 	});
 });

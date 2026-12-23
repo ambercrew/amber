@@ -3,6 +3,7 @@ import { useDebouncedValue } from "@mantine/hooks";
 import { ElementFilter } from "../api/savedSearches/dto/elementFilter";
 import { searchElements } from "../api/search/api/searchApi";
 import { SearchElementResultDto } from "../api/search/dto/searchElementResultDto";
+import { STUDY_PROFILES_CHANGED_EVENT } from "../api/study/events/studyProfilesChangedEvent";
 import { SearchSortDto } from "../api/search/dto/searchSortDto";
 import { SEARCH_DEBOUNCE_MS } from "../components/ElementFilters/constants";
 import {
@@ -10,31 +11,59 @@ import {
 	ListenerType,
 } from "../managers/syncEventManager";
 import useApi from "./useApi";
+import { useTauriEvent } from "./useTauriEvent";
+
+/** Most searches finish sooner, so a loader would only flash. */
+const SLOW_SEARCH_MS = 500;
 
 /**
- * The elements matching `filters` (debounced) in `sort` order, searched again after a sync
- * or on `rerun`, and only while `enabled`.
+ * The elements matching `filters` (debounced) in `sort` order, searched again after a sync,
+ * a change to the study profiles or on `rerun`, and only while `enabled`. `includeStudyProfile` resolves each result's study profile.
+ * `initialResults`, from an earlier search, are shown until the first one here finishes.
  */
 export function useElementSearch(
 	filters: ElementFilter[],
 	sort: SearchSortDto,
-	enabled = true,
+	{
+		enabled = true,
+		includeStudyProfile = false,
+		initialResults = null,
+	}: {
+		enabled?: boolean;
+		includeStudyProfile?: boolean;
+		initialResults?: SearchElementResultDto[] | null;
+	} = {},
 ) {
 	const { callApi, errorMessage } = useApi();
-	const [results, setResults] = useState<SearchElementResultDto[]>([]);
-	const [debouncedFilters] = useDebouncedValue(filters, SEARCH_DEBOUNCE_MS);
+	const [results, setResults] = useState(initialResults ?? []);
+	const [loaded, setLoaded] = useState(initialResults !== null);
+	const [searching, setSearching] = useState(false);
+	const [searchingForLong] = useDebouncedValue(searching, SLOW_SEARCH_MS);
+	// A single change searches at once; only a burst, like typing, waits for its end.
+	const [debouncedFilters] = useDebouncedValue(filters, SEARCH_DEBOUNCE_MS, {
+		leading: true,
+	});
 	// Searches can resolve out of order; only the latest may publish results.
 	const latestSearchId = useRef(0);
 
 	const rerun = useCallback(() => {
 		if (!enabled) return Promise.resolve();
 		const searchId = ++latestSearchId.current;
-		return callApi(() =>
-			searchElements({ filters: debouncedFilters, sort }),
-		).then(found => {
-			if (found && searchId === latestSearchId.current) setResults(found);
+		return callApi(() => {
+			setSearching(true);
+			return searchElements({
+				filters: debouncedFilters,
+				sort,
+				...(includeStudyProfile && { includeStudyProfile }),
+			});
+		}).then(found => {
+			if (searchId !== latestSearchId.current) return;
+			setSearching(false);
+			if (!found) return;
+			setResults(found);
+			setLoaded(true);
 		});
-	}, [enabled, callApi, debouncedFilters, sort]);
+	}, [enabled, callApi, debouncedFilters, sort, includeStudyProfile]);
 
 	useEffect(() => {
 		void rerun();
@@ -53,5 +82,16 @@ export function useElementSearch(
 			);
 	}, [rerun]);
 
-	return { results, errorMessage, rerun };
+	// Deleting a profile or changing the default one changes which profile an element uses.
+	useTauriEvent(STUDY_PROFILES_CHANGED_EVENT, () => void rerun());
+
+	return {
+		results,
+		/** Whether `results` come from a search yet, rather than still being empty. */
+		loaded,
+		/** Whether a search is running and has been for a while. */
+		slow: searching && searchingForLong,
+		errorMessage,
+		rerun,
+	};
 }

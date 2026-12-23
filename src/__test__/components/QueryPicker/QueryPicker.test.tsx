@@ -25,6 +25,7 @@ const RUST: SavedSearchResponseDto = {
 	modifiedAt: "2026-01-01T00:00:00Z",
 	name: "Rust cards",
 	sort: { column: "name", direction: "desc" },
+	columns: null,
 };
 
 const NAME_FILTER = {
@@ -67,7 +68,7 @@ describe("QueryPicker", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Edit query" }));
+		await user.click(screen.getByRole("button", { name: "Set filters" }));
 
 		// Assert
 
@@ -89,9 +90,13 @@ describe("QueryPicker", () => {
 			type: "savedSearch",
 			savedSearchId: RUST.id,
 		});
-		await user.click(screen.getByRole("button", { name: "Edit query" }));
+		await user.click(screen.getByRole("button", { name: "Set filters" }));
 		const dialog = await screen.findByRole("dialog", { name: "Query" });
-		await within(dialog).findByRole("button", { name: /Rust cards/ });
+		await waitFor(() =>
+			expect(
+				within(dialog).getByRole("combobox", { name: "Saved search" }),
+			).toHaveValue("Rust cards"),
+		);
 
 		// Act
 
@@ -107,7 +112,7 @@ describe("QueryPicker", () => {
 		});
 	});
 
-	it("Should offer a new query when nothing is selected", () => {
+	it("Should offer the filters when nothing is selected", () => {
 		// Arrange, Act
 
 		render(null);
@@ -115,7 +120,7 @@ describe("QueryPicker", () => {
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: "New query" }),
+			screen.getByRole("button", { name: "Set filters" }),
 		).toBeInTheDocument();
 	});
 });

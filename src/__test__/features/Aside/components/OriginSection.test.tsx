@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../../test-utils/searchResultDefaults";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import OriginSection from "../../../../features/Aside/components/OriginSection";
@@ -45,6 +46,7 @@ describe("OriginSection", () => {
 				priority: { position: 1, total: 1, percentile: 0 },
 				due: null,
 				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
 			},
 		]);
 	});

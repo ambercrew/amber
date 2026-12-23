@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionIcon, Group } from "@mantine/core";
-import { AddIcon, EditIcon } from "../../config/icons";
+import { FilterIcon } from "../../config/icons";
 import { getSavedSearchFilters } from "../../api/savedSearches/api/savedSearchesApi";
 import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
 import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
@@ -9,13 +9,17 @@ import { SearchSortDto } from "../../api/search/dto/searchSortDto";
 import AppTooltip from "../AppTooltip/AppTooltip";
 import useApi from "../../hooks/useApi";
 import { fromSavedSearchFilterDtos } from "../../utils/savedSearchFilterDto";
+import {
+	knownColumns,
+	SearchResultColumn,
+} from "../SearchResultsTable/searchResultColumns";
 import { savedSearchSort } from "../../utils/searchSort";
 import QueryBuilderModal from "./QueryBuilderModal";
 import QuerySelect from "./QuerySelect";
 
 /**
- * A query dropdown with a button to build a new query or edit the current one, a saved search
- * included: the builder can save over it, as the Browser does.
+ * A query dropdown with a button to set the filters yourself, starting from the current query, a
+ * saved search included: the builder can save over it, as the Browser does.
  */
 export default function QueryPicker({
 	label,
@@ -41,26 +45,30 @@ export default function QueryPicker({
 					search => search.id === value.savedSearchId,
 				) ?? null)
 			: null;
-	const editing = customFilters !== null || savedSearch !== null;
-	const buttonLabel = editing ? "Edit query" : "New query";
 	const [queryModal, setQueryModal] = useState({
 		opened: false,
 		// Bumped on every open so the modal remounts with fresh state.
 		key: 0,
 		initialFilters: [] as ElementFilter[],
 		initialSort: undefined as SearchSortDto | undefined,
+		initialColumns: undefined as SearchResultColumn[] | undefined,
 		initialSavedSearchId: null as string | null,
 	});
 
 	function openQueryModal(
 		initialFilters: ElementFilter[],
-		saved?: { id: string; sort: SearchSortDto },
+		saved?: {
+			id: string;
+			sort: SearchSortDto;
+			columns: SearchResultColumn[];
+		},
 	) {
 		setQueryModal(current => ({
 			opened: true,
 			key: current.key + 1,
 			initialFilters,
 			initialSort: saved?.sort,
+			initialColumns: saved?.columns,
 			initialSavedSearchId: saved?.id ?? null,
 		}));
 	}
@@ -75,6 +83,7 @@ export default function QueryPicker({
 				openQueryModal(fromSavedSearchFilterDtos(dtos), {
 					id: savedSearch.id,
 					sort: savedSearchSort(savedSearch),
+					columns: knownColumns(savedSearch.columns),
 				});
 			}
 		});
@@ -93,18 +102,14 @@ export default function QueryPicker({
 					flex={1}
 					miw={0}
 				/>
-				<AppTooltip label={buttonLabel}>
+				<AppTooltip label="Set filters">
 					<ActionIcon
 						size="input-sm"
 						variant="default"
-						aria-label={buttonLabel}
+						aria-label="Set filters"
 						disabled={disabled}
 						onClick={handleOpen}>
-						{editing ? (
-							<EditIcon size={16} />
-						) : (
-							<AddIcon size={16} />
-						)}
+						<FilterIcon size={16} />
 					</ActionIcon>
 				</AppTooltip>
 			</Group>
@@ -113,6 +118,7 @@ export default function QueryPicker({
 				opened={queryModal.opened}
 				initialFilters={queryModal.initialFilters}
 				initialSort={queryModal.initialSort}
+				initialColumns={queryModal.initialColumns}
 				initialSavedSearchId={queryModal.initialSavedSearchId}
 				onClose={() =>
 					setQueryModal(current => ({ ...current, opened: false }))

@@ -16,7 +16,7 @@ interface PageTitleProps {
 	description?: string;
 }
 
-/** Heading of a top-level view (Home, a folder, the Browser), sized so the
+/** Heading of a top-level view (Home, a folder), sized so the
  * icon matches the title's cap height. */
 function PageTitle({ icon, title, description }: PageTitleProps) {
 	return (

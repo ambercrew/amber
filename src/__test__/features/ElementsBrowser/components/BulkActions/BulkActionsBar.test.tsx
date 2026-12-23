@@ -1,7 +1,14 @@
-import { notifications } from "@mantine/notifications";
+import { SEARCH_RESULT_DEFAULTS } from "../../../../test-utils/searchResultDefaults";
+import { notifications, Notifications } from "@mantine/notifications";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BulkActionsBar from "../../../../../features/ElementsBrowser/components/BulkActions/BulkActionsBar";
+import {
+	changeElementPriorities,
+	previewElementPriorities,
+	setElementPriorities,
+} from "../../../../../api/elements/api/elementsApi";
+import { PRIORITY_CHANGED } from "../../../../../types/events/priorityChangedEvent";
 import { setElementsStatus } from "../../../../../api/study/api/studyApi";
 import { StudyProfileDto } from "../../../../../api/study/dto/studyProfileDto";
 import { BibliographicalSourceResponseDto } from "../../../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
@@ -10,6 +17,7 @@ import { ElementId } from "../../../../../types/elements/elementId";
 import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../../../api/study/api/studyApi"));
+vi.mock(import("../../../../../api/elements/api/elementsApi"));
 
 const ELEMENT_ID: ElementId = { type: "learningAsset", id: "asset-1" };
 
@@ -19,6 +27,7 @@ const SELECTED_RESULT: SearchElementResultDto = {
 	priority: { position: 1, total: 1, percentile: 100 },
 	due: null,
 	tags: [],
+	...SEARCH_RESULT_DEFAULTS,
 };
 
 const PROFILE: StudyProfileDto = {
@@ -70,13 +79,11 @@ const SOURCE: BibliographicalSourceResponseDto = {
 };
 
 interface RenderProps {
-	selectedIds?: ElementId[];
 	selectedResults?: SearchElementResultDto[];
 	resultCount?: number;
 }
 
 function render({
-	selectedIds = [ELEMENT_ID],
 	selectedResults = [SELECTED_RESULT],
 	resultCount = 3,
 }: RenderProps = {}) {
@@ -84,15 +91,18 @@ function render({
 	const onActionComplete = vi.fn();
 
 	renderWithProviders(
-		<BulkActionsBar
-			selectedIds={selectedIds}
-			selectedResults={selectedResults}
-			resultCount={resultCount}
-			profiles={[PROFILE]}
-			sources={[SOURCE]}
-			onClearSelection={onClearSelection}
-			onActionComplete={onActionComplete}
-		/>,
+		<>
+			<Notifications />
+			<BulkActionsBar
+				selectedResults={selectedResults}
+				resultCount={resultCount}
+				searching={false}
+				profiles={[PROFILE]}
+				sources={[SOURCE]}
+				onClearSelection={onClearSelection}
+				onActionComplete={onActionComplete}
+			/>
+		</>,
 	);
 
 	return { onClearSelection, onActionComplete };
@@ -114,7 +124,7 @@ describe("BulkActionsBar", () => {
 	it("Should disable the Actions button when no elements are selected", () => {
 		// Arrange, Act
 
-		render({ selectedIds: [], selectedResults: [] });
+		render({ selectedResults: [] });
 
 		// Assert
 
@@ -138,7 +148,7 @@ describe("BulkActionsBar", () => {
 	it("Should use the singular label when there is one result and nothing is selected", () => {
 		// Arrange, Act
 
-		render({ selectedIds: [], selectedResults: [], resultCount: 1 });
+		render({ selectedResults: [], resultCount: 1 });
 
 		// Assert
 
@@ -148,14 +158,14 @@ describe("BulkActionsBar", () => {
 	it("Should show the total with All when every result is selected", () => {
 		// Arrange
 
-		const selectedIds: ElementId[] = [
-			ELEMENT_ID,
-			{ type: "extract", id: "extract-1" },
+		const selectedResults: SearchElementResultDto[] = [
+			SELECTED_RESULT,
+			{ ...SELECTED_RESULT, type: "extract", id: "extract-1" },
 		];
 
 		// Act
 
-		render({ selectedIds, resultCount: 2 });
+		render({ selectedResults, resultCount: 2 });
 
 		// Assert
 
@@ -302,7 +312,12 @@ describe("BulkActionsBar", () => {
 		const cardId: ElementId = { type: "card", id: "card-1" };
 		const show = vi.spyOn(notifications, "show");
 		const user = userEvent.setup();
-		render({ selectedIds: [ELEMENT_ID, cardId] });
+		render({
+			selectedResults: [
+				SELECTED_RESULT,
+				{ ...SELECTED_RESULT, ...cardId },
+			],
+		});
 
 		// Act
 
@@ -352,4 +367,56 @@ describe("BulkActionsBar", () => {
 			expect(onActionComplete).toHaveBeenCalled();
 		},
 	);
+
+	it("Should save the new priorities and put the old ones back when undone", async () => {
+		// Arrange
+
+		vi.mocked(previewElementPriorities).mockResolvedValue({
+			type: "fits",
+			first: [{ elementId: ELEMENT_ID, before: 80, after: 40 }],
+			hidden: 0,
+			last: [],
+			before: { from: 80, to: 80 },
+			after: { from: 40, to: 40 },
+			changesAnything: true,
+		});
+		// Not where the search had it: another element was created meanwhile.
+		vi.mocked(changeElementPriorities).mockResolvedValue([
+			{ elementId: ELEMENT_ID, position: 82 },
+		]);
+		const onPriorityChanged = vi.fn();
+		window.addEventListener(PRIORITY_CHANGED, onPriorityChanged);
+		const user = userEvent.setup();
+		const { onClearSelection } = render({
+			selectedResults: [
+				{
+					...SELECTED_RESULT,
+					priority: { position: 81, total: 101, percentile: 80 },
+				},
+			],
+		});
+		await openActionsMenu(user);
+		await user.click(await screen.findByText("Set priority"));
+		await user.click(await screen.findByText("Raise or lower"));
+
+		// Act
+
+		const apply = screen.getByRole("button", { name: "Apply" });
+		await waitFor(() => expect(apply).toBeEnabled());
+		await user.click(apply);
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+		// Assert
+
+		expect(changeElementPriorities).toHaveBeenCalledExactlyOnceWith({
+			elementIds: [ELEMENT_ID],
+			change: { type: "raise", percent: 50 },
+		});
+		expect(setElementPriorities).toHaveBeenCalledExactlyOnceWith({
+			placements: [{ elementId: ELEMENT_ID, position: 82 }],
+		});
+		expect(onClearSelection).toHaveBeenCalledOnce();
+		await waitFor(() => expect(onPriorityChanged).toHaveBeenCalledTimes(2));
+		window.removeEventListener(PRIORITY_CHANGED, onPriorityChanged);
+	});
 });

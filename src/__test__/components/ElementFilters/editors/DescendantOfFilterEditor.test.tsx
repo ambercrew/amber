@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../../test-utils/searchResultDefaults";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DescendantOfFilterEditor from "../../../../components/ElementFilters/editors/DescendantOfFilterEditor";
@@ -35,6 +36,7 @@ describe("DescendantOfFilterEditor", () => {
 				priority: { position: 1, total: 1, percentile: 0 },
 				due: null,
 				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
 			},
 		]);
 	});

@@ -11,6 +11,7 @@ const RUST: SavedSearchResponseDto = {
 	modifiedAt: "2026-01-01T00:00:00Z",
 	name: "Rust cards",
 	sort: null,
+	columns: null,
 };
 
 function render(value: StudyScopeDto | null, disabled = false) {
@@ -109,7 +110,7 @@ describe("StudyScopeSettings", () => {
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: "Edit query" }),
+			screen.getByRole("button", { name: "Set filters" }),
 		).toBeInTheDocument();
 		expect(
 			screen.getByDisplayValue("Custom query: Name contains Rust"),
@@ -127,7 +128,7 @@ describe("StudyScopeSettings", () => {
 			screen.getByLabelText("Study scope", { selector: "input" }),
 		).toBeDisabled();
 		expect(
-			screen.getByRole("button", { name: "New query" }),
+			screen.getByRole("button", { name: "Set filters" }),
 		).toBeDisabled();
 	});
 

@@ -44,6 +44,9 @@ export const GO_TO_MARK_3_SHORTCUT = "alt+3";
 export const OPEN_PRIORITY_SHORTCUT = "mod+shift+P";
 export const OPEN_DUE_DATE_SHORTCUT = "mod+shift+D";
 
+// Browser
+export const CLEAR_SELECTION_SHORTCUT = "Escape";
+
 // Study session
 export const TOGGLE_STUDY_SESSION_SHORTCUT = "mod+shift+L";
 export const RETURN_TO_STUDY_SESSION_SHORTCUT = "mod+shift+S";

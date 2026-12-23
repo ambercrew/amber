@@ -5,6 +5,8 @@ import {
 	getSavedSearchFilters,
 	listSavedSearches,
 } from "../../../../../api/savedSearches/api/savedSearchesApi";
+import { listBibliographicalSources } from "../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
+import { listStudyProfiles } from "../../../../../api/study/api/studyProfileApi";
 import { SavedSearchResponseDto } from "../../../../../api/savedSearches/dto/savedSearchResponseDto";
 import { searchContent } from "../../../../../api/search/api/searchApi";
 import { SearchContentResponseDto } from "../../../../../api/search/dto/searchContentResponseDto";
@@ -28,6 +30,7 @@ const RUST: SavedSearchResponseDto = {
 	modifiedAt: "2026-01-01T00:00:00Z",
 	name: "Rust cards",
 	sort: null,
+	columns: null,
 };
 
 const RESPONSE: SearchContentResponseDto = {
@@ -53,6 +56,8 @@ describe("GlobalSearchPanel", () => {
 	beforeEach(() => {
 		vi.mocked(searchContent).mockResolvedValue(RESPONSE);
 		vi.mocked(listSavedSearches).mockResolvedValue([RUST]);
+		vi.mocked(listStudyProfiles).mockResolvedValue([]);
+		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 	});
 
 	it("Should show the result count and each element's matches when a query is typed", async () => {
@@ -119,6 +124,34 @@ describe("GlobalSearchPanel", () => {
 			},
 		});
 	});
+
+	it.each([
+		["Biology, 2 matches", "Biology"],
+		["photosynth", "photosynth"],
+	])(
+		"Should show the whole text in a tooltip when the row '%s' is hovered",
+		async (name, tooltip) => {
+			// Arrange
+
+			const user = userEvent.setup();
+			renderWithProviders(<GlobalSearchPanel />);
+			await user.type(
+				screen.getByRole("textbox", { name: "Search in all elements" }),
+				"synth",
+			);
+			const row = await screen.findByRole("button", { name });
+
+			// Act
+
+			await user.hover(within(row).getByText(/^(Biology|photo)/));
+
+			// Assert
+
+			expect(await screen.findByRole("tooltip")).toHaveTextContent(
+				tooltip,
+			);
+		},
+	);
 
 	it("Should hide an element's matches when its row is clicked", async () => {
 		// Arrange
@@ -286,7 +319,7 @@ describe("GlobalSearchPanel", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "New query" }));
+		await user.click(screen.getByRole("button", { name: "Set filters" }));
 
 		// Assert
 
@@ -314,14 +347,27 @@ describe("GlobalSearchPanel", () => {
 		});
 		const user = userEvent.setup();
 		renderWithProviders(<GlobalSearchPanel />);
-		await user.click(screen.getByRole("button", { name: "New query" }));
+		await user.click(screen.getByRole("button", { name: "Set filters" }));
 		const dialog = await screen.findByRole("dialog", { name: "Query" });
-		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await user.click(
+			within(dialog).getByRole("button", {
+				name: "Saved search actions",
+			}),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", {
+				name: "Save current search",
+			}),
+		);
 		await user.type(
 			await screen.findByPlaceholderText("Search name"),
 			"Plants{Enter}",
 		);
-		await within(dialog).findByRole("button", { name: /Plants/ });
+		await waitFor(() =>
+			expect(
+				within(dialog).getByRole("combobox", { name: "Saved search" }),
+			).toHaveValue("Plants"),
+		);
 
 		// Act
 

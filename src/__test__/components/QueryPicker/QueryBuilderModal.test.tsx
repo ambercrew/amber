@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../test-utils/searchResultDefaults";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import QueryBuilderModal from "../../../components/QueryPicker/QueryBuilderModal";
@@ -30,6 +31,7 @@ const SAVED_SEARCH: SavedSearchResponseDto = {
 	modifiedAt: "2026-01-01T00:00:00Z",
 	name: "Rust",
 	sort: null,
+	columns: null,
 };
 
 function render(
@@ -68,14 +70,29 @@ describe("QueryBuilderModal", () => {
 
 		vi.mocked(listSavedSearches).mockResolvedValue([]);
 		const user = userEvent.setup();
-		const { onUse, onClose } = render();
-		await user.click(await screen.findByRole("button", { name: "Save" }));
+		const filter = createDefaultFilter("tags");
+		const { onUse, onClose } = render([filter]);
+		vi.mocked(getSavedSearchFilters).mockResolvedValue([
+			{ index: 0, filter },
+		]);
+		await user.click(
+			await screen.findByRole("button", { name: "Saved search actions" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", {
+				name: "Save current search",
+			}),
+		);
 		vi.mocked(listSavedSearches).mockResolvedValue([SAVED_SEARCH]);
 		await user.type(
 			await screen.findByPlaceholderText("Search name"),
 			"  Rust  {Enter}",
 		);
-		await screen.findByRole("button", { name: /Rust/ });
+		await waitFor(() =>
+			expect(
+				screen.getByRole("combobox", { name: "Saved search" }),
+			).toHaveValue("Rust"),
+		);
 
 		// Act
 
@@ -84,7 +101,10 @@ describe("QueryBuilderModal", () => {
 		// Assert
 
 		expect(createSavedSearch).toHaveBeenCalledWith(
-			expect.objectContaining({ name: "Rust", filters: [] }),
+			expect.objectContaining({
+				name: "Rust",
+				filters: [{ index: 0, filter }],
+			}),
 		);
 		expect(onUse).toHaveBeenCalledWith({
 			type: "savedSearch",
@@ -102,11 +122,16 @@ describe("QueryBuilderModal", () => {
 		]);
 		const user = userEvent.setup();
 		render([], SAVED_SEARCH_ID);
-		await screen.findByText("Edited");
+		await screen.findByRole("button", { name: /unsaved changes/ });
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Save" }));
+		await user.click(
+			screen.getByRole("button", { name: /unsaved changes/ }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Save changes" }),
+		);
 
 		// Assert
 
@@ -143,7 +168,7 @@ describe("QueryBuilderModal", () => {
 		const filter = createDefaultFilter("tags");
 		const user = userEvent.setup();
 		const { onUse } = render([filter], SAVED_SEARCH_ID);
-		await screen.findByText("Edited");
+		await screen.findByRole("button", { name: /unsaved changes/ });
 
 		// Act
 
@@ -168,6 +193,7 @@ describe("QueryBuilderModal", () => {
 				priority: { position: 1, total: 1, percentile: 0 },
 				due: null,
 				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
 			},
 		]);
 
@@ -226,5 +252,41 @@ describe("QueryBuilderModal", () => {
 					"[]",
 			),
 		).toEqual([[filter]]);
+	});
+
+	it("Should show the columns picked in the Browser when it lists results", async () => {
+		// Arrange
+
+		window.localStorage.setItem(
+			"browser.search",
+			JSON.stringify({ columns: ["lapses", "studyProfile"] }),
+		);
+		vi.mocked(searchElements).mockResolvedValue([
+			{
+				type: "card",
+				id: "card-1",
+				name: "Card one",
+				priority: { position: 1, total: 1, percentile: 0 },
+				due: null,
+				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
+			},
+		]);
+
+		// Act
+
+		render();
+		await screen.findByText("Card one");
+
+		// Assert
+
+		expect(
+			screen
+				.getAllByRole("columnheader")
+				.map(header => header.textContent),
+		).toEqual(["Name", "Lapses", "Study profile"]);
+		expect(searchElements).toHaveBeenCalledWith(
+			expect.objectContaining({ includeStudyProfile: true }),
+		);
 	});
 });

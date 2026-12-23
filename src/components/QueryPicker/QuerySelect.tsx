@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Select, SelectProps } from "@mantine/core";
-import { FilterIcon } from "../../config/icons";
+import AppTooltip from "../AppTooltip/AppTooltip";
 import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
 import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./useStudyScopeLabel";
 import { isSameQuery, useRecentCustomQueries } from "./useRecentCustomQueries";
 
+const PLACEHOLDER = "Everything";
 const CUSTOM = "custom";
 const SAVED_PREFIX = "saved:";
 const RECENT_PREFIX = "recent:";
@@ -30,6 +31,8 @@ type QuerySelectProps = Omit<SelectProps, "data" | "value" | "onChange"> & {
 	value: ElementScopeDto | null;
 	onChange: (value: ElementScopeDto | null) => void;
 	savedSearches: SavedSearchResponseDto[];
+	/** What to call a custom query, a recent one included, where its filters are shown beside it. */
+	customLabel?: string;
 };
 
 /** Picks a recent custom query or a saved search; cleared, it means everything. */
@@ -37,6 +40,7 @@ export default function QuerySelect({
 	value,
 	onChange,
 	savedSearches,
+	customLabel,
 	...selectProps
 }: QuerySelectProps) {
 	const label = useStudyScopeLabel(value, savedSearches);
@@ -45,10 +49,10 @@ export default function QuerySelect({
 	// A recent query is selected in its own group rather than listed on its own.
 	const recentIndex = useMemo(
 		() =>
-			customFilters
+			customFilters && !customLabel
 				? recents.findIndex(query => isSameQuery(query, customFilters))
 				: -1,
-		[recents, customFilters],
+		[recents, customFilters, customLabel],
 	);
 	const recentLabels = useCustomQueryLabels(recents);
 
@@ -67,7 +71,12 @@ export default function QuerySelect({
 
 	const data = [
 		...(customFilters && recentIndex === -1
-			? [{ value: CUSTOM, label: label ?? CUSTOM_QUERY_LABEL }]
+			? [
+					{
+						value: CUSTOM,
+						label: customLabel ?? label ?? CUSTOM_QUERY_LABEL,
+					},
+				]
 			: []),
 		// Named, deliberate choices first; recent unsaved queries are the fallback.
 		...(savedSearches.length > 0
@@ -94,18 +103,33 @@ export default function QuerySelect({
 			: []),
 	];
 
+	// The filters beside it already say what a named custom query is.
+	const fullName = customFilters && customLabel ? null : label;
+
 	return (
-		<Select
-			data={data}
-			value={toValue(value, label !== null, recentIndex)}
-			onChange={handleSelect}
-			allowDeselect={false}
-			searchable
-			clearable
-			placeholder="Everything"
-			nothingFoundMessage="No saved searches or recent queries"
-			leftSection={<FilterIcon size={16} />}
-			{...selectProps}
-		/>
+		// Disabled rather than left out, which would remount the field on picking.
+		<AppTooltip
+			label={fullName ?? PLACEHOLDER}
+			disabled={!fullName}
+			multiline
+			maw={320}>
+			<Select
+				data={data}
+				value={toValue(value, label !== null, recentIndex)}
+				onChange={handleSelect}
+				allowDeselect={false}
+				searchable
+				clearable
+				clearButtonProps={{
+					// Mantine hides it from the keyboard and screen readers, which have no other way to clear.
+					tabIndex: 0,
+					"aria-hidden": false,
+					"aria-label": "Clear search",
+				}}
+				placeholder={PLACEHOLDER}
+				nothingFoundMessage="No saved searches or recent queries"
+				{...selectProps}
+			/>
+		</AppTooltip>
 	);
 }

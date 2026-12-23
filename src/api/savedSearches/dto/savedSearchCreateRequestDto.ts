@@ -5,4 +5,5 @@ export interface SavedSearchCreateRequestDto {
 	name: string;
 	filters: SavedSearchFilterDto[];
 	sort: SearchSortDto;
+	columns: string[];
 }

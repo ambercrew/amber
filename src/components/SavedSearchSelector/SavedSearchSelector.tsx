@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
-import { Badge, Button, Group, Menu, Text } from "@mantine/core";
-import {
-	AddIcon,
-	CloseIcon,
-	DropdownIcon,
-	SavedSearchIcon,
-} from "../../config/icons";
+import { Group } from "@mantine/core";
 import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
 import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
 import {
 	createSavedSearch,
@@ -19,23 +14,29 @@ import {
 } from "../../api/savedSearches/api/savedSearchesApi";
 import { SearchSortDto } from "../../api/search/dto/searchSortDto";
 import { isLoadedSearchEdited } from "../../utils/isSavedSearchEdited";
+import {
+	knownColumns,
+	SearchResultColumn,
+} from "../SearchResultsTable/searchResultColumns";
 import { savedSearchSort } from "../../utils/searchSort";
 import {
 	fromSavedSearchFilterDtos,
 	toSavedSearchFilterDtos,
 } from "../../utils/savedSearchFilterDto";
-import SavedSearchMenuRow from "./SavedSearchMenuRow";
+import QuerySelect from "../QueryPicker/QuerySelect";
+import SavedSearchActionsMenu from "./SavedSearchActionsMenu";
 import { SAVED_SEARCHES_CHANGED } from "../../types/events/savedSearchesChangedEvent";
 import SaveSavedSearchModal from "./SaveSavedSearchModal";
 import RenameSavedSearchModal from "./RenameSavedSearchModal";
 import DeleteSavedSearchModal from "./DeleteSavedSearchModal";
-import AppTooltip from "../AppTooltip/AppTooltip";
 
 interface SavedSearchSelectorProps {
 	filters: ElementFilter[];
 	onFiltersChange: (filters: ElementFilter[]) => void;
 	sort: SearchSortDto;
 	onSortChange: (sort: SearchSortDto) => void;
+	columns: SearchResultColumn[];
+	onColumnsChange: (columns: SearchResultColumn[]) => void;
 	loadedSavedSearchId: string | null;
 	onLoadedSavedSearchIdChange: (id: string | null) => void;
 	/** The loaded saved search's stored filters, which "Edited" and Revert compare against. */
@@ -45,11 +46,14 @@ interface SavedSearchSelectorProps {
 	onSavedSearchesChange: (savedSearches: SavedSearchResponseDto[]) => void;
 }
 
+/** Picks the saved search or recent query the filters start from, beside a menu to save and manage it. */
 export default function SavedSearchSelector({
 	filters,
 	onFiltersChange,
 	sort,
 	onSortChange,
+	columns,
+	onColumnsChange,
 	loadedSavedSearchId,
 	onLoadedSavedSearchIdChange,
 	loadedFilters,
@@ -57,8 +61,8 @@ export default function SavedSearchSelector({
 	savedSearches,
 	onSavedSearchesChange,
 }: SavedSearchSelectorProps) {
-	const [menuOpened, setMenuOpened] = useState(false);
 	const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+	// Kept as they were when the modal opened, as the loaded one can change meanwhile.
 	const [renamingSearch, setRenamingSearch] =
 		useState<SavedSearchResponseDto | null>(null);
 	const [deletingSearch, setDeletingSearch] =
@@ -68,7 +72,13 @@ export default function SavedSearchSelector({
 		savedSearches.find(s => s.id === loadedSavedSearchId) ?? null;
 	const edited =
 		loadedSavedSearchId !== null &&
-		isLoadedSearchEdited(filters, sort, loadedFilters, loadedSavedSearch);
+		isLoadedSearchEdited(
+			filters,
+			sort,
+			columns,
+			loadedFilters,
+			loadedSavedSearch,
+		);
 
 	useEffect(() => {
 		if (!loadedSavedSearchId) return;
@@ -82,14 +92,33 @@ export default function SavedSearchSelector({
 		onSavedSearchesChange(list);
 	}
 
+	const scope: ElementScopeDto | null =
+		loadedSavedSearchId !== null
+			? { type: "savedSearch", savedSearchId: loadedSavedSearchId }
+			: filters.length > 0
+				? { type: "custom", filters }
+				: null;
+
+	function handlePick(picked: ElementScopeDto | null) {
+		if (picked?.type === "savedSearch") {
+			const savedSearch = savedSearches.find(
+				search => search.id === picked.savedSearchId,
+			);
+			if (savedSearch) void handleSelect(savedSearch);
+			return;
+		}
+		handleUnload();
+		onFiltersChange(picked?.filters ?? []);
+	}
+
 	async function handleSelect(savedSearch: SavedSearchResponseDto) {
 		const filterDtos = await getSavedSearchFilters(savedSearch.id);
 		const loaded = fromSavedSearchFilterDtos(filterDtos);
 		onLoadedSavedSearchIdChange(savedSearch.id);
 		onFiltersChange(loaded);
 		onSortChange(savedSearchSort(savedSearch));
+		onColumnsChange(knownColumns(savedSearch.columns));
 		setLoadedFilters(loaded);
-		setMenuOpened(false);
 	}
 
 	async function handleCreateNew(name: string) {
@@ -97,6 +126,7 @@ export default function SavedSearchSelector({
 			name,
 			filters: toSavedSearchFilterDtos(filters),
 			sort,
+			columns,
 		});
 		window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
 		await refresh();
@@ -109,6 +139,7 @@ export default function SavedSearchSelector({
 		await updateSavedSearchFilters(loadedSavedSearchId, {
 			filters: toSavedSearchFilterDtos(filters),
 			sort,
+			columns,
 		});
 		window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
 		await refresh();
@@ -117,13 +148,14 @@ export default function SavedSearchSelector({
 
 	function handleRevert() {
 		if (loadedFilters) onFiltersChange(loadedFilters);
-		if (loadedSavedSearch) onSortChange(savedSearchSort(loadedSavedSearch));
+		if (!loadedSavedSearch) return;
+		onSortChange(savedSearchSort(loadedSavedSearch));
+		onColumnsChange(knownColumns(loadedSavedSearch.columns));
 	}
 
-	function handleClear() {
+	function handleUnload() {
 		onLoadedSavedSearchIdChange(null);
 		setLoadedFilters(null);
-		setMenuOpened(false);
 	}
 
 	async function handleRename(
@@ -144,8 +176,8 @@ export default function SavedSearchSelector({
 		onLoadedSavedSearchIdChange(duplicated.id);
 		onFiltersChange(loaded);
 		onSortChange(savedSearchSort(duplicated));
+		onColumnsChange(knownColumns(duplicated.columns));
 		setLoadedFilters(loaded);
-		setMenuOpened(false);
 	}
 
 	async function handleDelete(savedSearch: SavedSearchResponseDto) {
@@ -153,100 +185,39 @@ export default function SavedSearchSelector({
 		window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
 		await refresh();
 		if (loadedSavedSearchId === savedSearch.id) {
-			onLoadedSavedSearchIdChange(null);
-			setLoadedFilters(null);
+			handleUnload();
 		}
 	}
 
 	return (
 		<>
-			<Group gap="xs" wrap="nowrap" justify="space-between">
-				<Menu
-					opened={menuOpened}
-					onChange={setMenuOpened}
-					position="bottom-start"
-					width={280}
-					withinPortal
-					returnFocus={
-						!renamingSearch && !deletingSearch && !isSaveModalOpen
+			<Group gap={4} wrap="nowrap">
+				<QuerySelect
+					size="xs"
+					aria-label="Saved search"
+					value={scope}
+					onChange={handlePick}
+					savedSearches={savedSearches}
+					customLabel="Unsaved search"
+				/>
+				<SavedSearchActionsMenu
+					loaded={loadedSavedSearch !== null}
+					edited={edited}
+					modalOpened={
+						isSaveModalOpen ||
+						renamingSearch !== null ||
+						deletingSearch !== null
 					}
-					closeOnItemClick={false}>
-					<Menu.Target>
-						<AppTooltip
-							label={
-								loadedSavedSearch?.name ?? "Untitled search"
-							}>
-							<Button
-								variant="default"
-								leftSection={<SavedSearchIcon size={16} />}
-								rightSection={<DropdownIcon size={14} />}>
-								<Group gap={6} wrap="nowrap">
-									<Text truncate maw={200}>
-										{loadedSavedSearch?.name ??
-											"Untitled search"}
-									</Text>
-									{edited && (
-										<Badge variant="light" color="blue">
-											Edited
-										</Badge>
-									)}
-								</Group>
-							</Button>
-						</AppTooltip>
-					</Menu.Target>
-					<Menu.Dropdown onClick={event => event.stopPropagation()}>
-						<Menu.Label>Saved searches</Menu.Label>
-						{savedSearches.map(savedSearch => (
-							<SavedSearchMenuRow
-								key={savedSearch.id}
-								savedSearch={savedSearch}
-								selected={
-									savedSearch.id === loadedSavedSearchId
-								}
-								onSelect={() => void handleSelect(savedSearch)}
-								onRename={() => setRenamingSearch(savedSearch)}
-								onDuplicate={() =>
-									void handleDuplicate(savedSearch)
-								}
-								onDelete={() => setDeletingSearch(savedSearch)}
-							/>
-						))}
-						<Menu.Divider />
-						<Menu.Item
-							leftSection={<AddIcon size={14} />}
-							onClick={() => {
-								setMenuOpened(false);
-								setIsSaveModalOpen(true);
-							}}>
-							Save current filters
-						</Menu.Item>
-						{loadedSavedSearchId !== null && (
-							<Menu.Item
-								leftSection={<CloseIcon size={14} />}
-								onClick={handleClear}>
-								Unload saved search
-							</Menu.Item>
-						)}
-					</Menu.Dropdown>
-				</Menu>
-
-				<Group gap="xs" wrap="nowrap">
-					{loadedSavedSearch && edited && (
-						<Button variant="default" onClick={handleRevert}>
-							Revert
-						</Button>
-					)}
-					{(!loadedSavedSearch || edited) && (
-						<Button
-							onClick={() =>
-								loadedSavedSearch
-									? void handleSaveExisting()
-									: setIsSaveModalOpen(true)
-							}>
-							Save
-						</Button>
-					)}
-				</Group>
+					onSave={() => void handleSaveExisting()}
+					onSaveAsNew={() => setIsSaveModalOpen(true)}
+					onRevert={handleRevert}
+					onRename={() => setRenamingSearch(loadedSavedSearch)}
+					onDuplicate={() => {
+						if (loadedSavedSearch)
+							void handleDuplicate(loadedSavedSearch);
+					}}
+					onDelete={() => setDeletingSearch(loadedSavedSearch)}
+				/>
 			</Group>
 
 			<SaveSavedSearchModal

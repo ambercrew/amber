@@ -19,6 +19,10 @@ import {
 } from "../../../api/savedSearches/api/savedSearchesApi";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
 import { SearchSortDto } from "../../../api/search/dto/searchSortDto";
+import {
+	DEFAULT_COLUMNS,
+	SearchResultColumn,
+} from "../../../components/SearchResultsTable/searchResultColumns";
 import { DEFAULT_SEARCH_SORT } from "../../../utils/searchSort";
 
 vi.mock(import("../../../api/savedSearches/api/savedSearchesApi"));
@@ -36,6 +40,7 @@ const SAVED_SEARCH: SavedSearchResponseDto = {
 	createdAt: "2026-01-01T00:00:00.000Z",
 	modifiedAt: "2026-01-01T00:00:00.000Z",
 	sort: null,
+	columns: null,
 };
 
 const DUE_DESCENDING: SearchSortDto = { column: "due", direction: "desc" };
@@ -47,6 +52,7 @@ function filterDtos(filters: ElementFilter[]): SavedSearchFilterDto[] {
 interface RenderProps {
 	filters?: ElementFilter[];
 	sort?: SearchSortDto;
+	columns?: SearchResultColumn[];
 	loadedSavedSearchId?: string | null;
 	savedSearches?: SavedSearchResponseDto[];
 }
@@ -54,6 +60,7 @@ interface RenderProps {
 interface Callbacks {
 	onFiltersChange: () => void;
 	onSortChange: () => void;
+	onColumnsChange: () => void;
 	onLoadedSavedSearchIdChange: () => void;
 	onSavedSearchesChange: () => void;
 }
@@ -62,6 +69,7 @@ interface Callbacks {
 function Harness({
 	filters,
 	sort,
+	columns,
 	loadedSavedSearchId,
 	savedSearches,
 	callbacks,
@@ -73,6 +81,7 @@ function Harness({
 		<SavedSearchSelector
 			filters={filters}
 			sort={sort}
+			columns={columns}
 			loadedSavedSearchId={loadedSavedSearchId}
 			loadedFilters={loadedFilters}
 			onLoadedFiltersChange={setLoadedFilters}
@@ -85,12 +94,14 @@ function Harness({
 function render({
 	filters = [],
 	sort = DEFAULT_SEARCH_SORT,
+	columns = DEFAULT_COLUMNS,
 	loadedSavedSearchId = null,
 	savedSearches = [],
 }: RenderProps = {}) {
 	const callbacks = {
 		onFiltersChange: vi.fn(),
 		onSortChange: vi.fn(),
+		onColumnsChange: vi.fn(),
 		onLoadedSavedSearchIdChange: vi.fn(),
 		onSavedSearchesChange: vi.fn(),
 	};
@@ -99,6 +110,7 @@ function render({
 		<Harness
 			filters={filters}
 			sort={sort}
+			columns={columns}
 			loadedSavedSearchId={loadedSavedSearchId}
 			savedSearches={savedSearches}
 			callbacks={callbacks}
@@ -108,17 +120,33 @@ function render({
 	return callbacks;
 }
 
-async function openRowActions(user: ReturnType<typeof userEvent.setup>) {
+function getPicker() {
+	return screen.getByRole("combobox", { name: "Saved search" });
+}
+
+async function pick(user: ReturnType<typeof userEvent.setup>, name: string) {
+	await user.click(getPicker());
+	await user.click(await screen.findByRole("option", { name }));
+}
+
+async function clickMenuItem(
+	user: ReturnType<typeof userEvent.setup>,
+	name: string,
+) {
 	await user.click(
-		screen.getByRole("button", { name: /Untitled search|Math cards/ }),
+		screen.getByRole("button", { name: /Saved search actions/ }),
 	);
-	await user.click(
-		await screen.findByLabelText(`${SAVED_SEARCH.name} actions`),
-	);
+	await user.click(await screen.findByRole("menuitem", { name }));
+}
+
+async function clickRevert(user: ReturnType<typeof userEvent.setup>) {
+	await screen.findByRole("button", { name: /unsaved changes/ });
+	await clickMenuItem(user, "Revert changes");
 }
 
 describe("SavedSearchSelector", () => {
 	beforeEach(() => {
+		window.localStorage.clear();
 		vi.mocked(listSavedSearches).mockResolvedValue([]);
 		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
 		vi.mocked(createSavedSearch).mockResolvedValue(SAVED_SEARCH);
@@ -131,35 +159,124 @@ describe("SavedSearchSelector", () => {
 		vi.mocked(deleteSavedSearch).mockResolvedValue(undefined);
 	});
 
-	it('Should show "Untitled search" as the menu label when no saved search is loaded', () => {
-		// Arrange, Act
+	it.each<[string, RenderProps, string]>([
+		["nothing is filtered", {}, ""],
+		[
+			"there are filters but none is loaded",
+			{ filters: [TAGS_FILTER] },
+			"Unsaved search",
+		],
+		[
+			"one is loaded",
+			{
+				loadedSavedSearchId: SAVED_SEARCH.id,
+				savedSearches: [SAVED_SEARCH],
+			},
+			"Math cards",
+		],
+	])("Should show the current search when %s", (_, props, expected) => {
+		// Arrange & Act
 
-		render();
+		render(props);
 
 		// Assert
 
-		expect(
-			screen.getByRole("button", { name: /Untitled search/ }),
-		).toBeInTheDocument();
+		expect(getPicker()).toHaveValue(expected);
 	});
 
-	it("Should show the loaded saved search's name as the menu label when a saved search is loaded", async () => {
-		// Arrange, Act
+	it("Should unload the search and clear its filters when the clear button is clicked", async () => {
+		// Arrange
 
-		render({
+		const user = userEvent.setup();
+		const {
+			onFiltersChange,
+			onLoadedSavedSearchIdChange,
+			onSortChange,
+			onColumnsChange,
+		} = render({
+			filters: [TAGS_FILTER],
 			loadedSavedSearchId: SAVED_SEARCH.id,
 			savedSearches: [SAVED_SEARCH],
 		});
 
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+		// Assert
+
+		expect(onLoadedSavedSearchIdChange).toHaveBeenCalledWith(null);
+		expect(onFiltersChange).toHaveBeenCalledWith([]);
+		expect(onSortChange).not.toHaveBeenCalled();
+		expect(onColumnsChange).not.toHaveBeenCalled();
+	});
+
+	it("Should clear the search when the clear button is reached with Tab and pressed", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onFiltersChange } = render({ filters: [TAGS_FILTER] });
+		await user.click(getPicker());
+
+		// Act
+
+		await user.tab();
+		await user.keyboard("{Enter}");
+
+		// Assert
+
+		expect(onFiltersChange).toHaveBeenCalledWith([]);
+	});
+
+	it("Should list only the matching saved searches when a name is typed", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({
+			savedSearches: [
+				SAVED_SEARCH,
+				{ ...SAVED_SEARCH, id: "search-2", name: "Biology" },
+			],
+		});
+
+		// Act
+
+		await user.type(getPicker(), "bio");
+
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: /Math cards/ }),
-		).toBeInTheDocument();
-		await waitFor(() => expect(getSavedSearchFilters).toHaveBeenCalled());
+			screen.getAllByRole("option").map(option => option.textContent),
+		).toEqual(["Biology"]);
 	});
 
-	it("Should show the Edited badge when live filters differ from the loaded saved search's filters", async () => {
+	it("Should load a recent query's filters without a saved search when it is picked", async () => {
+		// Arrange
+
+		window.localStorage.setItem(
+			"study.recent-custom-queries",
+			JSON.stringify([[TAGS_FILTER]]),
+		);
+		const user = userEvent.setup();
+		const { onFiltersChange, onLoadedSavedSearchIdChange } = render({
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [SAVED_SEARCH],
+		});
+
+		// Act
+
+		await user.click(getPicker());
+		await user.click(
+			await screen.findByRole("option", { name: /^Custom query/ }),
+		);
+
+		// Assert
+
+		expect(onFiltersChange).toHaveBeenCalledWith([TAGS_FILTER]);
+		expect(onLoadedSavedSearchIdChange).toHaveBeenCalledWith(null);
+	});
+
+	it("Should mark unsaved changes when live filters differ from the loaded saved search's filters", async () => {
 		// Arrange, Act
 
 		render({
@@ -170,10 +287,12 @@ describe("SavedSearchSelector", () => {
 
 		// Assert
 
-		expect(await screen.findByText("Edited")).toBeInTheDocument();
+		expect(
+			await screen.findByRole("button", { name: /unsaved changes/ }),
+		).toBeInTheDocument();
 	});
 
-	it("Should not show the Edited badge when live filters match the loaded saved search's filters", async () => {
+	it("Should not mark unsaved changes when live filters match the loaded saved search's filters", async () => {
 		// Arrange
 
 		vi.mocked(getSavedSearchFilters).mockResolvedValue(
@@ -191,52 +310,42 @@ describe("SavedSearchSelector", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Edited")).not.toBeInTheDocument();
-	});
-
-	it("Should show only the Save button when no saved search is loaded", () => {
-		// Arrange, Act
-
-		render();
-
-		// Assert
-
 		expect(
-			screen.getByRole("button", { name: "Save" }),
-		).toBeInTheDocument();
-		expect(
-			screen.queryByRole("button", { name: "Revert" }),
+			screen.queryByRole("button", { name: /unsaved changes/ }),
 		).not.toBeInTheDocument();
 	});
 
-	it("Should show the Save and Revert buttons when the loaded saved search has been edited", async () => {
-		// Arrange, Act
+	it("Should offer to revert in the menu when the loaded saved search has been edited", async () => {
+		// Arrange
 
+		const user = userEvent.setup();
 		render({
 			filters: [TAGS_FILTER],
 			loadedSavedSearchId: SAVED_SEARCH.id,
 			savedSearches: [SAVED_SEARCH],
 		});
+		await screen.findByRole("button", { name: /unsaved changes/ });
+
+		// Act
+
+		await user.click(
+			screen.getByRole("button", { name: /Saved search actions/ }),
+		);
 
 		// Assert
 
 		expect(
-			await screen.findByRole("button", { name: "Revert" }),
-		).toBeInTheDocument();
-		expect(
-			screen.getByRole("button", { name: "Save" }),
+			await screen.findByRole("menuitem", { name: "Revert changes" }),
 		).toBeInTheDocument();
 	});
 
-	it("Should hide the Save and Revert buttons when the loaded saved search is unedited", async () => {
+	it("Should offer neither Save nor Revert when the loaded saved search is unedited", async () => {
 		// Arrange
 
 		vi.mocked(getSavedSearchFilters).mockResolvedValue(
 			filterDtos([TAGS_FILTER]),
 		);
-
-		// Act
-
+		const user = userEvent.setup();
 		render({
 			filters: [TAGS_FILTER],
 			loadedSavedSearchId: SAVED_SEARCH.id,
@@ -244,13 +353,20 @@ describe("SavedSearchSelector", () => {
 		});
 		await waitFor(() => expect(getSavedSearchFilters).toHaveBeenCalled());
 
+		// Act
+
+		await user.click(
+			screen.getByRole("button", { name: /Saved search actions/ }),
+		);
+		await screen.findByRole("menuitem", { name: "Save as new search" });
+
 		// Assert
 
 		expect(
-			screen.queryByRole("button", { name: "Save" }),
+			screen.queryByRole("button", { name: /unsaved changes/ }),
 		).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: "Revert" }),
+			screen.queryByRole("menuitem", { name: "Revert changes" }),
 		).not.toBeInTheDocument();
 	});
 
@@ -269,7 +385,7 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(await screen.findByRole("button", { name: "Revert" }));
+		await clickRevert(user);
 
 		// Assert
 
@@ -288,7 +404,8 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(await screen.findByRole("button", { name: "Save" }));
+		await screen.findByRole("button", { name: /unsaved changes/ });
+		await clickMenuItem(user, "Save changes");
 
 		// Assert
 
@@ -298,6 +415,7 @@ describe("SavedSearchSelector", () => {
 				{
 					filters: filterDtos([TAGS_FILTER]),
 					sort: DEFAULT_SEARCH_SORT,
+					columns: DEFAULT_COLUMNS,
 				},
 			),
 		);
@@ -313,7 +431,7 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Save" }));
+		await clickMenuItem(user, "Save current search");
 		const dialog = await screen.findByRole("dialog");
 		await user.type(within(dialog).getByRole("textbox"), "New search");
 		await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -325,6 +443,7 @@ describe("SavedSearchSelector", () => {
 				name: "New search",
 				filters: filterDtos([TAGS_FILTER]),
 				sort: DEFAULT_SEARCH_SORT,
+				columns: DEFAULT_COLUMNS,
 			}),
 		);
 		expect(onLoadedSavedSearchIdChange).toHaveBeenCalledWith(
@@ -332,7 +451,7 @@ describe("SavedSearchSelector", () => {
 		);
 	});
 
-	it("Should load the selected saved search's filters when a row is selected from the menu", async () => {
+	it("Should load the selected saved search's filters when it is picked", async () => {
 		// Arrange
 
 		vi.mocked(getSavedSearchFilters).mockResolvedValue(
@@ -345,10 +464,7 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(
-			screen.getByRole("button", { name: /Untitled search/ }),
-		);
-		await user.click(await screen.findByText(SAVED_SEARCH.name));
+		await pick(user, SAVED_SEARCH.name);
 
 		// Assert
 
@@ -364,12 +480,14 @@ describe("SavedSearchSelector", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		render({ savedSearches: [SAVED_SEARCH] });
+		render({
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [SAVED_SEARCH],
+		});
 
 		// Act
 
-		await openRowActions(user);
-		await user.click(await screen.findByText("Rename"));
+		await clickMenuItem(user, "Rename");
 		const dialog = await screen.findByRole("dialog");
 		const input = within(dialog).getByRole("textbox");
 		await user.clear(input);
@@ -391,17 +509,66 @@ describe("SavedSearchSelector", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		render({ savedSearches: [SAVED_SEARCH] });
+		render({
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [SAVED_SEARCH],
+		});
 
 		// Act
 
-		await openRowActions(user);
-		await user.click(await screen.findByText("Duplicate"));
+		await clickMenuItem(user, "Duplicate");
 
 		// Assert
 
 		await waitFor(() =>
 			expect(duplicateSavedSearch).toHaveBeenCalledWith(SAVED_SEARCH.id),
+		);
+	});
+
+	it("Should not offer Duplicate when the loaded saved search has unsaved changes", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({
+			filters: [TAGS_FILTER],
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [SAVED_SEARCH],
+		});
+		await screen.findByRole("button", { name: /unsaved changes/ });
+
+		// Act
+
+		await user.click(
+			screen.getByRole("button", { name: /Saved search actions/ }),
+		);
+
+		// Assert
+
+		expect(
+			await screen.findByRole("menuitem", { name: "Rename" }),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("menuitem", { name: "Duplicate" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("Should show the loaded search's full name in a tooltip when the picker is hovered", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [SAVED_SEARCH],
+		});
+
+		// Act
+
+		await user.hover(getPicker());
+
+		// Assert
+
+		expect(await screen.findByRole("tooltip")).toHaveTextContent(
+			SAVED_SEARCH.name,
 		);
 	});
 
@@ -416,8 +583,7 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await openRowActions(user);
-		await user.click(await screen.findByText("Delete"));
+		await clickMenuItem(user, "Delete");
 		const dialog = await screen.findByRole("dialog");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Delete" }),
@@ -431,7 +597,7 @@ describe("SavedSearchSelector", () => {
 		expect(onLoadedSavedSearchIdChange).toHaveBeenCalledWith(null);
 	});
 
-	it("Should show the Edited badge when the sort differs from the loaded saved search's sort", async () => {
+	it("Should mark unsaved changes when the sort differs from the loaded saved search's sort", async () => {
 		// Arrange
 
 		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
@@ -446,10 +612,12 @@ describe("SavedSearchSelector", () => {
 
 		// Assert
 
-		expect(await screen.findByText("Edited")).toBeInTheDocument();
+		expect(
+			await screen.findByRole("button", { name: /unsaved changes/ }),
+		).toBeInTheDocument();
 	});
 
-	it("Should not show the Edited badge when the sort matches the loaded saved search's sort", async () => {
+	it("Should not mark unsaved changes when the sort matches the loaded saved search's sort", async () => {
 		// Arrange
 
 		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
@@ -465,10 +633,12 @@ describe("SavedSearchSelector", () => {
 		// Assert
 
 		await waitFor(() => expect(getSavedSearchFilters).toHaveBeenCalled());
-		expect(screen.queryByText("Edited")).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: /unsaved changes/ }),
+		).not.toBeInTheDocument();
 	});
 
-	it("Should apply the saved search's sort when a row is selected from the menu", async () => {
+	it("Should apply the saved search's sort when it is picked", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -478,10 +648,7 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(
-			screen.getByRole("button", { name: /Untitled search/ }),
-		);
-		await user.click(await screen.findByText(SAVED_SEARCH.name));
+		await pick(user, SAVED_SEARCH.name);
 
 		// Assert
 
@@ -501,10 +668,7 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(
-			screen.getByRole("button", { name: /Untitled search/ }),
-		);
-		await user.click(await screen.findByText(SAVED_SEARCH.name));
+		await pick(user, SAVED_SEARCH.name);
 
 		// Assert
 
@@ -526,10 +690,71 @@ describe("SavedSearchSelector", () => {
 
 		// Act
 
-		await user.click(await screen.findByRole("button", { name: "Revert" }));
+		await clickRevert(user);
 
 		// Assert
 
 		expect(onSortChange).toHaveBeenCalledWith(DEFAULT_SEARCH_SORT);
+	});
+
+	it("Should save the new columns when they differ from the loaded saved search's", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({
+			columns: ["status"],
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [{ ...SAVED_SEARCH, columns: ["due"] }],
+		});
+		expect(
+			await screen.findByRole("button", { name: /unsaved changes/ }),
+		).toBeInTheDocument();
+
+		// Act
+
+		await clickMenuItem(user, "Save changes");
+
+		// Assert
+
+		expect(updateSavedSearchFilters).toHaveBeenCalledWith(
+			SAVED_SEARCH.id,
+			expect.objectContaining({ columns: ["status"] }),
+		);
+	});
+
+	it("Should not mark unsaved changes when the same columns were picked in another order", async () => {
+		// Arrange, Act
+
+		render({
+			columns: ["due", "status"],
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [{ ...SAVED_SEARCH, columns: ["status", "due"] }],
+		});
+		await waitFor(() => expect(getSavedSearchFilters).toHaveBeenCalled());
+
+		// Assert
+
+		expect(
+			screen.queryByRole("button", { name: /unsaved changes/ }),
+		).not.toBeInTheDocument();
+	});
+
+	it("Should restore the saved search's columns when Revert is clicked", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onColumnsChange } = render({
+			columns: ["status"],
+			loadedSavedSearchId: SAVED_SEARCH.id,
+			savedSearches: [{ ...SAVED_SEARCH, columns: ["due"] }],
+		});
+
+		// Act
+
+		await clickRevert(user);
+
+		// Assert
+
+		expect(onColumnsChange).toHaveBeenCalledWith(["due"]);
 	});
 });

@@ -49,7 +49,6 @@ import {
 	DatabaseIcon,
 	DiscordLogoIcon,
 	DotsThreeOutlineIcon,
-	DotsThreeIcon,
 	DotsThreeVerticalIcon,
 	DownloadSimpleIcon,
 	EnvelopeIcon,
@@ -214,7 +213,6 @@ export const UndoIcon = ArrowCounterClockwiseIcon;
 export const RedoIcon = ArrowClockwiseIcon;
 export const ReloadIcon = ArrowClockwiseIcon;
 export const MoreActionsIcon = DotsThreeVerticalIcon;
-export const RowActionsIcon = DotsThreeIcon;
 export const OpenIcon = ArrowSquareOutIcon;
 export const ProceedIcon = ArrowRightIcon;
 export const SearchIcon = MagnifyingGlassIcon;
@@ -261,7 +259,6 @@ export const RevealInTreeIcon = TreeStructureIcon;
 export const PriorityQueueIcon = QueueIcon;
 export const TrashBinIcon = TrashIcon;
 export const TableOfContentsIcon = ListBulletsIcon;
-export const SavedSearchIcon = BookmarkSimpleIcon;
 export const CommandsIcon = CommandIcon;
 export const SettingsIcon = GearIcon;
 export const ShortcutsIcon = KeyboardIcon;
