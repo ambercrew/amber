@@ -68,13 +68,11 @@ export default function QueryBuilderModal({
 	const [columns, setColumns] = useState(initialColumns ?? browserColumns);
 	const {
 		results,
+		shownColumns,
 		loaded,
 		slow,
 		errorMessage: searchError,
-	} = useElementSearch(filters, sort, {
-		enabled: opened,
-		includeStudyProfile: columns.includes("studyProfile"),
-	});
+	} = useElementSearch(filters, sort, columns, { enabled: opened });
 	const profileNames = new Map(profiles.map(({ id, name }) => [id, name]));
 	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
 
@@ -159,7 +157,7 @@ export default function QueryBuilderModal({
 							results={results}
 							sort={sort}
 							onSortChange={setSort}
-							columns={columns}
+							columns={shownColumns}
 							profileNames={profileNames}
 							sourceTitles={sourceTitles}
 						/>

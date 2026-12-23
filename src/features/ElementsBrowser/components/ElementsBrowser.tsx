@@ -77,12 +77,12 @@ export default function ElementsBrowser() {
 			: storedSavedSearchId;
 	const {
 		results,
+		shownColumns,
 		loaded,
 		slow,
 		errorMessage,
 		rerun: runSearch,
-	} = useElementSearch(filters, sort, {
-		includeStudyProfile: columns.includes("studyProfile"),
+	} = useElementSearch(filters, sort, columns, {
 		initialResults: leftResults,
 	});
 	const keepResults = useEffectEvent(() => {
@@ -217,7 +217,7 @@ export default function ElementsBrowser() {
 								onSortChange={next =>
 									dispatch(browserSortChanged(next))
 								}
-								columns={columns}
+								columns={shownColumns}
 								maxHeight={
 									fillsPage ? undefined : RESULTS_MAX_HEIGHT
 								}

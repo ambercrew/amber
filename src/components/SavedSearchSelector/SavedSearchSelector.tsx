@@ -15,10 +15,11 @@ import {
 import { SearchSortDto } from "../../api/search/dto/searchSortDto";
 import { isLoadedSearchEdited } from "../../utils/isSavedSearchEdited";
 import {
+	DEFAULT_COLUMNS,
 	knownColumns,
 	SearchResultColumn,
 } from "../SearchResultsTable/searchResultColumns";
-import { savedSearchSort } from "../../utils/searchSort";
+import { DEFAULT_SEARCH_SORT, savedSearchSort } from "../../utils/searchSort";
 import {
 	fromSavedSearchFilterDtos,
 	toSavedSearchFilterDtos,
@@ -106,6 +107,11 @@ export default function SavedSearchSelector({
 			);
 			if (savedSearch) void handleSelect(savedSearch);
 			return;
+		}
+		// The sort and columns came from the saved search, so they go with it.
+		if (loadedSavedSearchId !== null) {
+			onSortChange(DEFAULT_SEARCH_SORT);
+			onColumnsChange(DEFAULT_COLUMNS);
 		}
 		handleUnload();
 		onFiltersChange(picked?.filters ?? []);

@@ -184,7 +184,7 @@ describe("SavedSearchSelector", () => {
 		expect(getPicker()).toHaveValue(expected);
 	});
 
-	it("Should unload the search and clear its filters when the clear button is clicked", async () => {
+	it("Should reset the filters, sort and columns when a loaded saved search is cleared", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -195,6 +195,8 @@ describe("SavedSearchSelector", () => {
 			onColumnsChange,
 		} = render({
 			filters: [TAGS_FILTER],
+			sort: DUE_DESCENDING,
+			columns: ["due"],
 			loadedSavedSearchId: SAVED_SEARCH.id,
 			savedSearches: [SAVED_SEARCH],
 		});
@@ -206,6 +208,27 @@ describe("SavedSearchSelector", () => {
 		// Assert
 
 		expect(onLoadedSavedSearchIdChange).toHaveBeenCalledWith(null);
+		expect(onFiltersChange).toHaveBeenCalledWith([]);
+		expect(onSortChange).toHaveBeenCalledWith(DEFAULT_SEARCH_SORT);
+		expect(onColumnsChange).toHaveBeenCalledWith(DEFAULT_COLUMNS);
+	});
+
+	it("Should keep the sort and columns when filters without a saved search are cleared", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onFiltersChange, onSortChange, onColumnsChange } = render({
+			filters: [TAGS_FILTER],
+			sort: DUE_DESCENDING,
+			columns: ["due"],
+		});
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Clear search" }));
+
+		// Assert
+
 		expect(onFiltersChange).toHaveBeenCalledWith([]);
 		expect(onSortChange).not.toHaveBeenCalled();
 		expect(onColumnsChange).not.toHaveBeenCalled();

@@ -6,6 +6,10 @@ import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import { useElementSearch } from "../../hooks/useElementSearch";
 import { DEFAULT_SEARCH_SORT } from "../../utils/searchSort";
+import {
+	DEFAULT_COLUMNS,
+	SearchResultColumn,
+} from "../../components/SearchResultsTable/searchResultColumns";
 
 vi.mock(import("../../api/search/api/searchApi"));
 
@@ -24,7 +28,11 @@ function renderSearch(searchMs: number) {
 				setTimeout(() => resolve([]), searchMs),
 			),
 	);
-	return renderHook(() => useElementSearch(NO_FILTERS, DEFAULT_SEARCH_SORT));
+	return renderHook(
+		({ filters, columns }) =>
+			useElementSearch(filters, DEFAULT_SEARCH_SORT, columns),
+		{ initialProps: { filters: NO_FILTERS, columns: DEFAULT_COLUMNS } },
+	);
 }
 
 describe("useElementSearch", () => {
@@ -81,7 +89,8 @@ describe("useElementSearch", () => {
 			{ id: "1", field: "name", operator: "contains", value },
 		];
 		const { rerender } = renderHook(
-			({ filters }) => useElementSearch(filters, DEFAULT_SEARCH_SORT),
+			({ filters }) =>
+				useElementSearch(filters, DEFAULT_SEARCH_SORT, DEFAULT_COLUMNS),
 			{ initialProps: { filters: NO_FILTERS } },
 		);
 		await advance(1000);
@@ -100,6 +109,60 @@ describe("useElementSearch", () => {
 		expect(
 			vi.mocked(searchElements).mock.calls.map(([dto]) => dto.filters),
 		).toEqual([nameFilter("r"), nameFilter("rust")]);
+	});
+
+	it("Should show new columns only with the new results when the filters change too", async () => {
+		// Arrange
+
+		const { result, rerender } = renderSearch(100);
+		await advance(1000);
+		const columns: SearchResultColumn[] = ["due"];
+
+		// Act
+
+		rerender({ filters: [], columns });
+		await advance(50);
+		const whileSearching = result.current.shownColumns;
+		await advance(100);
+
+		// Assert
+
+		expect(whileSearching).toBe(DEFAULT_COLUMNS);
+		expect(result.current.shownColumns).toBe(columns);
+	});
+
+	it("Should show new columns when the search for the new filters fails", async () => {
+		// Arrange
+
+		const { result, rerender } = renderSearch(100);
+		await advance(1000);
+		vi.mocked(searchElements).mockRejectedValue(new Error("Failed"));
+		const columns: SearchResultColumn[] = ["due"];
+
+		// Act
+
+		rerender({ filters: [], columns });
+		await advance(50);
+
+		// Assert
+
+		expect(result.current.shownColumns).toBe(columns);
+	});
+
+	it("Should show new columns at once when only the columns change", async () => {
+		// Arrange
+
+		const { result, rerender } = renderSearch(100);
+		await advance(1000);
+		const columns: SearchResultColumn[] = ["studyProfile"];
+
+		// Act
+
+		rerender({ filters: NO_FILTERS, columns });
+
+		// Assert
+
+		expect(result.current.shownColumns).toBe(columns);
 	});
 
 	it("Should search again when the study profiles change", async () => {

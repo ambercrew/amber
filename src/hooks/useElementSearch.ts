@@ -6,6 +6,7 @@ import { SearchElementResultDto } from "../api/search/dto/searchElementResultDto
 import { STUDY_PROFILES_CHANGED_EVENT } from "../api/study/events/studyProfilesChangedEvent";
 import { SearchSortDto } from "../api/search/dto/searchSortDto";
 import { SEARCH_DEBOUNCE_MS } from "../components/ElementFilters/constants";
+import { SearchResultColumn } from "../components/SearchResultsTable/searchResultColumns";
 import {
 	defaultGlobalSyncEventManager,
 	ListenerType,
@@ -18,25 +19,30 @@ const SLOW_SEARCH_MS = 500;
 
 /**
  * The elements matching `filters` (debounced) in `sort` order, searched again after a sync,
- * a change to the study profiles or on `rerun`, and only while `enabled`. `includeStudyProfile` resolves each result's study profile.
+ * a change to the study profiles or on `rerun`, and only while `enabled`, with what `columns` need.
  * `initialResults`, from an earlier search, are shown until the first one here finishes.
  */
 export function useElementSearch(
 	filters: ElementFilter[],
 	sort: SearchSortDto,
+	columns: SearchResultColumn[],
 	{
 		enabled = true,
-		includeStudyProfile = false,
 		initialResults = null,
 	}: {
 		enabled?: boolean;
-		includeStudyProfile?: boolean;
 		initialResults?: SearchElementResultDto[] | null;
 	} = {},
 ) {
+	const includeStudyProfile = columns.includes("studyProfile");
 	const { callApi, errorMessage } = useApi();
 	const [results, setResults] = useState(initialResults ?? []);
 	const [loaded, setLoaded] = useState(initialResults !== null);
+	const [searched, setSearched] = useState({ filters, sort });
+	const [shownColumns, setShownColumns] = useState(columns);
+	// Loading or clearing a saved search changes both, and its columns shouldn't show with the old rows.
+	const upToDate = searched.filters === filters && searched.sort === sort;
+	if (upToDate && shownColumns !== columns) setShownColumns(columns);
 	const [searching, setSearching] = useState(false);
 	const [searchingForLong] = useDebouncedValue(searching, SLOW_SEARCH_MS);
 	// A single change searches at once; only a burst, like typing, waits for its end.
@@ -59,6 +65,7 @@ export function useElementSearch(
 		}).then(found => {
 			if (searchId !== latestSearchId.current) return;
 			setSearching(false);
+			setSearched({ filters: debouncedFilters, sort });
 			if (!found) return;
 			setResults(found);
 			setLoaded(true);
@@ -87,6 +94,8 @@ export function useElementSearch(
 
 	return {
 		results,
+		/** The columns to show `results` with: `columns`, once a search for new filters or sort finishes. */
+		shownColumns,
 		/** Whether `results` come from a search yet, rather than still being empty. */
 		loaded,
 		/** Whether a search is running and has been for a while. */
