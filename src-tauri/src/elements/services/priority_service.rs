@@ -7,6 +7,10 @@ use thiserror::Error;
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::meta::Meta;
+use crate::elements::value_objects::priority_change::PriorityChange;
+use crate::elements::value_objects::priority_placement::PriorityPlacement;
+use crate::elements::value_objects::priority_plan::PriorityPlan;
+use crate::elements::value_objects::priority_target::PriorityTarget;
 use crate::study::value_objects::priority_inheritance_policy::PriorityInheritancePolicy;
 
 /// Where an element currently stands in the global priority queue.
@@ -18,6 +22,31 @@ pub struct PriorityInfo {
     /// Percentile: 0.00 (highest priority) .. 100.00 (lowest priority),
     /// computed as (position - 1) / (total - 1) * 100.
     pub percentile: f64,
+}
+
+impl PriorityInfo {
+    pub fn at(position: i64, total: i64) -> Self {
+        let percentile = if total <= 1 {
+            0.0
+        } else {
+            // Multiply before dividing so whole-number percentiles stay exact for filter comparisons.
+            ((position - 1) * 100) as f64 / (total - 1) as f64
+        };
+        PriorityInfo {
+            position,
+            total,
+            percentile,
+        }
+    }
+
+    /// The percentile gap between two adjacent positions.
+    pub fn percentile_step(&self) -> f64 {
+        if self.total <= 1 {
+            1.0
+        } else {
+            100.0 / (self.total - 1) as f64
+        }
+    }
 }
 
 /// The live elements on either side of a slot in the priority queue.
@@ -88,12 +117,34 @@ pub trait PriorityService: Send + Sync {
         position: i64,
     ) -> Result<PriorityNeighbors, PriorityError>;
 
-    /// Moves the element to the given percentile (0..100, clamped) of the queue.
-    async fn set_priority_by_percentile(
+    /// Where `target` is in the queue, clamped to it; `None` is an element not created yet, which the queue
+    /// then counts too.
+    async fn resolve_priority(
         &self,
-        id: ElementId,
-        percentile: f64,
-    ) -> Result<(), PriorityError>;
+        id: Option<ElementId>,
+        target: PriorityTarget,
+    ) -> Result<PriorityInfo, PriorityError>;
+
+    /// Where `change` would put the elements, without moving them. Skips elements no longer live.
+    async fn plan_priorities(
+        &self,
+        ids: &[ElementId],
+        change: PriorityChange,
+    ) -> Result<PriorityPlan, PriorityError>;
+
+    /// Moves the elements to where [`plan_priorities`] puts them, and returns their old positions.
+    async fn change_priorities(
+        &self,
+        ids: &[ElementId],
+        change: PriorityChange,
+    ) -> Result<Vec<PriorityPlacement>, PriorityError>;
+
+    /// Moves every element to its position at once, the others keeping their order in the slots left, and
+    /// returns their old positions: placing them back there undoes it. Skips elements no longer live.
+    async fn set_priorities_by_position(
+        &self,
+        placements: &[PriorityPlacement],
+    ) -> Result<Vec<PriorityPlacement>, PriorityError>;
 
     /// Priority for a new element at the 1-based `position`, clamped to 1..=queue size + 1 as it isn't
     /// counted yet.
@@ -110,6 +161,9 @@ pub trait PriorityService: Send + Sync {
 pub enum PriorityError {
     #[error("No fractional index priority is available between the two adjacent elements")]
     PriorityExhausted,
+
+    #[error("The range has fewer positions than the selected elements")]
+    RangeTooNarrow,
 
     #[error(transparent)]
     Repository(#[from] RepositoryError),

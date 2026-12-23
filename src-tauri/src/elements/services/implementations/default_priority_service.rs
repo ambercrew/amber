@@ -9,7 +9,12 @@ use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::services::priority_service::{
     PriorityError, PriorityInfo, PriorityNeighbors, PriorityService,
 };
+use crate::elements::utils::plan_priorities::{plan_priorities, position_at_percentile};
 use crate::elements::value_objects::element_id::ElementId;
+use crate::elements::value_objects::priority_change::PriorityChange;
+use crate::elements::value_objects::priority_placement::PriorityPlacement;
+use crate::elements::value_objects::priority_plan::PriorityPlan;
+use crate::elements::value_objects::priority_target::PriorityTarget;
 use crate::study::value_objects::priority_inheritance_policy::{
     Placement, PriorityInheritancePolicy,
 };
@@ -48,7 +53,7 @@ impl PriorityService for DefaultPriorityService {
             .await
         {
             Err(PriorityError::PriorityExhausted) => {
-                self.rebalance_priorities().await?;
+                self.separate_equal_priorities().await?;
                 self.try_get_priorities_for_position(position, count, total)
                     .await
             }
@@ -71,7 +76,7 @@ impl PriorityService for DefaultPriorityService {
     async fn get_priority_info(&self, id: ElementId) -> Result<PriorityInfo, PriorityError> {
         let total = self.meta_repository.count_all().await?;
         let ranked_ahead = self.meta_repository.count_with_lower_priority(id).await?;
-        Ok(priority_info(ranked_ahead + 1, total))
+        Ok(PriorityInfo::at(ranked_ahead + 1, total))
     }
 
     async fn get_priority_info_batch(
@@ -90,7 +95,7 @@ impl PriorityService for DefaultPriorityService {
             if !wanted.contains(&element_id) {
                 continue;
             }
-            result.insert(element_id, priority_info(index as i64 + 1, total));
+            result.insert(element_id, PriorityInfo::at(index as i64 + 1, total));
         }
         Ok(result)
     }
@@ -102,7 +107,7 @@ impl PriorityService for DefaultPriorityService {
     ) -> Result<(), PriorityError> {
         match self.try_set_priority_by_position(id, position).await {
             Err(PriorityError::PriorityExhausted) => {
-                self.rebalance_priorities().await?;
+                self.separate_equal_priorities().await?;
                 self.try_set_priority_by_position(id, position).await
             }
             other => other,
@@ -121,7 +126,7 @@ impl PriorityService for DefaultPriorityService {
             .await
         {
             Err(PriorityError::PriorityExhausted) => {
-                self.rebalance_priorities().await?;
+                self.separate_equal_priorities().await?;
                 self.try_get_priorities_for_restore(old_priorities_ascending)
                     .await
             }
@@ -145,19 +150,58 @@ impl PriorityService for DefaultPriorityService {
         self.neighbors_at(id, clamped_position - 1).await
     }
 
-    async fn set_priority_by_percentile(
+    async fn resolve_priority(
         &self,
-        id: ElementId,
-        percentile: f64,
-    ) -> Result<(), PriorityError> {
-        let total = self.meta_repository.count_all().await?;
-        if total <= 1 {
-            return Ok(());
+        id: Option<ElementId>,
+        target: PriorityTarget,
+    ) -> Result<PriorityInfo, PriorityError> {
+        let live = self.meta_repository.count_all().await?;
+        let total = if id.is_some() { live.max(1) } else { live + 1 };
+        let position = match target {
+            PriorityTarget::Position { position } => position.clamp(1, total),
+            PriorityTarget::Percentile { percentile } => position_at_percentile(percentile, total),
+        };
+        Ok(PriorityInfo::at(position, total))
+    }
+
+    async fn plan_priorities(
+        &self,
+        ids: &[ElementId],
+        change: PriorityChange,
+    ) -> Result<PriorityPlan, PriorityError> {
+        let queue = self.meta_repository.get_ids_ordered_by_priority().await?;
+        Ok(plan_priorities(&queue, ids, change))
+    }
+
+    async fn change_priorities(
+        &self,
+        ids: &[ElementId],
+        change: PriorityChange,
+    ) -> Result<Vec<PriorityPlacement>, PriorityError> {
+        let PriorityPlan::Fits(planned) = self.plan_priorities(ids, change).await? else {
+            return Err(PriorityError::RangeTooNarrow);
+        };
+        let placements: Vec<_> = planned
+            .iter()
+            .map(|item| PriorityPlacement {
+                element_id: item.element_id,
+                position: item.after.position,
+            })
+            .collect();
+        self.set_priorities_by_position(&placements).await
+    }
+
+    async fn set_priorities_by_position(
+        &self,
+        placements: &[PriorityPlacement],
+    ) -> Result<Vec<PriorityPlacement>, PriorityError> {
+        match self.try_set_priorities_by_position(placements).await {
+            Err(PriorityError::PriorityExhausted) => {
+                self.separate_equal_priorities().await?;
+                self.try_set_priorities_by_position(placements).await
+            }
+            other => other,
         }
-        let clamped = percentile.clamp(0.0, 100.0);
-        let position = (clamped * (total - 1) as f64 / 100.0).round() as i64 + 1;
-        let position = position.clamp(1, total);
-        self.set_priority_by_position(id, position).await
     }
 
     async fn get_priority_for_position(
@@ -166,7 +210,7 @@ impl PriorityService for DefaultPriorityService {
     ) -> Result<FractionalIndex, PriorityError> {
         match self.try_get_priority_for_position(position).await {
             Err(PriorityError::PriorityExhausted) => {
-                self.rebalance_priorities().await?;
+                self.separate_equal_priorities().await?;
                 self.try_get_priority_for_position(position).await
             }
             other => other,
@@ -289,8 +333,52 @@ impl DefaultPriorityService {
         Ok(())
     }
 
+    /// Gives each run of moved neighbors priorities between the unmoved elements around it. Nothing is
+    /// written when a run has no room.
+    async fn try_set_priorities_by_position(
+        &self,
+        placements: &[PriorityPlacement],
+    ) -> Result<Vec<PriorityPlacement>, PriorityError> {
+        let current = self.meta_repository.get_ids_ordered_by_priority().await?;
+        let target = placed_order(&current, placements);
+        let moved: HashSet<ElementId> = placements.iter().map(|p| p.element_id).collect();
+        let previous = (1..)
+            .zip(&current)
+            .filter(|(_, id)| moved.contains(id))
+            .map(|(position, id)| PriorityPlacement {
+                element_id: *id,
+                position,
+            })
+            .collect();
+        if target == current {
+            return Ok(previous);
+        }
+        let priorities: HashMap<ElementId, FractionalIndex> =
+            self.ordered_priorities().await?.into_iter().collect();
+
+        let mut changes = Vec::with_capacity(moved.len());
+        let mut lower = None;
+        let mut end = 0;
+        for run in target.chunk_by(|a, b| moved.contains(a) == moved.contains(b)) {
+            end += run.len();
+            if !moved.contains(&run[0]) {
+                lower = run.last().map(|id| &priorities[id]);
+                continue;
+            }
+            let upper = target.get(end).map(|id| &priorities[id]);
+            changes.extend(
+                changed_priorities(run, &priorities, lower, upper)
+                    .ok_or(PriorityError::PriorityExhausted)?,
+            );
+        }
+        for (id, priority) in changes {
+            self.meta_repository.set_priority(id, priority).await?;
+        }
+        Ok(previous)
+    }
+
     /// `try_set_priority_by_position`'s placement for an element not created yet, returned, not saved.
-    /// Equal neighbors (a sync duplicate) leave no midpoint: report `PriorityExhausted` so callers rebalance.
+    /// Equal neighbors (a sync duplicate) leave no midpoint: report `PriorityExhausted` so callers separate them.
     async fn try_get_priority_for_position(
         &self,
         position: i64,
@@ -303,7 +391,7 @@ impl DefaultPriorityService {
     }
 
     /// `count` ascending priorities for new elements at `position`, between its neighbors; `total` is
-    /// the element count, which a rebalance leaves unchanged.
+    /// the element count, which separating equal priorities leaves unchanged.
     async fn try_get_priorities_for_position(
         &self,
         position: i64,
@@ -370,17 +458,118 @@ impl DefaultPriorityService {
         }
     }
 
-    async fn rebalance_priorities(&self) -> Result<(), PriorityError> {
-        let ordered = self.meta_repository.get_all_ordered_by_priority().await?;
-        let mut priority = FractionalIndex::default();
-        for meta in ordered {
-            self.meta_repository
-                .set_priority(meta.element_id, priority.clone())
-                .await?;
-            priority = FractionalIndex::new_after(&priority);
+    /// Every live element with its priority, in queue order.
+    async fn ordered_priorities(&self) -> Result<Vec<(ElementId, FractionalIndex)>, PriorityError> {
+        let ids = self.meta_repository.get_ids_ordered_by_priority().await?;
+        let priorities = self.meta_repository.get_priorities_ordered().await?;
+        Ok(ids
+            .into_iter()
+            .zip(priorities)
+            .map(|(id, bytes)| {
+                let priority =
+                    FractionalIndex::from_bytes(bytes).expect("Invalid fractional index");
+                (id, priority)
+            })
+            .collect())
+    }
+
+    /// Makes room between elements sharing a priority, the only ones without any. The others aren't
+    /// written, as each write marks its element as modified and syncs it.
+    async fn separate_equal_priorities(&self) -> Result<(), PriorityError> {
+        let ordered = self.ordered_priorities().await?;
+        let mut end = 0;
+        for equal in ordered.chunk_by(|(_, a), (_, b)| a == b) {
+            end += equal.len();
+            let (_, shared) = &equal[0];
+            let next = ordered.get(end).map(|(_, priority)| priority);
+            let priorities = spread(Some(shared), next, equal.len() - 1)
+                .ok_or(PriorityError::PriorityExhausted)?;
+            for ((id, _), priority) in equal[1..].iter().zip(priorities) {
+                self.meta_repository.set_priority(*id, priority).await?;
+            }
         }
         Ok(())
     }
+}
+
+/// `current` with every placed element at its position, clamped to the queue and, where positions
+/// collide, on the nearest free slot that keeps their order.
+fn placed_order(current: &[ElementId], placements: &[PriorityPlacement]) -> Vec<ElementId> {
+    let live: HashSet<ElementId> = current.iter().copied().collect();
+    let positions: HashMap<ElementId, i64> = placements
+        .iter()
+        .filter(|placement| live.contains(&placement.element_id))
+        .map(|placement| (placement.element_id, placement.position))
+        .collect();
+    // In queue order first, so elements asking for the same position keep theirs.
+    let mut placed: Vec<(ElementId, i64)> = current
+        .iter()
+        .filter_map(|id| positions.get(id).map(|position| (*id, *position)))
+        .collect();
+    placed.sort_by_key(|(_, position)| *position);
+
+    let mut others = current.iter().filter(|id| !positions.contains_key(id));
+    let mut order = Vec::with_capacity(current.len());
+    for (index, (id, position)) in placed.iter().enumerate() {
+        let still_to_place = placed.len() - index;
+        let slot = (*position).clamp(1, (current.len() - still_to_place + 1) as i64) as usize;
+        let gap = (slot - 1).saturating_sub(order.len());
+        order.extend(others.by_ref().take(gap));
+        order.push(*id);
+    }
+    order.extend(others);
+    order
+}
+
+/// New priorities that put `run` in its order between the bounds, only for the elements that need one;
+/// `None` when the bounds leave no room.
+fn changed_priorities(
+    run: &[ElementId],
+    priorities: &HashMap<ElementId, FractionalIndex>,
+    lower: Option<&FractionalIndex>,
+    upper: Option<&FractionalIndex>,
+) -> Option<Vec<(ElementId, FractionalIndex)>> {
+    let current: Vec<_> = run.iter().map(|id| &priorities[id]).collect();
+    let mut changes = Vec::new();
+    let mut lower = lower;
+    let mut start = 0;
+    for kept in longest_ascending(&current, lower, upper) {
+        let keys = spread(lower, Some(current[kept]), kept - start)?;
+        changes.extend(run[start..kept].iter().copied().zip(keys));
+        lower = Some(current[kept]);
+        start = kept + 1;
+    }
+    let keys = spread(lower, upper, run.len() - start)?;
+    changes.extend(run[start..].iter().copied().zip(keys));
+    Some(changes)
+}
+
+/// The indexes of the most `priorities` that already ascend strictly between the bounds.
+fn longest_ascending(
+    priorities: &[&FractionalIndex],
+    lower: Option<&FractionalIndex>,
+    upper: Option<&FractionalIndex>,
+) -> Vec<usize> {
+    // Where the best sequence of each length ends, and what comes before each index in its own.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut previous = vec![None; priorities.len()];
+    for (index, priority) in priorities.iter().copied().enumerate() {
+        let within_bounds = lower.is_none_or(|lower| lower < priority)
+            && upper.is_none_or(|upper| priority < upper);
+        if !within_bounds {
+            continue;
+        }
+        let length = ends.partition_point(|&end| priorities[end] < priority);
+        previous[index] = length.checked_sub(1).map(|shorter| ends[shorter]);
+        match ends.get_mut(length) {
+            Some(end) => *end = index,
+            None => ends.push(index),
+        }
+    }
+    let mut kept: Vec<usize> =
+        std::iter::successors(ends.last().copied(), |&index| previous[index]).collect();
+    kept.reverse();
+    kept
 }
 
 /// `count` ascending keys strictly between the bounds, bisecting the gap so
@@ -434,24 +623,10 @@ fn position_for_percentile(percentile: f64, total: i64) -> i64 {
 }
 
 /// `offset_percentile` as a number of positions, measured against the same
-/// span [`priority_info`] uses, so an offset of 0 covers no distance at all.
+/// span [`PriorityInfo::at`] uses, so an offset of 0 covers no distance at all.
 fn offset_positions(offset_percentile: f64, total: i64) -> i64 {
     let span = (total - 1).max(0) as f64;
     (offset_percentile * span / 100.0).round() as i64
-}
-
-fn priority_info(position: i64, total: i64) -> PriorityInfo {
-    let percentile = if total <= 1 {
-        0.0
-    } else {
-        // Multiply before dividing so whole-number percentiles stay exact for filter comparisons.
-        ((position - 1) * 100) as f64 / (total - 1) as f64
-    };
-    PriorityInfo {
-        position,
-        total,
-        percentile,
-    }
 }
 
 #[cfg(test)]
@@ -478,6 +653,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::elements::value_objects::priority_change::PriorityOrder;
 
     async fn initialize_test_injector() -> Injector {
         let mut injector = create_test_injector().await;
@@ -1046,7 +1222,7 @@ mod tests {
 
         // Act
 
-        let info = priority_info(position, total);
+        let info = PriorityInfo::at(position, total);
 
         // Assert
 
@@ -1356,36 +1532,38 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn set_priority_by_percentile_moves_element_to_middle() {
+    async fn resolve_priority_converts_and_clamps_and_counts_a_new_element() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn PriorityService>().await;
         let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let existing = Some(make_queue(&folder_repo, 5).await[0].0);
+        let position = |position| PriorityTarget::Position { position };
+        let percentile = |percentile| PriorityTarget::Percentile { percentile };
 
-        let pos_a = FractionalIndex::default();
-        let pos_b = FractionalIndex::new_after(&pos_a);
-        let pos_c = FractionalIndex::new_after(&pos_b);
-        let a = make_folder(pos_a);
-        let b = make_folder(pos_b);
-        let c = make_folder(pos_c);
-        let a_id = a.meta.element_id;
-        folder_repo.create(a).await.unwrap();
-        folder_repo.create(b).await.unwrap();
-        folder_repo.create(c).await.unwrap();
+        for (id, target, expected) in [
+            (existing, position(3), (3, 5, 50.0)),
+            (existing, position(99), (5, 5, 100.0)),
+            (existing, position(0), (1, 5, 0.0)),
+            (existing, percentile(60.0), (3, 5, 50.0)),
+            (existing, percentile(120.0), (5, 5, 100.0)),
+            (None, position(6), (6, 6, 100.0)),
+            (None, percentile(20.0), (2, 6, 20.0)),
+        ] {
+            // Act
 
-        // Act — move A (currently position 1) to percentile 50, which lands it at position 2
+            let actual = service.resolve_priority(id, target).await.unwrap();
 
-        service
-            .set_priority_by_percentile(a_id, 50.0)
-            .await
-            .unwrap();
+            // Assert
 
-        // Assert
-
-        let info = service.get_priority_info(a_id).await.unwrap();
-        assert_eq!(2, info.position);
+            assert_eq!(
+                expected,
+                (actual.position, actual.total, actual.percentile),
+                "{id:?} at {target:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1532,9 +1710,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_priority_for_new_element_above_parent_exhausted_rebalances_and_succeeds() {
-        // Arrange — create three folders, then exhaust the space between the
-        // first two via direct SQL so no key can fit strictly between them.
+    async fn get_priority_for_new_element_above_parent_adjacent_keys_returns_between_them() {
+        // Arrange — three folders, the first two with adjacent keys set through SQL.
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
@@ -1578,16 +1755,14 @@ mod tests {
             .unwrap();
         }
 
-        // Act — the priority between previous and parent is exhausted, so
-        // the service must rebalance every priority before succeeding.
+        // Act
 
         let inherited = service
             .get_priority_for_new_element(Some(parent_id), policy(Placement::AboveParent))
             .await
             .unwrap();
 
-        // Assert — the new priority is a distinct key strictly between the
-        // (rebalanced) previous and parent, and overall order is preserved.
+        // Assert
 
         let previous_meta = meta_repo.get_by_id(previous_id).await.unwrap();
         let parent_meta = meta_repo.get_by_id(parent_id.id()).await.unwrap();
@@ -1778,5 +1953,239 @@ mod tests {
 
         assert_eq!(5, actual.len());
         assert!(actual.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    fn place(element_id: ElementId, position: i64) -> PriorityPlacement {
+        PriorityPlacement {
+            element_id,
+            position,
+        }
+    }
+
+    #[tokio::test]
+    async fn change_priorities_range_moves_elements_as_planned_and_returns_the_old_positions() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let queue = make_queue(&folder_repo, 5).await;
+        let [a, b, c, d, e] = [0, 1, 2, 3, 4].map(|index| queue[index].0);
+        let change = PriorityChange::Range {
+            from: 0.0,
+            to: 25.0,
+            order: PriorityOrder::Given,
+        };
+
+        // Act
+
+        let previous = service.change_priorities(&[e, d], change).await.unwrap();
+
+        // Assert
+
+        let actual = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        assert_eq!(vec![e, d, a, b, c], actual);
+        assert_eq!(vec![place(d, 4), place(e, 5)], previous);
+    }
+
+    #[tokio::test]
+    async fn change_priorities_range_too_narrow_moves_nothing() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let queue = make_queue(&folder_repo, 3).await;
+        let before = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        let change = PriorityChange::Range {
+            from: 0.0,
+            to: 0.0,
+            order: PriorityOrder::Given,
+        };
+
+        // Act
+
+        let result = service
+            .change_priorities(&[queue[2].0, queue[1].0], change)
+            .await;
+
+        // Assert
+
+        assert!(matches!(result, Err(PriorityError::RangeTooNarrow)));
+        let after = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        assert_eq!(before, after);
+    }
+
+    #[tokio::test]
+    async fn set_priorities_by_position_scattered_positions_places_each_and_keeps_the_others_in_order()
+     {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let queue = make_queue(&folder_repo, 6).await;
+        let [a, b, c, d, e, f] = [0, 1, 2, 3, 4, 5].map(|index| queue[index].0);
+
+        // Act
+
+        service
+            .set_priorities_by_position(&[place(f, 1), place(e, 2), place(a, 5)])
+            .await
+            .unwrap();
+
+        // Assert
+
+        let actual = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        assert_eq!(vec![f, e, b, c, a, d], actual);
+    }
+
+    #[tokio::test]
+    async fn set_priorities_by_position_returned_positions_restores_the_queue() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let queue = make_queue(&folder_repo, 5).await;
+        let before = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        let previous = service
+            .set_priorities_by_position(&[place(queue[1].0, 4), place(queue[3].0, 5)])
+            .await
+            .unwrap();
+        assert_ne!(
+            before,
+            meta_repo.get_ids_ordered_by_priority().await.unwrap()
+        );
+
+        // Act
+
+        service.set_priorities_by_position(&previous).await.unwrap();
+
+        // Assert
+
+        let actual = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        assert_eq!(before, actual);
+    }
+
+    #[tokio::test]
+    async fn set_priorities_by_position_colliding_and_out_of_range_positions_keeps_their_order() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let queue = make_queue(&folder_repo, 4).await;
+        let [a, b, c, d] = [0, 1, 2, 3].map(|index| queue[index].0);
+        let deleted = ElementId::Folder(Uuid::new_v4());
+
+        // Act
+
+        service
+            .set_priorities_by_position(&[place(a, 9), place(b, 9), place(deleted, 1)])
+            .await
+            .unwrap();
+
+        // Assert
+
+        let actual = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        assert_eq!(vec![c, d, a, b], actual);
+    }
+
+    #[tokio::test]
+    async fn set_priorities_by_position_between_equal_priorities_separates_only_those() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let shared = FractionalIndex::default();
+        for _ in 0..2 {
+            folder_repo
+                .create(make_folder(shared.clone()))
+                .await
+                .unwrap();
+        }
+        let bystander = make_folder(FractionalIndex::new_after(&shared));
+        let bystander_id = bystander.meta.element_id;
+        let bystander_priority = bystander.meta.priority.clone();
+        let last = make_folder(FractionalIndex::new_after(&bystander_priority));
+        let last_id = last.meta.element_id;
+        folder_repo.create(bystander).await.unwrap();
+        folder_repo.create(last).await.unwrap();
+
+        // Act
+
+        service
+            .set_priorities_by_position(&[place(last_id, 2)])
+            .await
+            .unwrap();
+
+        // Assert
+
+        let actual = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        assert_eq!(4, actual.len());
+        assert_eq!(last_id, actual[1]);
+        let bystander = meta_repo.get_by_id(bystander_id.id()).await.unwrap();
+        assert_eq!(bystander_priority, bystander.priority);
+    }
+
+    #[tokio::test]
+    async fn set_priorities_by_position_element_keeping_its_place_keeps_its_priority() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn PriorityService>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let folder_repo = scope.resolve::<dyn FolderRepository>().await;
+        let queue: Vec<ElementId> = make_queue(&folder_repo, 4)
+            .await
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let before = meta_repo.get_priorities_ordered().await.unwrap();
+
+        // Act
+
+        service
+            .set_priorities_by_position(&[place(queue[0], 1), place(queue[3], 2)])
+            .await
+            .unwrap();
+
+        // Assert
+
+        let ids = meta_repo.get_ids_ordered_by_priority().await.unwrap();
+        let after = meta_repo.get_priorities_ordered().await.unwrap();
+        assert_eq!(vec![queue[0], queue[3], queue[1], queue[2]], ids);
+        assert_eq!(before[..3], [&after[..1], &after[2..]].concat());
+    }
+
+    #[test]
+    fn longest_ascending_mixed_order_returns_the_longest_run_within_the_bounds() {
+        // Arrange
+
+        let keys = spread(None, None, 6).unwrap();
+        let mixed = [&keys[0], &keys[3], &keys[1], &keys[2], &keys[5], &keys[4]];
+
+        // Act
+
+        let actual = longest_ascending(&mixed, Some(&keys[0]), Some(&keys[5]));
+
+        // Assert
+
+        assert_eq!(vec![2, 3, 5], actual);
     }
 }

@@ -5,6 +5,7 @@ import { useCurrentElementSync } from "../../../hooks/useCurrentElementSync";
 import { useElementSyncRefresh } from "../../../hooks/useElementSyncRefresh";
 import { useStudySessionFinishedRefresh } from "../../../hooks/useStudySessionFinishedRefresh";
 import { useElementDueChangedRefresh } from "../../../hooks/useElementDueChangedRefresh";
+import { usePriorityChangedRefresh } from "../../../hooks/usePriorityChangedRefresh";
 import { useCardChangedRefresh } from "../../../hooks/useCardChangedRefresh";
 import { useElementRenamedSync } from "../../../hooks/useElementRenamedSync";
 import { usePostSyncRefresh } from "../../../hooks/usePostSyncRefresh";
@@ -29,6 +30,7 @@ export function useAppGlobalEffects() {
 	useElementSyncRefresh();
 	useStudySessionFinishedRefresh();
 	useElementDueChangedRefresh();
+	usePriorityChangedRefresh();
 	useCardChangedRefresh();
 	useElementRenamedSync();
 	usePostSyncRefresh();

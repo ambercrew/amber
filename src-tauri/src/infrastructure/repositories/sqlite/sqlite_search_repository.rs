@@ -138,7 +138,9 @@ impl SqliteSearchRepository {
             .await
             .map_err(|err| match err {
                 PriorityError::Repository(err) => err,
-                PriorityError::PriorityExhausted => RepositoryError::QueryFailed(Box::new(err)),
+                PriorityError::PriorityExhausted | PriorityError::RangeTooNarrow => {
+                    RepositoryError::QueryFailed(Box::new(err))
+                }
             })
     }
 }

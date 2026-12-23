@@ -7,3 +7,4 @@ pub mod cloze_syntax;
 pub mod lexical_json;
 pub mod occlusion_sides;
 pub mod part_starts;
+pub mod plan_priorities;

@@ -1,16 +1,17 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import PriorityModal from "../../../../features/Aside/components/PriorityModal";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import {
 	getElementDetails,
 	getPriorityNeighbors,
+	resolvePriority,
 	setElementPriorityByPosition,
-	setElementPriorityByPercentile,
 } from "../../../../api/elements/api/elementsApi";
 import { ElementDetailsResponseDto } from "../../../../api/elements/dto/elementDetailsDto";
 import { AnyElementDto } from "../../../../api/elements/dto/anyElementDto";
 import { ElementsState } from "../../../../stores/elements/elementsReducer";
 import { AppState } from "../../../../stores/app/appReducer";
+import { fakeResolvePriority } from "../../../test-utils/fakeResolvePriority";
 import { StudyProfileDto } from "../../../../api/study/dto/studyProfileDto";
 
 vi.mock(import("../../../../api/elements/api/elementsApi.ts"));
@@ -136,6 +137,7 @@ function appStateFor(priorityModalOpened: boolean): AppState {
 describe("PriorityModal", () => {
 	beforeEach(() => {
 		vi.mocked(getElementDetails).mockResolvedValue(makeDetails());
+		vi.mocked(resolvePriority).mockImplementation(fakeResolvePriority(5));
 	});
 
 	it("Should not load element details when the dialog is closed", () => {
@@ -191,7 +193,7 @@ describe("PriorityModal", () => {
 		// Assert
 
 		expect(await screen.findByDisplayValue("50.00%")).toBeInTheDocument();
-		expect(screen.getByDisplayValue("3")).toBeInTheDocument();
+		expect(screen.getByLabelText("Position")).toHaveValue("3");
 		expect(screen.getByText("Position 3 of 5")).toBeInTheDocument();
 	});
 
@@ -231,17 +233,19 @@ describe("PriorityModal", () => {
 
 		// Assert
 
-		expect(setElementPriorityByPosition).toHaveBeenCalledWith(
-			cardElementId,
-			1,
+		await waitFor(() =>
+			expect(setElementPriorityByPosition).toHaveBeenCalledWith(
+				cardElementId,
+				1,
+			),
 		);
 		await waitFor(() => expect(getElementDetails).toHaveBeenCalledTimes(2));
 	});
 
-	it("Should set priority by percentile and reload details when the percentile input changes", async () => {
+	it("Should set the position the percentile stands for and reload details when the percentile input changes", async () => {
 		// Arrange
 
-		vi.mocked(setElementPriorityByPercentile).mockResolvedValue(undefined);
+		vi.mocked(setElementPriorityByPosition).mockResolvedValue(undefined);
 		renderWithProviders(<PriorityModal />, {
 			preloadedState: {
 				app: appStateFor(true),
@@ -256,24 +260,30 @@ describe("PriorityModal", () => {
 
 		// Assert
 
-		expect(setElementPriorityByPercentile).toHaveBeenCalledWith(
-			cardElementId,
-			0,
+		await waitFor(() =>
+			expect(setElementPriorityByPosition).toHaveBeenCalledWith(
+				cardElementId,
+				1,
+			),
 		);
+		expect(resolvePriority).toHaveBeenLastCalledWith({
+			elementId: cardElementId,
+			target: { type: "percentile", percentile: 0 },
+		});
 		await waitFor(() => expect(getElementDetails).toHaveBeenCalledTimes(2));
 	});
 
 	it("Should move the percentile by exactly one element when stepping with the arrow keys", async () => {
 		// Arrange
 
-		vi.mocked(setElementPriorityByPercentile).mockResolvedValue(undefined);
+		vi.mocked(setElementPriorityByPosition).mockResolvedValue(undefined);
 		renderWithProviders(<PriorityModal />, {
 			preloadedState: {
 				app: appStateFor(true),
 				elements: elementsStateFor(cardElement()),
 			},
 		});
-		const percentileInput = await screen.findByLabelText("Percentile");
+		const percentileInput = await screen.findByDisplayValue("50.00%");
 
 		// Act
 
@@ -283,10 +293,90 @@ describe("PriorityModal", () => {
 
 		// Percentile step is 100/(total-1) = 100/4 = 25, so one arrow press moves
 		// from the mocked 50% to 75%.
-		expect(setElementPriorityByPercentile).toHaveBeenCalledWith(
-			cardElementId,
-			75,
+		await waitFor(() =>
+			expect(setElementPriorityByPosition).toHaveBeenCalledWith(
+				cardElementId,
+				4,
+			),
 		);
+	});
+
+	it("Should move by one element when stepping the slider with the arrow keys", async () => {
+		// Arrange
+
+		vi.mocked(setElementPriorityByPosition).mockResolvedValue(undefined);
+		renderWithProviders(<PriorityModal />, {
+			preloadedState: {
+				app: appStateFor(true),
+				elements: elementsStateFor(cardElement()),
+			},
+		});
+		const slider = await screen.findByRole("slider");
+
+		// Act
+
+		fireEvent.keyDown(slider, { key: "ArrowRight" });
+
+		// Assert
+
+		await waitFor(() =>
+			expect(setElementPriorityByPosition).toHaveBeenCalledWith(
+				cardElementId,
+				4,
+			),
+		);
+	});
+
+	it("Should save only the last position when an earlier one is still being worked out", async () => {
+		// Arrange
+
+		vi.mocked(setElementPriorityByPosition).mockResolvedValue(undefined);
+		renderWithProviders(<PriorityModal />, {
+			preloadedState: {
+				app: appStateFor(true),
+				elements: elementsStateFor(cardElement()),
+			},
+		});
+		const positionInput = await screen.findByLabelText("Position");
+
+		// Act
+
+		fireEvent.change(positionInput, { target: { value: "2" } });
+		fireEvent.change(positionInput, { target: { value: "5" } });
+
+		// Assert
+
+		await waitFor(() =>
+			expect(setElementPriorityByPosition).toHaveBeenCalledWith(
+				cardElementId,
+				5,
+			),
+		);
+		expect(setElementPriorityByPosition).toHaveBeenCalledOnce();
+	});
+
+	it("Should show the error and save nothing when the position can't be worked out", async () => {
+		// Arrange
+
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.mocked(resolvePriority).mockRejectedValue("No database");
+		renderWithProviders(<PriorityModal />, {
+			preloadedState: {
+				app: appStateFor(true),
+				elements: elementsStateFor(cardElement()),
+			},
+		});
+
+		// Act
+
+		fireEvent.change(await screen.findByLabelText("Position"), {
+			target: { value: "1" },
+		});
+
+		// Assert
+
+		expect(await screen.findByText("No database")).toBeInTheDocument();
+		expect(setElementPriorityByPosition).not.toHaveBeenCalled();
 	});
 
 	it("Should show the current element between the elements before and after when the position has neighbors", async () => {
@@ -413,6 +503,108 @@ describe("PriorityModal", () => {
 		);
 		expect(screen.getByText("Earlier extract")).toBeInTheDocument();
 		expect(screen.getByText("Later extract")).toBeInTheDocument();
+	});
+
+	it("Should show the percentile when the backend has not worked it out yet", async () => {
+		// Arrange
+
+		vi.mocked(resolvePriority).mockReturnValue(
+			new Promise(() => undefined),
+		);
+
+		// Act
+
+		renderWithProviders(<PriorityModal />, {
+			preloadedState: {
+				app: appStateFor(true),
+				elements: elementsStateFor(cardElement()),
+			},
+		});
+
+		// Assert
+
+		expect(await screen.findByLabelText("Percentile")).toHaveValue(
+			"50.00%",
+		);
+	});
+
+	it("Should keep the focus in the percentile input when a change is saved", async () => {
+		// Arrange
+
+		vi.mocked(setElementPriorityByPosition).mockResolvedValue(undefined);
+		vi.mocked(getElementDetails)
+			.mockResolvedValueOnce(makeDetails())
+			.mockResolvedValue(
+				makeDetails({
+					priority: { position: 1, total: 6, percentile: 0 },
+				}),
+			);
+		renderWithProviders(<PriorityModal />, {
+			preloadedState: {
+				app: appStateFor(true),
+				elements: elementsStateFor(cardElement()),
+			},
+		});
+		const percentileInput = await screen.findByLabelText("Percentile");
+		await waitFor(() =>
+			expect(screen.getByLabelText("Position")).toHaveFocus(),
+		);
+		act(() => percentileInput.focus());
+
+		// Act
+
+		fireEvent.change(percentileInput, { target: { value: "0%" } });
+
+		// Assert
+
+		expect(await screen.findByText("Position 1 of 6")).toBeInTheDocument();
+		expect(percentileInput).toHaveFocus();
+		expect(percentileInput).toHaveValue("0.00%");
+	});
+
+	it("Should keep the last picked position when an earlier one is reloaded", async () => {
+		// Arrange
+
+		vi.mocked(setElementPriorityByPosition)
+			.mockResolvedValueOnce(undefined)
+			.mockReturnValue(new Promise(() => undefined));
+		let answerReload: (details: ElementDetailsResponseDto) => void = () =>
+			undefined;
+		vi.mocked(getElementDetails)
+			.mockResolvedValueOnce(makeDetails())
+			.mockReturnValue(
+				new Promise(resolve => {
+					answerReload = resolve;
+				}),
+			);
+		renderWithProviders(<PriorityModal />, {
+			preloadedState: {
+				app: appStateFor(true),
+				elements: elementsStateFor(cardElement()),
+			},
+		});
+		const positionInput = await screen.findByLabelText("Position");
+		fireEvent.change(positionInput, { target: { value: "2" } });
+		await waitFor(() => expect(getElementDetails).toHaveBeenCalledTimes(2));
+		fireEvent.change(positionInput, { target: { value: "5" } });
+
+		// Act
+
+		await act(async () =>
+			answerReload(
+				makeDetails({
+					priority: { position: 2, total: 6, percentile: 20 },
+				}),
+			),
+		);
+
+		// Assert
+
+		expect(screen.getByText("Position 5 of 6")).toBeInTheDocument();
+		expect(setElementPriorityByPosition).toHaveBeenLastCalledWith(
+			cardElementId,
+			5,
+		);
 	});
 
 	it("Should replace the neighbors error with the neighbors when a later request succeeds", async () => {

@@ -6,6 +6,9 @@ use uuid::Uuid;
 
 use crate::common::api_error::ApiError;
 use crate::elements::dto::any_element_dto::{AnyElementDto, MetaResponseDto};
+use crate::elements::dto::change_element_priorities_dto::{
+    ChangeElementPrioritiesRequestDto, PreviewElementPrioritiesRequestDto, PriorityPlanResponseDto,
+};
 use crate::elements::dto::create_card_dto::CreateCardDto;
 use crate::elements::dto::create_extract_dto::CreateExtractDto;
 use crate::elements::dto::create_folder_dto::CreateFolderDto;
@@ -27,7 +30,13 @@ use crate::elements::dto::new_element_priority_dto::NewElementPriorityResponseDt
 use crate::elements::dto::pdf_bytes_dto::PdfBytesDto;
 use crate::elements::dto::pdf_highlights_dto::{PdfHighlightsDto, UpdatePdfHighlightsDto};
 use crate::elements::dto::priority_neighbors_dto::PriorityNeighborsResponseDto;
+use crate::elements::dto::resolve_priority_dto::{
+    ResolvePriorityRequestDto, ResolvedPriorityResponseDto,
+};
 use crate::elements::dto::set_card_type_dto::SetCardTypeDto;
+use crate::elements::dto::set_element_priorities_dto::{
+    PriorityPlacementDto, SetElementPrioritiesRequestDto,
+};
 use crate::elements::dto::split_learning_asset_dto::SplitLearningAssetRequestDto;
 use crate::elements::dto::tag_dto::TagResponseDto;
 use crate::elements::dto::tree_dto::NodeDto;
@@ -770,18 +779,65 @@ pub async fn get_priority_position_for_new_element(
     Ok(NewElementPriorityResponseDto { position, total })
 }
 
+/// Where a position or percentile the user picks is in the queue, without moving anything.
 #[tauri::command]
-pub async fn set_element_priority_by_percentile(
+pub async fn resolve_priority(
     injector: State<'_, Arc<Injector>>,
-    element_id: ElementId,
-    percentile: f64,
-) -> Result<(), ApiError> {
-    let scope = injector.start_write_scope().await?;
-    scope
+    dto: ResolvePriorityRequestDto,
+) -> Result<ResolvedPriorityResponseDto, ApiError> {
+    let scope = injector.start_scope();
+    let info = scope
         .resolve::<dyn PriorityService>()
         .await
-        .set_priority_by_percentile(element_id, percentile)
+        .resolve_priority(dto.element_id, dto.target)
+        .await?;
+    Ok(info.into())
+}
+
+/// Where a bulk priority change would put the elements, for its preview.
+#[tauri::command]
+pub async fn preview_element_priorities(
+    injector: State<'_, Arc<Injector>>,
+    dto: PreviewElementPrioritiesRequestDto,
+) -> Result<PriorityPlanResponseDto, ApiError> {
+    let scope = injector.start_scope();
+    let plan = scope
+        .resolve::<dyn PriorityService>()
+        .await
+        .plan_priorities(&dto.element_ids, dto.change)
+        .await?;
+    Ok(PriorityPlanResponseDto::new(plan, dto.listed_at_each_end))
+}
+
+/// Runs a bulk priority change and returns the elements' old positions, for `set_element_priorities` to undo it.
+#[tauri::command]
+pub async fn change_element_priorities(
+    injector: State<'_, Arc<Injector>>,
+    dto: ChangeElementPrioritiesRequestDto,
+) -> Result<Vec<PriorityPlacementDto>, ApiError> {
+    let scope = injector.start_write_scope().await?;
+    let previous = scope
+        .resolve::<dyn PriorityService>()
+        .await
+        .change_priorities(&dto.element_ids, dto.change)
         .await?;
     scope.save_changes().await?;
-    Ok(())
+    Ok(previous.into_iter().map(Into::into).collect())
+}
+
+/// Moves many elements at once, each to the position it asks for, and returns their old ones.
+#[tauri::command]
+pub async fn set_element_priorities(
+    injector: State<'_, Arc<Injector>>,
+    dto: SetElementPrioritiesRequestDto,
+) -> Result<Vec<PriorityPlacementDto>, ApiError> {
+    let placements: Vec<_> = dto.placements.into_iter().map(Into::into).collect();
+    let scope = injector.start_write_scope().await?;
+    let previous = scope
+        .resolve::<dyn PriorityService>()
+        .await
+        .set_priorities_by_position(&placements)
+        .await?;
+    scope.save_changes().await?;
+    Ok(previous.into_iter().map(Into::into).collect())
 }

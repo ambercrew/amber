@@ -10,10 +10,10 @@ import {
 import ImportField from "./ImportField";
 import PrioritySlider from "../../../components/PrioritySlider/PrioritySlider";
 import { usePriorityControls } from "../../../components/PrioritySlider/usePriorityControls";
-import { positionToPercentile } from "../../../components/PrioritySlider/priorityMath";
 import { PlacedElement } from "../../../components/PrioritySlider/PriorityNeighborsPreview";
 import DisclosureCaret from "../../../components/DisclosureCaret/DisclosureCaret";
 import { formatPriorityPercentile } from "../../../utils/formatPriorityPercentile";
+import { useNewElementPercentile } from "../hooks/useNewElementPercentile";
 
 // Imports always create a learning asset, which has no name until it's created.
 const IMPORTED_ELEMENT: PlacedElement = {
@@ -49,6 +49,7 @@ function ImportPrioritySection({
 }: ImportPrioritySectionProps) {
 	const [opened, setOpened] = useState(false);
 	const loaded = total !== null && position !== null;
+	const percentile = useNewElementPercentile(position, total);
 
 	return (
 		<ImportField label="Priority">
@@ -64,12 +65,17 @@ function ImportPrioritySection({
 					<Group justify="space-between" wrap="nowrap" gap="xs">
 						{loaded ? (
 							<Text size="sm" truncate>
-								<Text span size="sm" fw={600}>
-									{formatPriorityPercentile(
-										positionToPercentile(total, position),
-									)}
-								</Text>{" "}
-								· {positionsLabel(position, count)} of{" "}
+								{percentile !== null && (
+									<>
+										<Text span size="sm" fw={600}>
+											{formatPriorityPercentile(
+												percentile,
+											)}
+										</Text>
+										{" · "}
+									</>
+								)}
+								{positionsLabel(position, count)} of{" "}
 								{(
 									total +
 									Math.max(count, 1) -
@@ -122,12 +128,9 @@ function PrioritySliderControlled({
 	onPositionChange,
 }: PrioritySliderControlledProps) {
 	const controls = usePriorityControls({
-		total,
-		initialPosition: position,
-		initialPercentile: positionToPercentile(total, position),
-		onPositionCommit: newPosition => onPositionChange(newPosition),
-		onPercentileCommit: (_percentile, newPosition) =>
-			onPositionChange(newPosition),
+		elementId: null,
+		position,
+		onCommit: onPositionChange,
 	});
 
 	return (
@@ -137,6 +140,7 @@ function PrioritySliderControlled({
 			position={controls.position}
 			percentile={controls.percentile}
 			percentileStep={controls.percentileStep}
+			errorMessage={controls.errorMessage}
 			onPositionChange={controls.handlePositionChange}
 			onPercentileChange={controls.handlePercentileChange}
 			onSliderChange={controls.handleSliderChange}
