@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { Button, TooltipProps } from "@mantine/core";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
@@ -122,4 +122,36 @@ describe("AppTooltip", () => {
 
 		expect(tooltip.lastProps?.openDelay).toBe(0);
 	});
+
+	it.each([
+		{ pointer: "coarse", coarse: true, touch: false, opens: false },
+		{ pointer: "coarse", coarse: true, touch: true, opens: true },
+		{ pointer: "fine", coarse: false, touch: false, opens: true },
+	])(
+		"Should have opening on its target set to $opens when the pointer is $pointer and touch is $touch",
+		({ coarse, touch, opens }) => {
+			// Arrange
+
+			vi.mocked(useIsCoarsePointer).mockReturnValue(coarse);
+			vi.useFakeTimers();
+			const target = document.createElement("button");
+			renderWithProviders(
+				<AppTooltip label="Restore" target={target} touch={touch} />,
+			);
+
+			// Act
+
+			fireEvent.mouseEnter(target);
+			act(() => {
+				vi.advanceTimersByTime(1000);
+			});
+			vi.useRealTimers();
+
+			// Assert
+
+			expect(screen.queryAllByRole("tooltip")).toHaveLength(
+				opens ? 1 : 0,
+			);
+		},
+	);
 });

@@ -8,7 +8,9 @@ import {
 } from "../../../../api/search/dto/searchContentResponseDto";
 import CountBadge from "../../../../components/CountBadge/CountBadge";
 import ElementNodeIcon from "../../../../components/ElementNodeIcon/ElementNodeIcon";
-import AppTooltip from "../../../../components/AppTooltip/AppTooltip";
+import HoverTooltip from "../../../../components/AppTooltip/HoverTooltip";
+import DeferredRow from "../../../../components/DeferredRow/DeferredRow";
+import { useFastScroll } from "../../../../hooks/useFastScroll";
 import { useVirtualListScroll } from "../../../../hooks/useVirtualListScroll";
 import { SearchResultRow } from "../../utils/flattenSearchResults";
 
@@ -20,6 +22,8 @@ const MATCH_ROW_HEIGHT = 26;
 const OVERSCAN_ROWS = 10;
 /** Lines a match up under its element's name, past the caret and icon. */
 const MATCH_INDENT = 46;
+/** `NavLink`'s padding, the caret and icon, and the space around them. */
+const ELEMENT_INDENT = `calc(var(--mantine-spacing-sm) * 2 + ${CARET_SIZE + ICON_SIZE + 4}px)`;
 
 interface GlobalSearchResultsProps {
 	rows: SearchResultRow[];
@@ -29,6 +33,10 @@ interface GlobalSearchResultsProps {
 		element: ElementContentMatchesDto,
 		match: ContentMatchDto,
 	) => void;
+}
+
+function matchContext({ before, text, after }: ContentMatchDto) {
+	return `${before}${text}${after}`;
 }
 
 function matchCountLabel(count: number) {
@@ -57,11 +65,11 @@ function SearchResultRowView({
 			// The badge alone would be read as a bare number.
 			aria-label={`${row.element.name}, ${matchCountLabel(row.element.matches.length)}`}
 			label={
-				<AppTooltip label={row.element.name} multiline maw={320}>
+				<HoverTooltip label={row.element.name} multiline maw={320}>
 					<Text size="sm" fw={500} truncate="end">
 						{row.element.name}
 					</Text>
-				</AppTooltip>
+				</HoverTooltip>
 			}
 			aria-expanded={!row.collapsed}
 			leftSection={
@@ -90,8 +98,8 @@ function SearchResultRowView({
 			active={selected}
 			aria-current={selected ? "true" : undefined}
 			label={
-				<AppTooltip
-					label={`${row.match.before}${row.match.text}${row.match.after}`}
+				<HoverTooltip
+					label={matchContext(row.match)}
 					multiline
 					maw={320}>
 					<Text size="sm" truncate="end">
@@ -99,7 +107,7 @@ function SearchResultRowView({
 						<Mark>{row.match.text}</Mark>
 						{row.match.after}
 					</Text>
-				</AppTooltip>
+				</HoverTooltip>
 			}
 			onClick={() => onOpenMatch(row.element, row.match)}
 		/>
@@ -129,6 +137,8 @@ function GlobalSearchResults({
 				: MATCH_ROW_HEIGHT,
 		[rows],
 	);
+	const { fastScrolling, observeElementOffset } =
+		useFastScroll<HTMLDivElement>();
 	// eslint-disable-next-line react-hooks/incompatible-library -- skipped by the directive above
 	const virtualizer = useVirtualizer({
 		count: rows.length,
@@ -137,6 +147,7 @@ function GlobalSearchResults({
 		overscan: OVERSCAN_ROWS,
 		scrollMargin,
 		getItemKey,
+		observeElementOffset,
 	});
 
 	return (
@@ -160,12 +171,26 @@ function GlobalSearchResults({
 							height: item.size,
 							transform: `translateY(${item.start - scrollMargin}px)`,
 						}}>
-						<SearchResultRowContent
-							row={row}
-							selected={row.key === selectedKey}
-							onToggleElement={onToggleElement}
-							onOpenMatch={onOpenMatch}
-						/>
+						<DeferredRow
+							fastScrolling={fastScrolling}
+							name={
+								row.kind === "element"
+									? row.element.name
+									: matchContext(row.match)
+							}
+							height={item.size}
+							indent={
+								row.kind === "element"
+									? ELEMENT_INDENT
+									: MATCH_INDENT
+							}>
+							<SearchResultRowContent
+								row={row}
+								selected={row.key === selectedKey}
+								onToggleElement={onToggleElement}
+								onOpenMatch={onOpenMatch}
+							/>
+						</DeferredRow>
 					</div>
 				);
 			})}

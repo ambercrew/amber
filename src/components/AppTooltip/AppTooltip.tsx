@@ -4,7 +4,7 @@ import { useShortcutDisplay } from "../../commands/useShortcutDisplay";
 import { useIsCoarsePointer } from "../../hooks/useIsCoarsePointer";
 
 // About what browsers and desktop apps wait before a hover tooltip, so passing over a control doesn't flash one.
-const HOVER_OPEN_DELAY_MS = 500;
+export const HOVER_OPEN_DELAY_MS = 500;
 
 export interface AppTooltipProps extends Omit<
 	TooltipProps,
@@ -49,6 +49,7 @@ function AppTooltip({
 	shortcut,
 	touch = false,
 	events,
+	target,
 	children,
 	...rest
 }: AppTooltipProps) {
@@ -62,10 +63,14 @@ function AppTooltip({
 	// touch input, so it shouldn't open on tap at all.
 	if (!fullLabel) return <>{children}</>;
 
+	// With a `target`, Mantine can't tell a tap from a mouse, so hovering would open it on tap.
+	const hover = touch || !target || !coarsePointer;
+
 	return (
 		<Tooltip
+			target={target}
 			label={fullLabel}
-			events={{ hover: true, focus: false, touch, ...events }}
+			events={{ hover, focus: false, touch, ...events }}
 			openDelay={coarsePointer ? 0 : HOVER_OPEN_DELAY_MS}
 			{...rest}>
 			{children}

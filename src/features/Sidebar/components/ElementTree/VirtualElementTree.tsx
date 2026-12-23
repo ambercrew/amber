@@ -12,6 +12,9 @@ import VirtualTree, {
 import { useFocusOnRequest } from "../../../../hooks/useFocusRequest";
 import { useTreeDragDrop } from "./useTreeDragDrop";
 
+/** `ElementTreeNode`'s caret, icon and gaps. */
+const LABEL_INDENT = 48;
+
 interface VirtualElementTreeProps extends VirtualTreeRootProps {
 	rows: FlattenedTreeNodeData[];
 	tree: FlatTreeNodeProps["tree"];
@@ -67,6 +70,7 @@ function VirtualElementTree({
 			rowIndexes={rowIndexes}
 			tree={tree}
 			renderNode={renderNode}
+			labelIndent={LABEL_INDENT}
 			keptValues={[renamingValue, dragged]}
 		/>
 	);

@@ -55,6 +55,7 @@ vi.mock("@tanstack/react-virtual", async importOriginal => ({
 		getTotalSize: () => 0,
 		measureElement: () => undefined,
 		scrollToIndex: virtualizerScrollToIndex,
+		takeSnapshot: () => [],
 	}),
 }));
 

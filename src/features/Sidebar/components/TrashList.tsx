@@ -3,12 +3,16 @@ import { useCallback, useState } from "react";
 import { TrashedElementDto } from "../../../api/trash/dto/trashedElementDto";
 import { useElementParams } from "../../../hooks/useElementParams";
 import { useFocusedRow } from "../../../hooks/useFocusedRow";
+import DeferredRow from "../../../components/DeferredRow/DeferredRow";
+import { useFastScroll } from "../../../hooks/useFastScroll";
 import { useVirtualListScroll } from "../../../hooks/useVirtualListScroll";
 import TrashRow from "./TrashRow";
 
-/** Only a first guess: rows are measured once mounted, and some have no countdown. */
-const ESTIMATED_ROW_HEIGHT = 54;
+/** With a countdown. Rows are measured once mounted, but a guess that is off shifts them as they fill in after a fast scroll. */
+const ESTIMATED_ROW_HEIGHT = 55;
 const OVERSCAN_ROWS = 10;
+/** `NavLink`'s padding, its 18px icon and the space after it. */
+const NAME_INDENT = "calc(var(--mantine-spacing-sm) * 2 + 18px)";
 
 function trashedElementId(item: TrashedElementDto) {
 	return item.elementId.id;
@@ -37,6 +41,8 @@ function TrashList({ items, retentionDays, onDelete }: TrashListProps) {
 		(index: number) => items[index].elementId.id,
 		[items],
 	);
+	const { fastScrolling, observeElementOffset } =
+		useFastScroll<HTMLDivElement>();
 	// eslint-disable-next-line react-hooks/incompatible-library -- skipped by the directive above
 	const virtualizer = useVirtualizer({
 		count: items.length,
@@ -46,6 +52,7 @@ function TrashList({ items, retentionDays, onDelete }: TrashListProps) {
 		scrollMargin,
 		getItemKey,
 		rangeExtractor,
+		observeElementOffset,
 	});
 
 	return (
@@ -72,15 +79,21 @@ function TrashList({ items, retentionDays, onDelete }: TrashListProps) {
 							width: "100%",
 							transform: `translateY(${virtualItem.start - scrollMargin}px)`,
 						}}>
-						<TrashRow
-							item={item}
-							active={
-								selected?.type === elementId.type &&
-								selected?.id === elementId.id
-							}
-							retentionDays={retentionDays}
-							onDelete={onDelete}
-						/>
+						<DeferredRow
+							fastScrolling={fastScrolling}
+							name={item.name}
+							height={virtualItem.size}
+							indent={NAME_INDENT}>
+							<TrashRow
+								item={item}
+								active={
+									selected?.type === elementId.type &&
+									selected?.id === elementId.id
+								}
+								retentionDays={retentionDays}
+								onDelete={onDelete}
+							/>
+						</DeferredRow>
 					</div>
 				);
 			})}

@@ -56,6 +56,7 @@ describe("ElementTree rename", () => {
 		// Arrange
 
 		render();
+		fireEvent.mouseOver(screen.getByLabelText("Science"));
 
 		// Act
 
