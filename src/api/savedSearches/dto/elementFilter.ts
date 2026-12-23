@@ -6,12 +6,17 @@ import { ElementStatus } from "../../../types/study/elementStatus";
 export type SelectFilterOperator = "isAnyOf" | "isNoneOf";
 
 export type DateFilterOperator =
-	"today" | "withinDays" | "before" | "after" | "between";
+	"today" | "withinDays" | "before" | "after" | "between" | "never";
 
 export type StringFilterOperator =
-	"contains" | "equals" | "startsWith" | "endsWith";
+	| "contains"
+	| "equals"
+	| "startsWith"
+	| "endsWith"
+	| "doesNotContain"
+	| "doesNotEqual";
 
-export type RangeFilterOperator = "between";
+export type RangeFilterOperator = "between" | "outside";
 
 export type DescendantFilterOperator = "is" | "isNot" | "isOrSelf";
 
@@ -31,7 +36,7 @@ export interface TagsFilter {
 
 export interface DateFilter {
 	id: string;
-	field: "dueDate" | "createdDate";
+	field: "dueDate" | "createdDate" | "modifiedDate" | "lastReviewedDate";
 	operator: DateFilterOperator;
 	days: number | null;
 	from: string | null;
@@ -67,6 +72,15 @@ export interface PriorityFilter {
 	max: number;
 }
 
+export interface LapsesFilter {
+	id: string;
+	field: "lapses";
+	operator: RangeFilterOperator;
+	min: number;
+	/** `null` for no upper limit. */
+	max: number | null;
+}
+
 export interface StudyProfileFilter {
 	id: string;
 	field: "studyProfile";
@@ -96,6 +110,7 @@ export type ElementFilter =
 	| ElementTypeFilter
 	| CardTypeFilter
 	| PriorityFilter
+	| LapsesFilter
 	| StudyProfileFilter
 	| DescendantOfFilter
 	| StatusFilter;

@@ -6,8 +6,8 @@ import FilterOperatorSelect from "./FilterOperatorSelect";
 
 const operatorOptions = [
 	{ value: "isAnyOf", label: "is any of" },
-	{ value: "isAllOf", label: "is all of" },
 	{ value: "isNoneOf", label: "is none of" },
+	{ value: "isAllOf", label: "is all of" },
 ];
 
 export default function TagsFilterEditor({
@@ -31,6 +31,8 @@ export default function TagsFilterEditor({
 			/>
 			<TagInput
 				placeholder="Add tags"
+				// In a portal, picking a tag would count as a click outside and close the filter.
+				comboboxProps={{ withinPortal: false }}
 				data-autofocus
 				value={filter.tags}
 				onChange={tags => onChange({ ...filter, tags })}

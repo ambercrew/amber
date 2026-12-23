@@ -26,6 +26,8 @@ export function createDefaultFilter(field: ElementFilterField): ElementFilter {
 		case "cardType":
 			return { id, field, operator: "isAnyOf", types: [] };
 		case "createdDate":
+		case "modifiedDate":
+		case "lastReviewedDate":
 			return {
 				id,
 				field,
@@ -36,6 +38,8 @@ export function createDefaultFilter(field: ElementFilterField): ElementFilter {
 			};
 		case "priority":
 			return { id, field, operator: "between", min: 70, max: 100 };
+		case "lapses":
+			return { id, field, operator: "between", min: 1, max: null };
 		case "studyProfile":
 			return { id, field, operator: "isAnyOf", profileIds: [] };
 		case "descendantOf":

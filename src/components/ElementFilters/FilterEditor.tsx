@@ -8,6 +8,7 @@ import BibliographicalSourceFilterEditor from "./editors/BibliographicalSourceFi
 import ElementTypeFilterEditor from "./editors/ElementTypeFilterEditor";
 import CardTypeFilterEditor from "./editors/CardTypeFilterEditor";
 import PriorityFilterEditor from "./editors/PriorityFilterEditor";
+import LapsesFilterEditor from "./editors/LapsesFilterEditor";
 import StudyProfileFilterEditor from "./editors/StudyProfileFilterEditor";
 import DescendantOfFilterEditor from "./editors/DescendantOfFilterEditor";
 import StatusFilterEditor from "./editors/StatusFilterEditor";
@@ -30,6 +31,8 @@ export default function FilterEditor({
 			return <TagsFilterEditor filter={filter} onChange={onChange} />;
 		case "dueDate":
 		case "createdDate":
+		case "modifiedDate":
+		case "lastReviewedDate":
 			return <DateFilterEditor filter={filter} onChange={onChange} />;
 		case "bibliographicalSource":
 			return (
@@ -47,6 +50,8 @@ export default function FilterEditor({
 			return <CardTypeFilterEditor filter={filter} onChange={onChange} />;
 		case "priority":
 			return <PriorityFilterEditor filter={filter} onChange={onChange} />;
+		case "lapses":
+			return <LapsesFilterEditor filter={filter} onChange={onChange} />;
 		case "studyProfile":
 			return (
 				<StudyProfileFilterEditor

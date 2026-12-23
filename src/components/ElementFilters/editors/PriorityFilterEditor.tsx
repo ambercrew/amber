@@ -1,7 +1,12 @@
 import { ComponentProps } from "react";
 import { RangeSlider, Stack, Text } from "@mantine/core";
-import { PriorityFilter } from "../../../api/savedSearches/dto/elementFilter";
+import {
+	PriorityFilter,
+	RangeFilterOperator,
+} from "../../../api/savedSearches/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
+import FilterOperatorSelect from "./FilterOperatorSelect";
+import { rangeOperatorOptions } from "./rangeOperatorOptions";
 import {
 	formatPriorityPercentile,
 	formatPriorityPercentileRange,
@@ -19,8 +24,19 @@ export default function PriorityFilterEditor({
 }) {
 	return (
 		<Stack gap="xs" w={FILTER_EDITOR_WIDTH}>
+			<FilterOperatorSelect
+				options={rangeOperatorOptions}
+				value={filter.operator}
+				onChange={operator =>
+					onChange({
+						...filter,
+						operator: operator as RangeFilterOperator,
+					})
+				}
+			/>
 			<Text size="sm" c="dimmed">
-				Priority {formatPriorityPercentileRange(filter.min, filter.max)}
+				Priority{filter.operator === "outside" && " outside"}{" "}
+				{formatPriorityPercentileRange(filter.min, filter.max)}
 			</Text>
 			<RangeSlider
 				min={0}

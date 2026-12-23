@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, Ref } from "react";
 import { Button, Menu } from "@mantine/core";
 import { AddIcon } from "../../config/icons";
 import { ElementFilterField } from "../../api/savedSearches/dto/elementFilter";
@@ -9,8 +9,10 @@ const MENU_WIDTH = "min(15rem, calc(100vw - 2rem))";
 
 export default function AddFilterMenu({
 	onSelect,
+	buttonRef,
 }: {
 	onSelect: (field: ElementFilterField) => void;
+	buttonRef?: Ref<HTMLButtonElement>;
 }) {
 	return (
 		<Menu
@@ -20,7 +22,9 @@ export default function AddFilterMenu({
 			withinPortal>
 			<Menu.Target>
 				<Button
+					ref={buttonRef}
 					variant="default"
+					size="xs"
 					radius="xl"
 					leftSection={<AddIcon size={14} />}
 					style={{ borderStyle: "dashed" }}>

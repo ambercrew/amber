@@ -1,12 +1,17 @@
-import { KeyboardEvent, useState } from "react";
+import { KeyboardEvent, useRef, useState } from "react";
 import { Box, Group, Pill, Popover, Text } from "@mantine/core";
+import { useDidUpdate } from "@mantine/hooks";
 import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
 import { getFilterFieldMeta } from "./utils/filterFieldMeta";
 import { describeFilter } from "./utils/filterDisplay";
 import FilterEditor from "./FilterEditor";
+import { isBlankFilter } from "./utils/isBlankFilter";
 import useElementName from "../../hooks/useElementName";
+
+/** Long values are cut off, so one filter doesn't fill a row; its editor shows them whole. */
+const CHIP_MAX_WIDTH = "22rem";
 
 export default function FilterChip({
 	filter,
@@ -24,6 +29,7 @@ export default function FilterChip({
 	onRemove: () => void;
 }) {
 	const [opened, setOpened] = useState(defaultOpened ?? false);
+	const editorRef = useRef<HTMLDivElement>(null);
 	const meta = getFilterFieldMeta(filter.field);
 	const ancestor = useElementName(
 		filter.field === "descendantOf" ? filter.ancestor : null,
@@ -35,13 +41,49 @@ export default function FilterChip({
 		ancestor,
 	);
 
+	function changeOpened(next: boolean) {
+		const focused = document.activeElement;
+		// A tag typed but not entered yet is only added on blur, which would come after closing.
+		if (
+			!next &&
+			focused instanceof HTMLElement &&
+			editorRef.current?.contains(focused)
+		) {
+			focused.blur();
+		}
+		setOpened(next);
+	}
+
+	// A filter closed without a value goes, as it would look active and do nothing. Checked once
+	// closed, with what the blur above added.
+	useDidUpdate(() => {
+		if (!opened && isBlankFilter(filter)) onRemove();
+	}, [opened]);
+
 	function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
 		// Ignore keys bubbling up from the remove button inside the chip.
 		if (event.target !== event.currentTarget) return;
 		if (event.key === "Enter" || event.key === " ") {
 			event.preventDefault();
-			setOpened(o => !o);
+			changeOpened(!opened);
 		}
+	}
+
+	/** Enter in a text or number field means done; a field with its own list uses it to pick. */
+	function handleEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+		if (
+			event.key !== "Enter" ||
+			event.defaultPrevented ||
+			event.nativeEvent.isComposing ||
+			!(event.target instanceof HTMLInputElement) ||
+			event.target.hasAttribute("aria-haspopup") ||
+			(filter.field !== "name" &&
+				filter.field !== "lapses" &&
+				filter.operator !== "withinDays")
+		)
+			return;
+		event.preventDefault();
+		changeOpened(false);
 	}
 
 	return (
@@ -49,7 +91,7 @@ export default function FilterChip({
 			position="bottom-start"
 			shadow="md"
 			opened={opened}
-			onChange={setOpened}
+			onChange={changeOpened}
 			// Focuses the editor's `data-autofocus` field on open and keeps Tab inside.
 			trapFocus
 			returnFocus
@@ -59,9 +101,9 @@ export default function FilterChip({
 					role="button"
 					tabIndex={0}
 					aria-label={`Edit ${meta.label} filter`}
-					onClick={() => setOpened(o => !o)}
+					onClick={() => changeOpened(!opened)}
 					onKeyDown={handleKeyDown}
-					size="xl"
+					size="lg"
 					withRemoveButton
 					onRemove={onRemove}
 					removeButtonProps={{
@@ -70,6 +112,7 @@ export default function FilterChip({
 						"aria-hidden": false,
 						"aria-label": `Remove ${meta.label} filter`,
 					}}
+					maw={`min(${CHIP_MAX_WIDTH}, 100%)`}
 					styles={{
 						label: {
 							display: "flex",
@@ -92,25 +135,29 @@ export default function FilterChip({
 								display: "flex",
 								alignItems: "center",
 							}}>
-							{meta.icon(16)}
+							{meta.icon(14)}
 						</Box>
-						<Text fw={600} style={{ flexShrink: 0 }}>
+						<Text size="sm" fw={600} style={{ flexShrink: 0 }}>
 							{fieldLabel ?? meta.label}
 						</Text>
 						{operatorLabel && (
-							<Text style={{ flexShrink: 0 }}>
+							<Text size="sm" style={{ flexShrink: 0 }}>
 								{operatorLabel}
 							</Text>
 						)}
 						{valueLabel && (
-							<Text fw={600} truncate style={{ minWidth: 0 }}>
+							<Text
+								size="sm"
+								fw={600}
+								truncate
+								style={{ minWidth: 0 }}>
 								{valueLabel}
 							</Text>
 						)}
 					</Group>
 				</Pill>
 			</Popover.Target>
-			<Popover.Dropdown>
+			<Popover.Dropdown ref={editorRef} onKeyDown={handleEditorKeyDown}>
 				<FilterEditor
 					filter={filter}
 					sources={sources}

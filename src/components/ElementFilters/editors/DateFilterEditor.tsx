@@ -1,8 +1,9 @@
-import { NumberInput, Stack } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import { DateInput, DatePickerInput } from "@mantine/dates";
 import { DateFilter } from "../../../api/savedSearches/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
+import RequiredNumberInput from "./RequiredNumberInput";
 
 const operatorOptions = [
 	{ value: "today", label: "today" },
@@ -12,6 +13,12 @@ const operatorOptions = [
 	{ value: "between", label: "between" },
 ];
 
+// How a missing date reads, for the dates that can be.
+const missingDateLabels: Partial<Record<DateFilter["field"], string>> = {
+	dueDate: "is not set",
+	lastReviewedDate: "never",
+};
+
 export default function DateFilterEditor({
 	filter,
 	onChange,
@@ -19,29 +26,43 @@ export default function DateFilterEditor({
 	filter: DateFilter;
 	onChange: (filter: DateFilter) => void;
 }) {
+	const missingLabel = missingDateLabels[filter.field];
+
 	return (
 		<Stack gap="xs" w={FILTER_EDITOR_WIDTH}>
 			<FilterOperatorSelect
-				options={operatorOptions}
+				options={
+					missingLabel
+						? [
+								...operatorOptions,
+								{ value: "never", label: missingLabel },
+							]
+						: operatorOptions
+				}
 				value={filter.operator}
-				// "today" has no value field, so the operator is the field to focus.
-				autoFocus={filter.operator === "today"}
+				// These have no value field, so the operator is the field to focus.
+				autoFocus={
+					filter.operator === "today" || filter.operator === "never"
+				}
 				onChange={operator =>
 					onChange({
 						...filter,
 						operator: operator as DateFilter["operator"],
+						// As shown in its field, since it filters nothing without one.
+						days:
+							operator === "withinDays"
+								? (filter.days ?? 1)
+								: filter.days,
 					})
 				}
 			/>
 			{filter.operator === "withinDays" && (
-				<NumberInput
+				<RequiredNumberInput
 					label="Days"
 					data-autofocus
 					min={1}
 					value={filter.days ?? 1}
-					onChange={value =>
-						onChange({ ...filter, days: Number(value) || 1 })
-					}
+					onChange={days => onChange({ ...filter, days })}
 				/>
 			)}
 			{(filter.operator === "before" || filter.operator === "after") && (

@@ -19,6 +19,7 @@ import {
 	ArrowsOutLineVerticalIcon,
 	BookOpenIcon,
 	BookmarkSimpleIcon,
+	FloppyDiskIcon,
 	BooksIcon,
 	BoundingBoxIcon,
 	BracketsSquareIcon,
@@ -37,7 +38,9 @@ import {
 	CircleHalfIcon,
 	CircleIcon,
 	ClockCounterClockwiseIcon,
+	ClockUserIcon,
 	CodeBlockIcon,
+	ColumnsIcon,
 	CommandIcon,
 	CompassIcon,
 	CopyIcon,
@@ -45,8 +48,8 @@ import {
 	CursorIcon,
 	DatabaseIcon,
 	DiscordLogoIcon,
-	DotsThreeIcon,
 	DotsThreeOutlineIcon,
+	DotsThreeIcon,
 	DotsThreeVerticalIcon,
 	DownloadSimpleIcon,
 	EnvelopeIcon,
@@ -77,6 +80,7 @@ import {
 	LinkBreakIcon,
 	LinkIcon,
 	ListBulletsIcon,
+	ListChecksIcon,
 	ListMagnifyingGlassIcon,
 	ListNumbersIcon,
 	LockIcon,
@@ -91,6 +95,7 @@ import {
 	PaperclipIcon,
 	ParagraphIcon,
 	PauseIcon,
+	PencilLineIcon,
 	PencilSimpleIcon,
 	PlayIcon,
 	PlusIcon,
@@ -155,6 +160,9 @@ export const ImageOcclusionIcon = BoundingBoxIcon;
 export const NamePropertyIcon = TextAaIcon;
 export const TagsPropertyIcon = TagIcon;
 export const CreatedPropertyIcon = ClockCounterClockwiseIcon;
+export const ModifiedPropertyIcon = PencilLineIcon;
+export const LastReviewedPropertyIcon = ClockUserIcon;
+export const LapsesPropertyIcon = LinkBreakIcon;
 export const ElementTypePropertyIcon = StackIcon;
 export const DescendantOfPropertyIcon = TreeViewIcon;
 export const StudyProfilePropertyIcon = GraduationCapIcon;
@@ -201,6 +209,7 @@ export const DuplicateIcon = CopyIcon;
 export const ResetIcon = ArrowCounterClockwiseIcon;
 export const RestoreIcon = ArrowCounterClockwiseIcon;
 export const RetryIcon = ArrowCounterClockwiseIcon;
+export const SaveIcon = FloppyDiskIcon;
 export const UndoIcon = ArrowCounterClockwiseIcon;
 export const RedoIcon = ArrowClockwiseIcon;
 export const ReloadIcon = ArrowClockwiseIcon;
@@ -211,6 +220,10 @@ export const ProceedIcon = ArrowRightIcon;
 export const SearchIcon = MagnifyingGlassIcon;
 export const MatchCaseIcon = TextAaIcon;
 export const FilterIcon = FunnelIcon;
+/** What can be done with every selected row. */
+export const BulkActionsIcon = ListChecksIcon;
+/** Which columns a table shows. */
+export const ColumnsMenuIcon = ColumnsIcon;
 export const UploadIcon = UploadSimpleIcon;
 export const DownloadIcon = DownloadSimpleIcon;
 

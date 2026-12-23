@@ -5,7 +5,9 @@ import FilterOperatorSelect from "./FilterOperatorSelect";
 
 const operatorOptions = [
 	{ value: "contains", label: "contains" },
+	{ value: "doesNotContain", label: "does not contain" },
 	{ value: "equals", label: "equals" },
+	{ value: "doesNotEqual", label: "does not equal" },
 	{ value: "startsWith", label: "starts with" },
 	{ value: "endsWith", label: "ends with" },
 ];

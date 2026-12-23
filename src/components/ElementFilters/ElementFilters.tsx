@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { Group } from "@mantine/core";
 import {
 	ElementFilter,
@@ -16,13 +16,18 @@ export default function ElementFilters({
 	onChange,
 	sources,
 	profiles,
+	leading,
 }: {
 	filters: ElementFilter[];
 	onChange: (filters: ElementFilter[]) => void;
 	sources: BibliographicalSourceResponseDto[];
 	profiles: StudyProfileDto[];
+	/** Shown before the first filter, wrapping along with them. */
+	leading?: ReactNode;
 }) {
 	const [justAddedId, setJustAddedId] = useState<string | null>(null);
+
+	const addButtonRef = useRef<HTMLButtonElement>(null);
 
 	function handleAdd(field: ElementFilterField) {
 		const filter = createDefaultFilter(field);
@@ -36,10 +41,16 @@ export default function ElementFilters({
 
 	function handleRemove(id: string) {
 		onChange(filters.filter(f => f.id !== id));
+		// The focus was in the removed chip, unless a click has moved it elsewhere.
+		requestAnimationFrame(() => {
+			if (document.activeElement === document.body)
+				addButtonRef.current?.focus();
+		});
 	}
 
 	return (
 		<Group gap="xs" wrap="wrap">
+			{leading}
 			{filters.map(filter => (
 				<FilterChip
 					key={filter.id}
@@ -51,7 +62,7 @@ export default function ElementFilters({
 					onRemove={() => handleRemove(filter.id)}
 				/>
 			))}
-			<AddFilterMenu onSelect={handleAdd} />
+			<AddFilterMenu buttonRef={addButtonRef} onSelect={handleAdd} />
 		</Group>
 	);
 }

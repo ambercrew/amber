@@ -2,7 +2,9 @@ import {
 	DateFilter,
 	DescendantFilterOperator,
 	ElementFilter,
+	LapsesFilter,
 	SelectFilterOperator,
+	StringFilterOperator,
 } from "../../../api/savedSearches/dto/elementFilter";
 import { ElementNameState } from "../../../hooks/useElementName";
 import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
@@ -22,6 +24,15 @@ export interface FilterDisplay {
 export const selectOperatorLabels: Record<SelectFilterOperator, string> = {
 	isAnyOf: "is any of",
 	isNoneOf: "is none of",
+};
+
+const stringOperatorLabels: Record<StringFilterOperator, string> = {
+	contains: "contains",
+	equals: "equals",
+	startsWith: "starts with",
+	endsWith: "ends with",
+	doesNotContain: "does not contain",
+	doesNotEqual: "does not equal",
 };
 
 export const descendantOperatorLabels: Record<
@@ -60,6 +71,12 @@ function describeDate(filter: DateFilter): FilterDisplay {
 	if (filter.operator === "today") {
 		return { operatorLabel: "today", valueLabel: "" };
 	}
+	if (filter.operator === "never") {
+		return {
+			operatorLabel: filter.field === "dueDate" ? "is not set" : "never",
+			valueLabel: "",
+		};
+	}
 	if (filter.operator === "withinDays") {
 		return { operatorLabel: "within", valueLabel: `${filter.days ?? 0}d` };
 	}
@@ -75,6 +92,19 @@ function describeDate(filter: DateFilter): FilterDisplay {
 	};
 }
 
+function describeLapses({ operator, min, max }: LapsesFilter): FilterDisplay {
+	const outside = operator === "outside";
+	if (max === null)
+		return {
+			operatorLabel: outside ? "below" : "at least",
+			valueLabel: String(min),
+		};
+	return {
+		operatorLabel: outside ? "outside" : "between",
+		valueLabel: `${min} – ${max}`,
+	};
+}
+
 export function describeFilter(
 	filter: ElementFilter,
 	sources: BibliographicalSourceResponseDto[],
@@ -86,15 +116,10 @@ export function describeFilter(
 ): FilterDisplay {
 	switch (filter.field) {
 		case "name": {
-			const operatorLabel =
-				filter.operator === "contains"
-					? "contains"
-					: filter.operator === "equals"
-						? "equals"
-						: filter.operator === "startsWith"
-							? "starts with"
-							: "ends with";
-			return { operatorLabel, valueLabel: filter.value || "…" };
+			return {
+				operatorLabel: stringOperatorLabels[filter.operator],
+				valueLabel: filter.value || "…",
+			};
 		}
 		case "tags": {
 			const operatorLabel =
@@ -107,6 +132,8 @@ export function describeFilter(
 		}
 		case "dueDate":
 		case "createdDate":
+		case "modifiedDate":
+		case "lastReviewedDate":
 			return describeDate(filter);
 		case "bibliographicalSource": {
 			const names = sources
@@ -158,9 +185,11 @@ export function describeFilter(
 				valueLabel: joinNames(names),
 			};
 		}
+		case "lapses":
+			return describeLapses(filter);
 		case "priority":
 			return {
-				operatorLabel: "",
+				operatorLabel: filter.operator === "outside" ? "outside" : "",
 				valueLabel: formatPriorityPercentileRange(
 					filter.min,
 					filter.max,

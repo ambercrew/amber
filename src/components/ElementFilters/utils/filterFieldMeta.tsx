@@ -5,6 +5,9 @@ import {
 	DescendantOfPropertyIcon,
 	DuePropertyIcon,
 	ElementTypePropertyIcon,
+	LapsesPropertyIcon,
+	LastReviewedPropertyIcon,
+	ModifiedPropertyIcon,
 	NamePropertyIcon,
 	PriorityPropertyIcon,
 	StudyProfilePropertyIcon,
@@ -46,6 +49,11 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				icon: size => <CreatedPropertyIcon size={size} />,
 			},
 			{
+				field: "modifiedDate",
+				label: "Last modified",
+				icon: size => <ModifiedPropertyIcon size={size} />,
+			},
+			{
 				field: "elementType",
 				label: "Element type",
 				icon: size => <ElementTypePropertyIcon size={size} />,
@@ -79,6 +87,16 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				field: "status",
 				label: "Status",
 				icon: size => <StatusPropertyIcon size={size} />,
+			},
+			{
+				field: "lastReviewedDate",
+				label: "Last reviewed",
+				icon: size => <LastReviewedPropertyIcon size={size} />,
+			},
+			{
+				field: "lapses",
+				label: "Lapses",
+				icon: size => <LapsesPropertyIcon size={size} />,
 			},
 		],
 	},

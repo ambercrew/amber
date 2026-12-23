@@ -1,5 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { searchTags } from "../../../api/elements/api/elementsApi";
 import FilterChip from "../../../components/ElementFilters/FilterChip";
 import {
 	DateFilter,
@@ -97,6 +100,116 @@ describe("FilterChip", () => {
 		// Assert
 
 		expect(onRemove).toHaveBeenCalled();
+	});
+
+	it.each([
+		["", 1],
+		["Photosynthesis", 0],
+	])(
+		"Should be removed only without a value when closed with '%s'",
+		async (value, removals) => {
+			// Arrange
+
+			const user = userEvent.setup();
+			const { onRemove } = render(
+				{ ...NAME_FILTER, value },
+				{ defaultOpened: true },
+			);
+			await screen.findByPlaceholderText("Name");
+
+			// Act
+
+			await user.keyboard("{Escape}");
+
+			// Assert
+
+			expect(onRemove).toHaveBeenCalledTimes(removals);
+		},
+	);
+
+	it.each<[string, ElementFilter]>([
+		["name", NAME_FILTER],
+		["lapses", createDefaultFilter("lapses")],
+		["created date", createDefaultFilter("createdDate")],
+	])(
+		"Should close and keep the filter when Enter is pressed in the %s field",
+		async (_, filter) => {
+			// Arrange
+
+			const user = userEvent.setup();
+			const { onRemove } = render(filter, { defaultOpened: true });
+			const field = await waitFor(() => {
+				const found = document.querySelector<HTMLInputElement>(
+					"input[data-autofocus]",
+				);
+				expect(found).not.toBeNull();
+				return found!;
+			});
+
+			// Act
+
+			await user.type(field, "{Enter}");
+
+			// Assert
+
+			await waitFor(() => expect(field).not.toBeInTheDocument());
+			expect(onRemove).not.toHaveBeenCalled();
+		},
+	);
+
+	it("Should add the tag and stay open when a suggested tag is clicked", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(searchTags).mockResolvedValue(["biology"]);
+		const filter = createDefaultFilter("tags");
+		const onChange = vi.fn();
+		const onRemove = vi.fn();
+		renderWithProviders(
+			// Real portals, which the test environment renders in place.
+			<MantineProvider env="default">
+				<FilterChip
+					filter={filter}
+					sources={[]}
+					profiles={[]}
+					defaultOpened
+					onChange={onChange}
+					onRemove={onRemove}
+				/>
+			</MantineProvider>,
+		);
+		// Without a layout, Mantine hides the popover, so its field can't take the focus and nothing has a role.
+		fireEvent.focus(await screen.findByPlaceholderText("Add tags"));
+		const suggestion = await screen.findByText("biology");
+
+		// Act
+
+		await user.click(suggestion);
+
+		// Assert
+
+		expect(onChange).toHaveBeenCalledWith({ ...filter, tags: ["biology"] });
+		expect(onRemove).not.toHaveBeenCalled();
+		expect(screen.getByPlaceholderText("Add tags")).toBeInTheDocument();
+	});
+
+	it("Should stay open when Enter is pressed in the operator select", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render(NAME_FILTER, { defaultOpened: true });
+		const field = await screen.findByPlaceholderText("Name");
+		const operator = document.querySelector<HTMLInputElement>(
+			"input[aria-haspopup]",
+		)!;
+
+		// Act
+
+		await user.type(operator, "{Enter}");
+
+		// Assert
+
+		expect(field).toBeInTheDocument();
 	});
 
 	it("Should show the NameFilterEditor's inputs when the name filter chip is opened", async () => {
@@ -286,5 +399,44 @@ describe("FilterChip", () => {
 		// Assert
 
 		expect(screen.getByLabelText("Remove Name filter")).toHaveFocus();
+	});
+
+	it("Should keep the filter with the typed tag when it is closed by clicking outside", async () => {
+		// Arrange
+
+		vi.mocked(searchTags).mockResolvedValue([]);
+		const user = userEvent.setup();
+		const onRemove = vi.fn();
+		function Harness() {
+			const [filter, setFilter] = useState<ElementFilter>(
+				createDefaultFilter("tags"),
+			);
+			return (
+				<>
+					<button type="button">Outside</button>
+					<FilterChip
+						filter={filter}
+						sources={[]}
+						profiles={[]}
+						defaultOpened
+						onChange={setFilter}
+						onRemove={onRemove}
+					/>
+				</>
+			);
+		}
+		renderWithProviders(<Harness />);
+		await user.type(await screen.findByPlaceholderText(/tag/i), "rust");
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Outside" }));
+
+		// Assert
+
+		expect(
+			await screen.findByRole("button", { name: "Edit Tags filter" }),
+		).toHaveTextContent("rust");
+		expect(onRemove).not.toHaveBeenCalled();
 	});
 });
