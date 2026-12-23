@@ -18,7 +18,7 @@ use crate::infrastructure::repositories::sqlite::sqlite_rows::search_row::Search
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::saved_searches::entities::saved_search_filter::{
     DateFilterOperator, DescendantFilterOperator, ElementFilter, ElementNodeType,
-    SelectFilterOperator,
+    RangeFilterOperator, SelectFilterOperator, StringFilterOperator,
 };
 use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::repositories::search_repository::SearchRepository;
@@ -38,7 +38,7 @@ impl SearchRepository for SqliteSearchRepository {
         sort: SearchSort,
         limit: Option<u32>,
     ) -> Result<Vec<ElementSearchResult>, RepositoryError> {
-        let mut query_builder = filtered_query(filters);
+        let mut query_builder = filtered_query(filters, sort_join(sort.column));
 
         query_builder.push(" ORDER BY ");
         query_builder.push(order_by_clause(sort));
@@ -87,6 +87,13 @@ impl SearchRepository for SqliteSearchRepository {
                 name: row.name,
                 priority,
                 due: row.due,
+                status: row.status,
+                created_at: row.created_at,
+                modified_at: row.modified_at,
+                last_reviewed: row.last_reviewed,
+                lapses: row.lapses,
+                bibliographical_source_id: row.bibliographical_source_id,
+                effective_study_profile_id: None,
             });
         }
 
@@ -99,13 +106,26 @@ impl SearchRepository for SqliteSearchRepository {
         Ok(results)
     }
 
+    async fn effective_profile_ids(&self) -> Result<HashMap<Uuid, Uuid>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let rows: String = QueryBuilder::<Sqlite>::new(format!(
+            "SELECT json_group_array(json_array(element_id, profile_id)) \
+             FROM ({EFFECTIVE_PROFILES}) WHERE profile_id IS NOT NULL"
+        ))
+        .build_query_scalar()
+        .fetch_one(tx.as_mut())
+        .await?;
+        let rows: Vec<(Uuid, Uuid)> = parse_json_rows(&rows)?;
+        Ok(rows.into_iter().collect())
+    }
+
     async fn matching_ids(
         &self,
         filters: &[ElementFilter],
     ) -> Result<HashSet<ElementId>, RepositoryError> {
         let rows: Vec<SearchRow> = {
             let mut tx = self.tx.lock().await;
-            fetch_rows(tx.as_mut(), filtered_query(filters)).await?
+            fetch_rows(tx.as_mut(), filtered_query(filters, None)).await?
         };
         let element_ids: Vec<ElementId> = rows
             .into_iter()
@@ -156,21 +176,31 @@ async fn fetch_rows(
 }
 
 /// Live elements matching every filter except priority, which needs computed percentiles. Left open for an
-/// ORDER BY and a LIMIT, then run by `fetch_rows`.
-fn filtered_query(filters: &[ElementFilter]) -> QueryBuilder<Sqlite> {
-    let mut query_builder: QueryBuilder<Sqlite> = QueryBuilder::new(
+/// ORDER BY and a LIMIT, then run by `fetch_rows`. `sort_join` joins what the ORDER BY needs beyond the row.
+fn filtered_query(filters: &[ElementFilter], sort_join: Option<String>) -> QueryBuilder<Sqlite> {
+    let mut query_builder: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
         r#"SELECT json_group_array(json_array(
-                element_id, element_type, name, strftime('%Y-%m-%dT%H:%M:%fZ', due)
+                element_id, element_type, name, strftime('%Y-%m-%dT%H:%M:%fZ', due), status,
+                strftime('%Y-%m-%dT%H:%M:%fZ', created_at), strftime('%Y-%m-%dT%H:%M:%fZ', modified_at),
+                strftime('%Y-%m-%dT%H:%M:%fZ', last_reviewed), lapses, bibliographical_source_id
             )) FROM (SELECT
                 m.element_id as "element_id",
                 m.element_type as "element_type",
                 m.name as "name",
-                COALESCE(cr.due, lar.due) as "due"
+                {DUE_EXPR} as "due",
+                {STATUS_EXPR} as "status",
+                m.created_at as "created_at",
+                m.modified_at as "modified_at",
+                {LAST_REVIEWED_EXPR} as "last_reviewed",
+                cr.lapses as "lapses",
+                m.bibliographical_source_id as "bibliographical_source_id"
             FROM meta m
             LEFT JOIN card_reviews cr ON cr.card_id = m.element_id AND m.element_type = 'card'
             LEFT JOIN learning_asset_reviews lar ON lar.element_id = m.element_id AND m.element_type IN ('learning_asset', 'extract')
+            {}
             WHERE m.trashed_at IS NULL"#,
-    );
+        sort_join.unwrap_or_default()
+    ));
 
     for filter in filters {
         query_builder.push(" AND (");
@@ -186,6 +216,26 @@ const STATUS_EXPR: &str = "CASE WHEN m.element_type = 'folder' THEN NULL \
      WHEN lar.finished_at IS NOT NULL THEN 'finished' \
      WHEN m.suspended = 1 THEN 'suspended' ELSE 'active' END";
 
+/// A finished element keeps its last due date, but is never due again.
+const DUE_EXPR: &str = "CASE WHEN lar.finished_at IS NULL THEN COALESCE(cr.due, lar.due) END";
+
+const LAST_REVIEWED_EXPR: &str = "COALESCE(cr.last_reviewed, lar.last_reviewed)";
+
+/// The join behind `sorted_by`'s ORDER BY, for the columns that show another table's name.
+fn sort_join(sorted_by: SearchSortColumn) -> Option<String> {
+    match sorted_by {
+        SearchSortColumn::StudyProfile => Some(format!(
+            "LEFT JOIN ({EFFECTIVE_PROFILES}) ep ON ep.element_id = m.element_id \
+             LEFT JOIN study_profiles sorted ON sorted.id = ep.profile_id"
+        )),
+        SearchSortColumn::Source => Some(
+            "LEFT JOIN bibliographical_sources sorted ON sorted.id = m.bibliographical_source_id"
+                .into(),
+        ),
+        _ => None,
+    }
+}
+
 fn has_priority_filter(filters: &[ElementFilter]) -> bool {
     filters
         .iter()
@@ -194,8 +244,11 @@ fn has_priority_filter(filters: &[ElementFilter]) -> bool {
 
 fn within_priority_filters(filters: &[ElementFilter], percentile: f64) -> bool {
     filters.iter().all(|filter| match filter {
-        ElementFilter::Priority { min, max, .. } => {
-            percentile >= *min as f64 && percentile <= *max as f64
+        ElementFilter::Priority {
+            operator, min, max, ..
+        } => {
+            let within = percentile >= *min as f64 && percentile <= *max as f64;
+            within == (*operator == RangeFilterOperator::Between)
         }
         _ => true,
     })
@@ -214,11 +267,23 @@ fn order_by_clause(sort: SearchSort) -> String {
             "CASE m.element_type WHEN 'card' THEN 0 WHEN 'extract' THEN 1 \
              WHEN 'folder' THEN 2 ELSE 3 END {direction}, m.priority"
         ),
-        // Elements with nothing due go last in either direction.
-        SearchSortColumn::Due => format!(
-            "COALESCE(cr.due, lar.due) IS NULL, COALESCE(cr.due, lar.due) {direction}, m.priority"
-        ),
+        SearchSortColumn::Due => nulls_last(&format!("({DUE_EXPR})"), direction),
+        // The stored texts sort like their labels: Active, Finished, Suspended.
+        SearchSortColumn::Status => nulls_last(&format!("({STATUS_EXPR})"), direction),
+        SearchSortColumn::Created => format!("datetime(m.created_at) {direction}, m.priority"),
+        SearchSortColumn::Modified => format!("datetime(m.modified_at) {direction}, m.priority"),
+        SearchSortColumn::LastReviewed => {
+            nulls_last(&format!("datetime({LAST_REVIEWED_EXPR})"), direction)
+        }
+        SearchSortColumn::Lapses => nulls_last("cr.lapses", direction),
+        SearchSortColumn::StudyProfile => nulls_last("sorted.name COLLATE NOCASE", direction),
+        SearchSortColumn::Source => nulls_last("sorted.title COLLATE NOCASE", direction),
     }
+}
+
+/// Elements without a value go last in either direction.
+fn nulls_last(expr: &str, direction: &str) -> String {
+    format!("{expr} IS NULL, {expr} {direction}, m.priority")
 }
 
 async fn fetch_tag_names(
@@ -252,21 +317,30 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
         ElementFilter::Name {
             operator, value, ..
         } => {
+            let excludes = matches!(
+                operator,
+                StringFilterOperator::DoesNotContain | StringFilterOperator::DoesNotEqual
+            );
+            // Every name contains nothing, so a filter not filled in yet would exclude them all.
+            if excludes && value.is_empty() {
+                query_builder.push("1 = 1");
+                return;
+            }
             let pattern = match operator {
-                crate::saved_searches::entities::saved_search_filter::StringFilterOperator::Contains => {
+                StringFilterOperator::Contains | StringFilterOperator::DoesNotContain => {
                     format!("%{}%", escape_like(value))
                 }
-                crate::saved_searches::entities::saved_search_filter::StringFilterOperator::Equals => {
+                StringFilterOperator::Equals | StringFilterOperator::DoesNotEqual => {
                     escape_like(value)
                 }
-                crate::saved_searches::entities::saved_search_filter::StringFilterOperator::StartsWith => {
-                    format!("{}%", escape_like(value))
-                }
-                crate::saved_searches::entities::saved_search_filter::StringFilterOperator::EndsWith => {
-                    format!("%{}", escape_like(value))
-                }
+                StringFilterOperator::StartsWith => format!("{}%", escape_like(value)),
+                StringFilterOperator::EndsWith => format!("%{}", escape_like(value)),
             };
-            query_builder.push("LOWER(m.name) LIKE LOWER(");
+            query_builder.push(if excludes {
+                "LOWER(m.name) NOT LIKE LOWER("
+            } else {
+                "LOWER(m.name) LIKE LOWER("
+            });
             query_builder.push_bind(pattern);
             query_builder.push(") ESCAPE '\\'");
         }
@@ -311,7 +385,7 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             ..
         } => push_date_clause(
             query_builder,
-            "COALESCE(cr.due, lar.due)",
+            &format!("({DUE_EXPR})"),
             DateDirection::Future,
             operator,
             days,
@@ -333,6 +407,52 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             from,
             to,
         ),
+        ElementFilter::ModifiedDate {
+            operator,
+            days,
+            from,
+            to,
+            ..
+        } => push_date_clause(
+            query_builder,
+            "m.modified_at",
+            DateDirection::Past,
+            operator,
+            days,
+            from,
+            to,
+        ),
+        ElementFilter::LastReviewedDate {
+            operator,
+            days,
+            from,
+            to,
+            ..
+        } => push_date_clause(
+            query_builder,
+            LAST_REVIEWED_EXPR,
+            DateDirection::Past,
+            operator,
+            days,
+            from,
+            to,
+        ),
+        ElementFilter::Lapses {
+            operator, min, max, ..
+        } => {
+            // Only cards have lapses, so an open range doesn't match the other elements.
+            let (below, joiner, above) = match operator {
+                RangeFilterOperator::Between => ("cr.lapses >= ", " AND ", "cr.lapses <= "),
+                RangeFilterOperator::Outside => ("cr.lapses < ", " OR ", "cr.lapses > "),
+            };
+            query_builder.push(below);
+            query_builder.push_bind(*min);
+            if let Some(max) = max {
+                query_builder.push(joiner);
+                query_builder.push(above);
+                query_builder.push_bind(*max);
+            }
+        }
         ElementFilter::BibliographicalSource {
             operator,
             source_ids,
@@ -465,6 +585,12 @@ fn push_date_clause(
     to: &Option<String>,
 ) {
     match operator {
+        // Folders are never studied, so they don't count as waiting for a date.
+        DateFilterOperator::Never => {
+            query_builder.push(format!(
+                "{column_expr} IS NULL AND m.element_type != 'folder'"
+            ));
+        }
         DateFilterOperator::Today => {
             query_builder.push(format!("{} = {TODAY}", local_date(column_expr)));
         }
@@ -635,8 +761,7 @@ mod tests {
     use crate::infrastructure::repositories::sqlite::sqlite_study_profile_repository::SqliteStudyProfileRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_trash_repository::SqliteTrashRepository;
     use crate::saved_searches::entities::saved_search_filter::{
-        DateFilterOperator, DescendantFilterOperator, ElementNodeType, SelectFilterOperator,
-        StringFilterOperator, TagsFilterOperator,
+        DateFilterOperator, DescendantFilterOperator, ElementNodeType, TagsFilterOperator,
     };
     use crate::study::entities::card_review::CardReview;
     use crate::study::entities::learning_asset_review::LearningAssetReview;
@@ -1051,8 +1176,7 @@ mod tests {
         // position 1 -> percentile 0%, position 2 -> percentile 50%, position 3 -> percentile 100%
         let filters = vec![ElementFilter::Priority {
             id: Uuid::new_v4(),
-            operator:
-                crate::saved_searches::entities::saved_search_filter::RangeFilterOperator::Between,
+            operator: RangeFilterOperator::Between,
             min: 50,
             max: 80,
         }];
@@ -2213,6 +2337,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn search_finished_element_has_no_due_date_and_does_not_match_due_filters() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let learning_asset_repository = scope.resolve::<dyn LearningAssetRepository>().await;
+        let learning_asset_review_repository =
+            scope.resolve::<dyn LearningAssetReviewRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+
+        let learning_asset = make_learning_asset("Asset", FractionalIndex::default());
+        let learning_asset_id = learning_asset.meta.element_id;
+        learning_asset_repository
+            .create(
+                learning_asset,
+                LearningAssetContent::Extracted(vec![LearningAssetSplit::new(0, "content".into())]),
+            )
+            .await
+            .unwrap();
+
+        let due = Utc::now();
+        learning_asset_review_repository
+            .upsert(&LearningAssetReview {
+                element_id: learning_asset_id,
+                due,
+                interval_days: 1.0,
+                last_reviewed: None,
+                finished_at: Some(Utc::now()),
+            })
+            .await
+            .unwrap();
+
+        let before_tomorrow = ElementFilter::DueDate {
+            id: Uuid::new_v4(),
+            operator: DateFilterOperator::Before,
+            days: None,
+            from: Some((due + chrono::Duration::days(1)).to_rfc3339()),
+            to: None,
+        };
+
+        // Act
+
+        let results = search_repository
+            .search(&[], SearchSort::default(), None)
+            .await
+            .unwrap();
+        let due_results = search_repository
+            .search(&[before_tomorrow], SearchSort::default(), None)
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(1, results.len());
+        assert_eq!(None, results[0].due);
+        assert!(due_results.is_empty());
+    }
+
+    #[tokio::test]
     async fn search_excludes_trashed_elements() {
         // Arrange
 
@@ -2632,8 +2815,7 @@ mod tests {
 
         let filters = vec![ElementFilter::Priority {
             id: Uuid::new_v4(),
-            operator:
-                crate::saved_searches::entities::saved_search_filter::RangeFilterOperator::Between,
+            operator: RangeFilterOperator::Between,
             min: 50,
             max: 100,
         }];
@@ -2950,8 +3132,7 @@ mod tests {
         // position 1 -> percentile 0%, position 2 -> percentile 50%, position 3 -> percentile 100%
         let filters = vec![ElementFilter::Priority {
             id: Uuid::new_v4(),
-            operator:
-                crate::saved_searches::entities::saved_search_filter::RangeFilterOperator::Between,
+            operator: RangeFilterOperator::Between,
             min: 50,
             max: 80,
         }];
@@ -2963,5 +3144,399 @@ mod tests {
         // Assert
 
         assert_eq!(HashSet::from([second_id]), ids);
+    }
+
+    /// A reviewed card, a new card and a folder, in that priority order, returning the reviewed card's id.
+    async fn create_reviewed_and_new_card(
+        scope: &injector::injector_scope::InjectorScope<'_>,
+    ) -> ElementId {
+        let card_repository = scope.resolve::<dyn CardRepository>().await;
+        let card_review_repository = scope.resolve::<dyn CardReviewRepository>().await;
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let priorities = ascending_priorities(3);
+        let reviewed = make_card("Reviewed", priorities[0].clone());
+        let reviewed_id = reviewed.meta.element_id;
+        for (card, lapses, last_reviewed) in [
+            (reviewed, 4, Some(Utc::now())),
+            (make_card("New", priorities[1].clone()), 0, None),
+        ] {
+            let card_id = card.meta.element_id.id();
+            card_repository.create(card).await.unwrap();
+            card_review_repository
+                .upsert(&CardReview {
+                    card_id,
+                    due: Utc::now(),
+                    stability: 1.0,
+                    stability_fast: 1.0,
+                    difficulty: 1.0,
+                    reps: 0,
+                    lapses,
+                    state: CardState::New,
+                    last_reviewed,
+                    scheduled_days: 0,
+                    learning_steps: 0,
+                })
+                .await
+                .unwrap();
+        }
+        folder_repository
+            .create(make_folder("Folder", priorities[2].clone()))
+            .await
+            .unwrap();
+        reviewed_id
+    }
+
+    #[tokio::test]
+    async fn search_returns_status_dates_and_lapses() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+
+        // Act
+
+        let results = search_repository
+            .search(
+                &[],
+                sort(SearchSortColumn::Priority, SortDirection::Asc),
+                None,
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        let [reviewed, new, folder] = results.as_slice() else {
+            panic!("expected three results");
+        };
+        assert_eq!(Some(ElementStatus::Active), reviewed.status);
+        assert_eq!(Some(4), reviewed.lapses);
+        assert!(reviewed.last_reviewed.is_some());
+        assert_eq!(None, new.last_reviewed);
+        assert_eq!((None, None), (folder.status, folder.lapses));
+    }
+
+    #[tokio::test]
+    async fn search_last_reviewed_filter_never_returns_new_cards_without_folders() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        let filter = |operator| {
+            [ElementFilter::LastReviewedDate {
+                id: Uuid::new_v4(),
+                operator,
+                days: None,
+                from: None,
+                to: None,
+            }]
+        };
+
+        // Act
+
+        let never = search_repository
+            .search(
+                &filter(DateFilterOperator::Never),
+                SearchSort::default(),
+                None,
+            )
+            .await
+            .unwrap();
+        let today = search_repository
+            .search(
+                &filter(DateFilterOperator::Today),
+                SearchSort::default(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["New"], names(&never));
+        assert_eq!(vec!["Reviewed"], names(&today));
+    }
+
+    #[tokio::test]
+    async fn search_lapses_filter_returns_only_cards_in_range() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        let filter = |min, max| {
+            [ElementFilter::Lapses {
+                id: Uuid::new_v4(),
+                operator: RangeFilterOperator::Between,
+                min,
+                max,
+            }]
+        };
+
+        // Act
+
+        let open_ended = search_repository
+            .search(&filter(1, None), SearchSort::default(), None)
+            .await
+            .unwrap();
+        let bounded = search_repository
+            .search(&filter(0, Some(3)), SearchSort::default(), None)
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["Reviewed"], names(&open_ended));
+        assert_eq!(vec!["New"], names(&bounded));
+    }
+
+    #[tokio::test]
+    async fn search_modified_date_filter_today_returns_elements_changed_today() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        let filters = [ElementFilter::ModifiedDate {
+            id: Uuid::new_v4(),
+            operator: DateFilterOperator::Today,
+            days: None,
+            from: None,
+            to: None,
+        }];
+
+        // Act
+
+        let results = search_repository
+            .search(&filters, SearchSort::default(), None)
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(3, results.len());
+    }
+
+    #[tokio::test]
+    async fn search_sort_by_new_columns_keeps_elements_without_a_value_last() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        let first_and_last = |column, direction| {
+            let search_repository = search_repository.clone();
+            async move {
+                let results = search_repository
+                    .search(&[], sort(column, direction), None)
+                    .await
+                    .unwrap();
+                (results[0].name.clone(), results[2].name.clone())
+            }
+        };
+
+        // Act
+
+        let by_lapses = first_and_last(SearchSortColumn::Lapses, SortDirection::Desc).await;
+        let by_status = first_and_last(SearchSortColumn::Status, SortDirection::Desc).await;
+        let by_last_reviewed =
+            first_and_last(SearchSortColumn::LastReviewed, SortDirection::Asc).await;
+
+        // Assert
+
+        let expected = ("Reviewed".to_string(), "Folder".to_string());
+        assert_eq!(expected, by_lapses);
+        assert_eq!(expected, by_status);
+        assert_eq!(expected, by_last_reviewed);
+    }
+
+    #[tokio::test]
+    async fn search_sort_by_joined_and_date_columns_returns_every_element_once() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+
+        for column in [
+            SearchSortColumn::StudyProfile,
+            SearchSortColumn::Source,
+            SearchSortColumn::Created,
+            SearchSortColumn::Modified,
+        ] {
+            // Act
+
+            let results = search_repository
+                .search(&[], sort(column, SortDirection::Asc), None)
+                .await
+                .unwrap();
+
+            // Assert
+
+            assert_eq!(3, results.len());
+        }
+    }
+
+    #[tokio::test]
+    async fn effective_profile_ids_child_without_profile_returns_its_parents() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let meta_repository = scope.resolve::<dyn MetaRepository>().await;
+        let profile_repository = scope.resolve::<dyn StudyProfileRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        let default_id = create_profile(&profile_repository, true).await;
+        let profile_id = create_profile(&profile_repository, false).await;
+        let priorities = ascending_priorities(3);
+        let parent = make_folder("Parent", priorities[0].clone());
+        let parent_id = parent.meta.element_id;
+        let child = make_child_folder("Child", parent_id, priorities[1].clone());
+        let child_id = child.meta.element_id;
+        let other = make_folder("Other", priorities[2].clone());
+        let other_id = other.meta.element_id;
+        for folder in [parent, child, other] {
+            folder_repository.create(folder).await.unwrap();
+        }
+        meta_repository
+            .set_study_profile(parent_id, Some(profile_id))
+            .await
+            .unwrap();
+
+        // Act
+
+        let actual = search_repository.effective_profile_ids().await.unwrap();
+
+        // Assert
+
+        assert_eq!(Some(&profile_id), actual.get(&child_id.id()));
+        assert_eq!(Some(&default_id), actual.get(&other_id.id()));
+    }
+
+    #[tokio::test]
+    async fn search_name_filter_excluding_operators_return_the_other_elements() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        let filter = |operator, value: &str| {
+            [ElementFilter::Name {
+                id: Uuid::new_v4(),
+                operator,
+                value: value.into(),
+            }]
+        };
+        let search = |filters: [ElementFilter; 1]| {
+            let search_repository = search_repository.clone();
+            async move {
+                search_repository
+                    .search(&filters, SearchSort::default(), None)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        // Act
+
+        let not_containing = search(filter(StringFilterOperator::DoesNotContain, "VIEW")).await;
+        let not_equal = search(filter(StringFilterOperator::DoesNotEqual, "new")).await;
+        let not_filled_in = search(filter(StringFilterOperator::DoesNotContain, "")).await;
+
+        // Assert
+
+        assert_eq!(vec!["Folder", "New"], names(&not_containing));
+        assert_eq!(vec!["Folder", "Reviewed"], names(&not_equal));
+        assert_eq!(3, not_filled_in.len());
+    }
+
+    #[tokio::test]
+    async fn search_range_filters_outside_return_what_lies_beyond_the_range() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        let lapses = |min, max| {
+            [ElementFilter::Lapses {
+                id: Uuid::new_v4(),
+                operator: RangeFilterOperator::Outside,
+                min,
+                max,
+            }]
+        };
+        // The three are at 0%, 50% and 100%.
+        let priority = [ElementFilter::Priority {
+            id: Uuid::new_v4(),
+            operator: RangeFilterOperator::Outside,
+            min: 40,
+            max: 60,
+        }];
+
+        // Act
+
+        let above = search_repository
+            .search(&lapses(0, Some(3)), SearchSort::default(), None)
+            .await
+            .unwrap();
+        let below = search_repository
+            .search(&lapses(1, None), SearchSort::default(), None)
+            .await
+            .unwrap();
+        let by_priority = search_repository
+            .search(&priority, SearchSort::default(), None)
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["Reviewed"], names(&above));
+        assert_eq!(vec!["New"], names(&below));
+        assert_eq!(vec!["Folder", "Reviewed"], names(&by_priority));
+    }
+
+    #[tokio::test]
+    async fn search_due_filter_never_returns_elements_without_due_date_but_no_folders() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_reviewed_and_new_card(&scope).await;
+        scope
+            .resolve::<dyn CardRepository>()
+            .await
+            .create(make_card("Unscheduled", FractionalIndex::default()))
+            .await
+            .unwrap();
+        let filters = [ElementFilter::DueDate {
+            id: Uuid::new_v4(),
+            operator: DateFilterOperator::Never,
+            days: None,
+            from: None,
+            to: None,
+        }];
+
+        // Act
+
+        let results = search_repository
+            .search(&filters, SearchSort::default(), None)
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["Unscheduled"], names(&results));
     }
 }

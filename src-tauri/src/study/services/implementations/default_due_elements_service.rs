@@ -809,6 +809,7 @@ mod tests {
             modified_at: Utc::now(),
             name: name.into(),
             sort: None,
+            columns: None,
         };
         saved_search_repo.create(&saved_search).await.unwrap();
         let filters: Vec<SavedSearchFilter> = filters

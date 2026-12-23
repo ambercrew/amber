@@ -11,6 +11,8 @@ pub struct SavedSearchRow {
     pub name: String,
     pub sort_column: Option<String>,
     pub sort_direction: Option<String>,
+    /// A JSON array.
+    pub columns: Option<String>,
 }
 
 impl From<SavedSearchRow> for SavedSearch {
@@ -21,6 +23,9 @@ impl From<SavedSearchRow> for SavedSearch {
             modified_at: row.modified_at,
             name: row.name,
             sort: parse_sort(row.sort_column.as_deref(), row.sort_direction.as_deref()),
+            columns: row
+                .columns
+                .and_then(|columns| serde_json::from_str(&columns).ok()),
         }
     }
 }

@@ -11,4 +11,6 @@ pub struct SavedSearch {
     pub name: String,
     /// `None` for searches saved before sorting existed.
     pub sort: Option<SearchSort>,
+    /// The results' columns as the frontend names them; `None` for searches saved before they were kept.
+    pub columns: Option<Vec<String>>,
 }

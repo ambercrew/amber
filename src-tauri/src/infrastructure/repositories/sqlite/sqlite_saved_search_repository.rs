@@ -36,8 +36,7 @@ impl SavedSearchRepository for SqliteSavedSearchRepository {
         )
         .execute(&mut *tx)
         .await?;
-
-        Ok(())
+        save_columns(tx, saved_search).await
     }
 
     async fn update(&self, saved_search: &SavedSearch) -> Result<(), RepositoryError> {
@@ -54,8 +53,7 @@ impl SavedSearchRepository for SqliteSavedSearchRepository {
         )
         .execute(&mut *tx)
         .await?;
-
-        Ok(())
+        save_columns(tx, saved_search).await
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), RepositoryError> {
@@ -67,6 +65,10 @@ impl SavedSearchRepository for SqliteSavedSearchRepository {
         )
         .execute(&mut *tx)
         .await?;
+        let name = columns_name(id);
+        sqlx::query!(r#"DELETE FROM synced_configurations WHERE name = $1"#, name)
+            .execute(&mut *tx)
+            .await?;
         Ok(())
     }
 
@@ -82,7 +84,9 @@ impl SavedSearchRepository for SqliteSavedSearchRepository {
                 modified_at as "modified_at: _",
                 name,
                 sort_column,
-                sort_direction
+                sort_direction,
+                (SELECT value FROM synced_configurations
+                 WHERE name = 'SAVED_SEARCH_COLUMNS:' || saved_searches.id) as "columns?: String"
             FROM saved_searches
             WHERE id = $1"#,
             id.hyphenated()
@@ -105,7 +109,9 @@ impl SavedSearchRepository for SqliteSavedSearchRepository {
                 modified_at as "modified_at: _",
                 name,
                 sort_column,
-                sort_direction
+                sort_direction,
+                (SELECT value FROM synced_configurations
+                 WHERE name = 'SAVED_SEARCH_COLUMNS:' || saved_searches.id) as "columns?: String"
             FROM saved_searches
             ORDER BY created_at ASC"#
         )
@@ -177,6 +183,34 @@ impl SavedSearchRepository for SqliteSavedSearchRepository {
     }
 }
 
+/// Where a saved search's columns are kept. Not in its own table, as adding a column there takes a migration,
+/// which stops older devices syncing; `get_by_id` and `get_all` spell this name out in SQL.
+fn columns_name(id: Uuid) -> String {
+    format!("SAVED_SEARCH_COLUMNS:{}", id.hyphenated())
+}
+
+async fn save_columns(
+    conn: &mut sqlx::SqliteConnection,
+    saved_search: &SavedSearch,
+) -> Result<(), RepositoryError> {
+    let Some(columns) = &saved_search.columns else {
+        return Ok(());
+    };
+    let name = columns_name(saved_search.id);
+    let value = serde_json::to_string(columns).expect("Cannot serialize columns");
+    // Only an actual change is written, so an unchanged value doesn't stage a sync cell.
+    sqlx::query!(
+        r#"INSERT INTO synced_configurations(name, value) VALUES ($1, $2)
+        ON CONFLICT(name) DO UPDATE SET value = excluded.value
+        WHERE value IS NOT excluded.value"#,
+        name,
+        value
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 fn sort_columns(saved_search: &SavedSearch) -> (Option<&'static str>, Option<&'static str>) {
     match saved_search.sort {
         Some(sort) => (Some(sort.column.as_str()), Some(sort.direction.as_str())),
@@ -215,6 +249,7 @@ mod tests {
             modified_at: now,
             name: "test".into(),
             sort: None,
+            columns: None,
         }
     }
 
@@ -386,5 +421,34 @@ mod tests {
         // Assert
 
         assert_eq!(None, actual.sort);
+    }
+
+    #[tokio::test]
+    async fn delete_saved_search_with_columns_deletes_them() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let repo = scope.resolve::<dyn SavedSearchRepository>().await;
+        let saved_search = SavedSearch {
+            columns: Some(vec!["status".into()]),
+            ..make_saved_search()
+        };
+        repo.create(&saved_search).await.unwrap();
+
+        // Act
+
+        repo.delete(saved_search.id).await.unwrap();
+
+        // Assert
+
+        let tx = scope.resolve::<DbTransaction>().await;
+        let left: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM synced_configurations WHERE name LIKE 'SAVED_SEARCH_COLUMNS:%'",
+        )
+        .fetch_one(tx.lock().await.as_mut())
+        .await
+        .unwrap();
+        assert_eq!(0, left);
     }
 }

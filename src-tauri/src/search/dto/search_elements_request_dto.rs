@@ -12,4 +12,7 @@ pub struct SearchElementsRequestDto {
     /// Caps the result count, keeping the first matches in `sort` order.
     #[serde(default)]
     pub limit: Option<u32>,
+    /// Resolves each result's study profile, which walks the whole tree.
+    #[serde(default)]
+    pub include_study_profile: bool,
 }

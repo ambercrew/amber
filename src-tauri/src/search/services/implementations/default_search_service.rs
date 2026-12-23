@@ -27,8 +27,17 @@ impl SearchService for DefaultSearchService {
         filters: Vec<ElementFilter>,
         sort: SearchSort,
         limit: Option<u32>,
+        include_study_profile: bool,
     ) -> Result<Vec<ElementSearchResult>, RepositoryError> {
-        self.search_repository.search(&filters, sort, limit).await
+        let mut results = self.search_repository.search(&filters, sort, limit).await?;
+        if include_study_profile {
+            let profile_ids = self.search_repository.effective_profile_ids().await?;
+            for result in &mut results {
+                result.effective_study_profile_id =
+                    profile_ids.get(&result.element_id.id()).copied();
+            }
+        }
+        Ok(results)
     }
 
     async fn scope_matching_ids(

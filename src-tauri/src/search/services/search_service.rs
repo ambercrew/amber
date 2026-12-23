@@ -11,11 +11,13 @@ use crate::search::value_objects::search_sort::SearchSort;
 
 #[async_trait]
 pub trait SearchService: Send + Sync {
+    /// `include_study_profile` also resolves each result's effective study profile.
     async fn search_elements(
         &self,
         filters: Vec<ElementFilter>,
         sort: SearchSort,
         limit: Option<u32>,
+        include_study_profile: bool,
     ) -> Result<Vec<ElementSearchResult>, RepositoryError>;
 
     /// Ids of the live elements in `scope`, or `None` when it matches everything (no filters,

@@ -57,7 +57,7 @@ pub async fn create_saved_search(
     let saved_search = scope
         .resolve::<dyn SavedSearchService>()
         .await
-        .create_saved_search(dto.name, filters, dto.sort)
+        .create_saved_search(dto.name, filters, dto.sort, dto.columns)
         .await?;
     scope.save_changes().await?;
     Ok(saved_search.into())
@@ -90,7 +90,7 @@ pub async fn update_saved_search_filters(
     scope
         .resolve::<dyn SavedSearchService>()
         .await
-        .update_saved_search_filters(id, filters, dto.sort)
+        .update_saved_search_filters(id, filters, dto.sort, dto.columns)
         .await?;
     scope.save_changes().await?;
     Ok(())

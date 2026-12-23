@@ -9,4 +9,6 @@ pub struct SavedSearchUpdateFiltersRequestDto {
     pub filters: Vec<SavedSearchFilterDto>,
     #[serde(default)]
     pub sort: Option<SearchSort>,
+    #[serde(default)]
+    pub columns: Option<Vec<String>>,
 }

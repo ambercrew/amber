@@ -13,6 +13,7 @@ pub struct SavedSearchResponseDto {
     pub modified_at: DateTime<Utc>,
     pub name: String,
     pub sort: Option<SearchSort>,
+    pub columns: Option<Vec<String>>,
 }
 
 impl From<SavedSearch> for SavedSearchResponseDto {
@@ -23,6 +24,7 @@ impl From<SavedSearch> for SavedSearchResponseDto {
             modified_at: saved_search.modified_at,
             name: saved_search.name,
             sort: saved_search.sort,
+            columns: saved_search.columns,
         }
     }
 }

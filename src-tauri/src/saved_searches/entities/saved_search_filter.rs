@@ -42,6 +42,20 @@ pub enum ElementFilter {
         from: Option<String>,
         to: Option<String>,
     },
+    ModifiedDate {
+        id: Uuid,
+        operator: DateFilterOperator,
+        days: Option<i64>,
+        from: Option<String>,
+        to: Option<String>,
+    },
+    LastReviewedDate {
+        id: Uuid,
+        operator: DateFilterOperator,
+        days: Option<i64>,
+        from: Option<String>,
+        to: Option<String>,
+    },
     BibliographicalSource {
         id: Uuid,
         operator: SelectFilterOperator,
@@ -62,6 +76,13 @@ pub enum ElementFilter {
         operator: RangeFilterOperator,
         min: i64,
         max: i64,
+    },
+    /// How often a card was forgotten; `max` is open-ended when `None`.
+    Lapses {
+        id: Uuid,
+        operator: RangeFilterOperator,
+        min: i64,
+        max: Option<i64>,
     },
     StudyProfile {
         id: Uuid,
@@ -87,6 +108,8 @@ pub enum StringFilterOperator {
     Equals,
     StartsWith,
     EndsWith,
+    DoesNotContain,
+    DoesNotEqual,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -106,6 +129,8 @@ pub enum DateFilterOperator {
     Before,
     After,
     Between,
+    /// No date at all, e.g. never reviewed or not due.
+    Never,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -127,6 +152,8 @@ pub enum DescendantFilterOperator {
 #[serde(rename_all = "camelCase")]
 pub enum RangeFilterOperator {
     Between,
+    /// Below `min` or above `max`.
+    Outside,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

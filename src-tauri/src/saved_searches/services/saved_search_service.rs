@@ -21,24 +21,26 @@ pub trait SavedSearchService: Send + Sync {
         name: String,
         filters: Vec<SavedSearchFilter>,
         sort: Option<SearchSort>,
+        columns: Option<Vec<String>>,
     ) -> Result<SavedSearch, RepositoryError>;
 
-    /// Name-only edit; filters and sort are left untouched.
+    /// Name-only edit; filters, sort and columns are left untouched.
     async fn rename_saved_search(
         &self,
         id: Uuid,
         name: String,
     ) -> Result<SavedSearch, RepositoryError>;
 
-    /// Replaces the filters and sort of an existing saved search; name is left untouched.
+    /// Replaces the filters, sort and columns of an existing saved search; name is left untouched.
     async fn update_saved_search_filters(
         &self,
         id: Uuid,
         filters: Vec<SavedSearchFilter>,
         sort: Option<SearchSort>,
+        columns: Option<Vec<String>>,
     ) -> Result<(), RepositoryError>;
 
-    /// Creates a copy named `"{name} (copy)"`, filters and sort included.
+    /// Creates a copy named `"{name} (copy)"`, filters, sort and columns included.
     async fn duplicate_saved_search(&self, id: Uuid) -> Result<SavedSearch, RepositoryError>;
 
     async fn delete_saved_search(&self, id: Uuid) -> Result<(), RepositoryError>;

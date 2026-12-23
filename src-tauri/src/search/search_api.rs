@@ -21,7 +21,7 @@ pub async fn search_elements(
     let results = scope
         .resolve::<dyn SearchService>()
         .await
-        .search_elements(dto.filters, dto.sort, dto.limit)
+        .search_elements(dto.filters, dto.sort, dto.limit, dto.include_study_profile)
         .await?;
     Ok(results
         .into_iter()

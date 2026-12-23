@@ -35,6 +35,7 @@ impl SavedSearchService for DefaultSavedSearchService {
         name: String,
         filters: Vec<SavedSearchFilter>,
         sort: Option<SearchSort>,
+        columns: Option<Vec<String>>,
     ) -> Result<SavedSearch, RepositoryError> {
         let now = Utc::now();
         let saved_search = SavedSearch {
@@ -43,6 +44,7 @@ impl SavedSearchService for DefaultSavedSearchService {
             modified_at: now,
             name,
             sort,
+            columns,
         };
         self.saved_search_repository.create(&saved_search).await?;
         self.saved_search_repository
@@ -67,10 +69,15 @@ impl SavedSearchService for DefaultSavedSearchService {
         id: Uuid,
         filters: Vec<SavedSearchFilter>,
         sort: Option<SearchSort>,
+        columns: Option<Vec<String>>,
     ) -> Result<(), RepositoryError> {
         let existing = self.saved_search_repository.get_by_id(id).await?;
         self.saved_search_repository
-            .update(&SavedSearch { sort, ..existing })
+            .update(&SavedSearch {
+                sort,
+                columns,
+                ..existing
+            })
             .await?;
         self.saved_search_repository
             .replace_filters(id, &filters)
@@ -87,6 +94,7 @@ impl SavedSearchService for DefaultSavedSearchService {
             modified_at: now,
             name: format!("{} (copy)", existing.name),
             sort: existing.sort,
+            columns: existing.columns,
         };
         self.saved_search_repository.create(&clone).await?;
         self.saved_search_repository
@@ -146,7 +154,7 @@ mod tests {
         // Act
 
         let saved_search = service
-            .create_saved_search("Philosophy backlog".into(), make_filters(), None)
+            .create_saved_search("Philosophy backlog".into(), make_filters(), None, None)
             .await
             .unwrap();
 
@@ -164,7 +172,7 @@ mod tests {
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let filters = make_filters();
         let saved_search = service
-            .create_saved_search("Original".into(), filters.clone(), None)
+            .create_saved_search("Original".into(), filters.clone(), None, None)
             .await
             .unwrap();
 
@@ -189,7 +197,7 @@ mod tests {
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let filters = make_filters();
         let saved_search = service
-            .create_saved_search("Original".into(), filters.clone(), None)
+            .create_saved_search("Original".into(), filters.clone(), None, None)
             .await
             .unwrap();
 
@@ -215,7 +223,7 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let saved_search = service
-            .create_saved_search("Original".into(), make_filters(), None)
+            .create_saved_search("Original".into(), make_filters(), None, None)
             .await
             .unwrap();
         let new_filters = vec![SavedSearchFilter {
@@ -230,7 +238,7 @@ mod tests {
         // Act
 
         service
-            .update_saved_search_filters(saved_search.id, new_filters.clone(), None)
+            .update_saved_search_filters(saved_search.id, new_filters.clone(), None, None)
             .await
             .unwrap();
         let actual = service
@@ -252,7 +260,7 @@ mod tests {
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let filters = make_filters();
         let saved_search = service
-            .create_saved_search("Original".into(), filters.clone(), None)
+            .create_saved_search("Original".into(), filters.clone(), None, None)
             .await
             .unwrap();
 
@@ -282,7 +290,7 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let saved_search = service
-            .create_saved_search("Original".into(), make_filters(), None)
+            .create_saved_search("Original".into(), make_filters(), None, None)
             .await
             .unwrap();
 
@@ -314,7 +322,12 @@ mod tests {
         // Act
 
         service
-            .create_saved_search("Due soon".into(), make_filters(), Some(due_descending()))
+            .create_saved_search(
+                "Due soon".into(),
+                make_filters(),
+                Some(due_descending()),
+                None,
+            )
             .await
             .unwrap();
         let actual = service.list_saved_searches().await.unwrap();
@@ -332,14 +345,19 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let saved_search = service
-            .create_saved_search("Original".into(), make_filters(), None)
+            .create_saved_search("Original".into(), make_filters(), None, None)
             .await
             .unwrap();
 
         // Act
 
         service
-            .update_saved_search_filters(saved_search.id, make_filters(), Some(due_descending()))
+            .update_saved_search_filters(
+                saved_search.id,
+                make_filters(),
+                Some(due_descending()),
+                None,
+            )
             .await
             .unwrap();
         let actual = service.list_saved_searches().await.unwrap();
@@ -358,7 +376,12 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let saved_search = service
-            .create_saved_search("Original".into(), make_filters(), Some(due_descending()))
+            .create_saved_search(
+                "Original".into(),
+                make_filters(),
+                Some(due_descending()),
+                None,
+            )
             .await
             .unwrap();
 
@@ -382,7 +405,12 @@ mod tests {
         let scope = injector.start_scope();
         let service = scope.resolve::<dyn SavedSearchService>().await;
         let saved_search = service
-            .create_saved_search("Original".into(), make_filters(), Some(due_descending()))
+            .create_saved_search(
+                "Original".into(),
+                make_filters(),
+                Some(due_descending()),
+                None,
+            )
             .await
             .unwrap();
 
@@ -396,5 +424,63 @@ mod tests {
         // Assert
 
         assert_eq!(Some(due_descending()), renamed.sort);
+    }
+
+    fn columns() -> Option<Vec<String>> {
+        Some(vec!["status".into(), "lapses".into()])
+    }
+
+    #[tokio::test]
+    async fn update_saved_search_filters_new_columns_replaces_them() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn SavedSearchService>().await;
+        let created = service
+            .create_saved_search("Original".into(), make_filters(), None, columns())
+            .await
+            .unwrap();
+        let before = service.list_saved_searches().await.unwrap();
+
+        // Act
+
+        service
+            .update_saved_search_filters(created.id, make_filters(), None, Some(vec!["due".into()]))
+            .await
+            .unwrap();
+
+        // Assert
+
+        let after = service.list_saved_searches().await.unwrap();
+        assert_eq!(columns(), before[0].columns);
+        assert_eq!(Some(vec!["due".to_string()]), after[0].columns);
+    }
+
+    #[tokio::test]
+    async fn duplicate_and_rename_with_columns_keep_them() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn SavedSearchService>().await;
+        let created = service
+            .create_saved_search("Original".into(), make_filters(), None, columns())
+            .await
+            .unwrap();
+
+        // Act
+
+        service.duplicate_saved_search(created.id).await.unwrap();
+        service
+            .rename_saved_search(created.id, "Renamed".into())
+            .await
+            .unwrap();
+
+        // Assert
+
+        let actual = service.list_saved_searches().await.unwrap();
+        assert_eq!(2, actual.len());
+        assert!(actual.iter().all(|search| search.columns == columns()));
     }
 }

@@ -1,6 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
+use uuid::Uuid;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
@@ -18,6 +19,9 @@ pub trait SearchRepository: Send + Sync {
         sort: SearchSort,
         limit: Option<u32>,
     ) -> Result<Vec<ElementSearchResult>, RepositoryError>;
+
+    /// Every element's effective study profile, by element id.
+    async fn effective_profile_ids(&self) -> Result<HashMap<Uuid, Uuid>, RepositoryError>;
 
     /// Ids of the live elements matching every filter, skipping sorting, tags and
     /// (unless a priority filter needs it) priority info.
