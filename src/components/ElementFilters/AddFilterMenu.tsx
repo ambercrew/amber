@@ -1,7 +1,7 @@
 import { Fragment, Ref } from "react";
 import { Button, Menu } from "@mantine/core";
 import { AddIcon } from "../../config/icons";
-import { ElementFilterField } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilterField } from "../../api/savedQueries/dto/elementFilter";
 import { filterFieldGroups } from "./utils/filterFieldMeta";
 
 // Roomier than the content needs, but never wider than the screen.

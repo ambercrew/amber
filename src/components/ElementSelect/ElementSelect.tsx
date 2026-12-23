@@ -12,7 +12,7 @@ import {
 import { useDebouncedValue } from "@mantine/hooks";
 import { searchElements } from "../../api/search/api/searchApi";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { ElementId } from "../../types/elements/elementId";
 import { ElementNodeType } from "../../types/elements/elementNodeType";
 import ElementNodeIcon from "../ElementNodeIcon/ElementNodeIcon";

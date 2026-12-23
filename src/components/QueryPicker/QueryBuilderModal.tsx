@@ -3,7 +3,7 @@ import { Alert, Button, Stack } from "@mantine/core";
 import AppModal from "../AppModal/AppModal";
 import ModalActions from "../AppModal/ModalActions";
 import ElementFilters from "../ElementFilters/ElementFilters";
-import SavedSearchSelector from "../SavedSearchSelector/SavedSearchSelector";
+import SavedQuerySelector from "../SavedQuerySelector/SavedQuerySelector";
 import SearchResultsPanel from "../SearchResultsTable/SearchResultsPanel";
 import SearchResultsTable from "../SearchResultsTable/SearchResultsTable";
 import ResultCount from "../SearchResultsTable/ResultCount";
@@ -12,12 +12,12 @@ import { SearchResultColumn } from "../SearchResultsTable/searchResultColumns";
 import useAppSelector from "../../hooks/useAppSelector";
 import { selectElementsBrowser } from "../../stores/elementsBrowser/elementsBrowserSelectors";
 import { SearchSortDto } from "../../api/search/dto/searchSortDto";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
-import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
+import { ElementScopeDto } from "../../api/savedQueries/dto/elementScopeDto";
 import { useElementSearch } from "../../hooks/useElementSearch";
 import { useFilterOptions } from "../../hooks/useFilterOptions";
-import { useSavedSearchList } from "../../hooks/useSavedSearchList";
-import { isSavedSearchEdited } from "../../utils/isSavedSearchEdited";
+import { useSavedQueryList } from "../../hooks/useSavedQueryList";
+import { isSavedQueryEdited } from "../../utils/isSavedQueryEdited";
 import { DEFAULT_SEARCH_SORT } from "../../utils/searchSort";
 import { resultCountLabel } from "../../utils/resultCountLabel";
 import { useRecentCustomQueries } from "./useRecentCustomQueries";
@@ -26,7 +26,7 @@ import { useRecentCustomQueries } from "./useRecentCustomQueries";
 const RESULTS_MIN_HEIGHT = "16rem";
 
 /**
- * Builds a query (to scope studying or searching) with the Browser's filters and saved search
+ * Builds a query (to scope studying or searching) with the Browser's filters and saved query
  * controls. Remount it (via `key`) to start from new initial values.
  */
 export default function QueryBuilderModal({
@@ -34,7 +34,7 @@ export default function QueryBuilderModal({
 	initialFilters,
 	initialSort,
 	initialColumns,
-	initialSavedSearchId = null,
+	initialSavedQueryId = null,
 	onClose,
 	onUse,
 }: {
@@ -43,8 +43,8 @@ export default function QueryBuilderModal({
 	initialSort?: SearchSortDto;
 	/** Defaults to the Browser's current ones. */
 	initialColumns?: SearchResultColumn[];
-	/** The saved search `initialFilters` come from, if any. */
-	initialSavedSearchId?: string | null;
+	/** The saved query `initialFilters` come from, if any. */
+	initialSavedQueryId?: string | null;
 	onClose: () => void;
 	onUse: (scope: ElementScopeDto | null) => void;
 }) {
@@ -53,12 +53,12 @@ export default function QueryBuilderModal({
 	const [sort, setSort] = useState<SearchSortDto>(
 		initialSort ?? DEFAULT_SEARCH_SORT,
 	);
-	const [loadedSavedSearchId, setLoadedSavedSearchId] =
-		useState(initialSavedSearchId);
+	const [loadedSavedQueryId, setLoadedSavedQueryId] =
+		useState(initialSavedQueryId);
 	const [loadedFilters, setLoadedFilters] = useState<ElementFilter[] | null>(
-		initialSavedSearchId ? initialFilters : null,
+		initialSavedQueryId ? initialFilters : null,
 	);
-	const { savedSearches, setSavedSearches } = useSavedSearchList(opened);
+	const { savedQueries, setSavedQueries } = useSavedQueryList(opened);
 	const {
 		sources,
 		profiles,
@@ -77,13 +77,13 @@ export default function QueryBuilderModal({
 	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
 
 	function handleUse() {
-		// A saved search with unedited filters is used as itself (sort and columns don't affect a scope).
+		// A saved query with unedited filters is used as itself (sort and columns don't affect a scope).
 		if (
-			loadedSavedSearchId &&
+			loadedSavedQueryId &&
 			loadedFilters &&
-			!isSavedSearchEdited(filters, loadedFilters)
+			!isSavedQueryEdited(filters, loadedFilters)
 		) {
-			onUse({ type: "savedSearch", savedSearchId: loadedSavedSearchId });
+			onUse({ type: "savedQuery", savedQueryId: loadedSavedQueryId });
 		} else {
 			remember(filters);
 			// A query without filters matches everything.
@@ -117,21 +117,21 @@ export default function QueryBuilderModal({
 					filters={
 						<ElementFilters
 							leading={
-								<SavedSearchSelector
+								<SavedQuerySelector
 									filters={filters}
 									onFiltersChange={setFilters}
 									sort={sort}
 									onSortChange={setSort}
 									columns={columns}
 									onColumnsChange={setColumns}
-									loadedSavedSearchId={loadedSavedSearchId}
-									onLoadedSavedSearchIdChange={
-										setLoadedSavedSearchId
+									loadedSavedQueryId={loadedSavedQueryId}
+									onLoadedSavedQueryIdChange={
+										setLoadedSavedQueryId
 									}
 									loadedFilters={loadedFilters}
 									onLoadedFiltersChange={setLoadedFilters}
-									savedSearches={savedSearches}
-									onSavedSearchesChange={setSavedSearches}
+									savedQueries={savedQueries}
+									onSavedQueriesChange={setSavedQueries}
 								/>
 							}
 							filters={filters}

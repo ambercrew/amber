@@ -13,7 +13,7 @@ import {
 	StudyProfileFilter,
 	StatusFilter,
 	TagsFilter,
-} from "../../../../api/savedSearches/dto/elementFilter";
+} from "../../../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../../../api/study/dto/studyProfileDto";
 

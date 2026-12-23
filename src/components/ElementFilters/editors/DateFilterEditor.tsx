@@ -1,6 +1,6 @@
 import { Stack } from "@mantine/core";
 import { DateInput, DatePickerInput } from "@mantine/dates";
-import { DateFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { DateFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
 import RequiredNumberInput from "./RequiredNumberInput";

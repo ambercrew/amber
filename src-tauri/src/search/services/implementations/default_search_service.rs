@@ -6,9 +6,9 @@ use injector_derive::ScopeInjectable;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
-use crate::saved_searches::entities::saved_search_filter::ElementFilter;
-use crate::saved_searches::repositories::saved_search_repository::SavedSearchRepository;
-use crate::saved_searches::value_objects::element_scope::ElementScope;
+use crate::saved_queries::entities::saved_query_filter::ElementFilter;
+use crate::saved_queries::repositories::saved_query_repository::SavedQueryRepository;
+use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::repositories::search_repository::SearchRepository;
 use crate::search::services::search_service::SearchService;
@@ -16,7 +16,7 @@ use crate::search::value_objects::search_sort::SearchSort;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultSearchService {
-    saved_search_repository: Arc<dyn SavedSearchRepository>,
+    saved_query_repository: Arc<dyn SavedQueryRepository>,
     search_repository: Arc<dyn SearchRepository>,
 }
 
@@ -45,8 +45,8 @@ impl SearchService for DefaultSearchService {
         scope: ElementScope,
     ) -> Result<Option<HashSet<ElementId>>, RepositoryError> {
         let filters = match scope {
-            ElementScope::SavedSearch(id) => self
-                .saved_search_repository
+            ElementScope::SavedQuery(id) => self
+                .saved_query_repository
                 .get_filters(id)
                 .await?
                 .into_iter()

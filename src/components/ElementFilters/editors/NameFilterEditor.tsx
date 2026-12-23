@@ -1,5 +1,5 @@
 import { Stack, TextInput } from "@mantine/core";
-import { NameFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { NameFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
 

@@ -2,7 +2,7 @@ import { Group, NumberInput, Stack } from "@mantine/core";
 import {
 	LapsesFilter,
 	RangeFilterOperator,
-} from "../../../api/savedSearches/dto/elementFilter";
+} from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import { parseNumberInput } from "../../../utils/parseNumberInput";
 import FilterOperatorSelect from "./FilterOperatorSelect";

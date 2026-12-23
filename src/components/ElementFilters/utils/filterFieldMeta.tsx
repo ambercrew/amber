@@ -14,7 +14,7 @@ import {
 	StatusPropertyIcon,
 	TagsPropertyIcon,
 } from "../../../config/icons";
-import { ElementFilterField } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilterField } from "../../../api/savedQueries/dto/elementFilter";
 
 export interface FilterFieldMeta {
 	field: ElementFilterField;

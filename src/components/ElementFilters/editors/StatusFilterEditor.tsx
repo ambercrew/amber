@@ -1,4 +1,4 @@
-import { StatusFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { StatusFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { elementStatusOptions } from "../../../types/study/elementStatus";
 import SelectFilterEditor from "./SelectFilterEditor";
 

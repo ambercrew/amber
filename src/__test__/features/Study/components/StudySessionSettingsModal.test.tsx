@@ -5,12 +5,12 @@ import {
 	getFuzzFactor,
 	setFuzzFactor,
 } from "../../../../api/study/api/studyApi";
-import { listSavedSearches } from "../../../../api/savedSearches/api/savedSearchesApi";
+import { listSavedQueries } from "../../../../api/savedQueries/api/savedQueriesApi";
 import { openStudySessionSettingsModal } from "../../../../stores/app/appReducer";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../../api/study/api/studyApi"));
-vi.mock(import("../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../../api/savedQueries/api/savedQueriesApi"));
 
 const RUST_ID = "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10";
 
@@ -29,7 +29,7 @@ describe("StudySessionSettingsModal", () => {
 	beforeEach(() => {
 		vi.mocked(getFuzzFactor).mockResolvedValue(10);
 		vi.mocked(setFuzzFactor).mockResolvedValue(undefined);
-		vi.mocked(listSavedSearches).mockResolvedValue([
+		vi.mocked(listSavedQueries).mockResolvedValue([
 			{
 				id: RUST_ID,
 				createdAt: "2026-01-01T00:00:00Z",
@@ -54,8 +54,8 @@ describe("StudySessionSettingsModal", () => {
 
 		await waitFor(() =>
 			expect(store.getState().study.studyScope).toEqual({
-				type: "savedSearch",
-				savedSearchId: RUST_ID,
+				type: "savedQuery",
+				savedQueryId: RUST_ID,
 			}),
 		);
 	});

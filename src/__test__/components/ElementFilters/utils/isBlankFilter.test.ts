@@ -1,7 +1,7 @@
 import {
 	DateFilter,
 	ElementFilterField,
-} from "../../../../api/savedSearches/dto/elementFilter";
+} from "../../../../api/savedQueries/dto/elementFilter";
 import { createDefaultFilter } from "../../../../components/ElementFilters/utils/createDefaultFilter";
 import { isBlankFilter } from "../../../../components/ElementFilters/utils/isBlankFilter";
 

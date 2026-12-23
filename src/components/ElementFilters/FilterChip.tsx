@@ -1,7 +1,7 @@
 import { KeyboardEvent, useRef, useState } from "react";
 import { Box, Group, Pill, Popover, Text } from "@mantine/core";
 import { useDidUpdate } from "@mantine/hooks";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
 import { getFilterFieldMeta } from "./utils/filterFieldMeta";

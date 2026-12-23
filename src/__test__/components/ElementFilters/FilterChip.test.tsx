@@ -10,7 +10,7 @@ import {
 	ElementFilterField,
 	NameFilter,
 	PriorityFilter,
-} from "../../../api/savedSearches/dto/elementFilter";
+} from "../../../api/savedQueries/dto/elementFilter";
 import { createDefaultFilter } from "../../../components/ElementFilters/utils/createDefaultFilter";
 import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";

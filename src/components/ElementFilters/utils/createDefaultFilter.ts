@@ -1,7 +1,7 @@
 import {
 	ElementFilter,
 	ElementFilterField,
-} from "../../../api/savedSearches/dto/elementFilter";
+} from "../../../api/savedQueries/dto/elementFilter";
 
 export function createDefaultFilter(field: ElementFilterField): ElementFilter {
 	const id = crypto.randomUUID();

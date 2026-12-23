@@ -1,13 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
-	createSavedSearch,
-	getSavedSearchFilters,
-	listSavedSearches,
-} from "../../../../../api/savedSearches/api/savedSearchesApi";
+	createSavedQuery,
+	getSavedQueryFilters,
+	listSavedQueries,
+} from "../../../../../api/savedQueries/api/savedQueriesApi";
 import { listBibliographicalSources } from "../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { listStudyProfiles } from "../../../../../api/study/api/studyProfileApi";
-import { SavedSearchResponseDto } from "../../../../../api/savedSearches/dto/savedSearchResponseDto";
+import { SavedQueryResponseDto } from "../../../../../api/savedQueries/dto/savedQueryResponseDto";
 import { searchContent } from "../../../../../api/search/api/searchApi";
 import { SearchContentResponseDto } from "../../../../../api/search/dto/searchContentResponseDto";
 import GlobalSearchPanel from "../../../../../features/Sidebar/components/GlobalSearch/GlobalSearchPanel";
@@ -18,13 +18,13 @@ import {
 } from "../../../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../../../api/search/api/searchApi"));
-vi.mock(import("../../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../../../api/study/api/studyProfileApi"));
 vi.mock(
 	import("../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 
-const RUST: SavedSearchResponseDto = {
+const RUST: SavedQueryResponseDto = {
 	id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
 	createdAt: "2026-01-01T00:00:00Z",
 	modifiedAt: "2026-01-01T00:00:00Z",
@@ -55,7 +55,7 @@ const RESPONSE: SearchContentResponseDto = {
 describe("GlobalSearchPanel", () => {
 	beforeEach(() => {
 		vi.mocked(searchContent).mockResolvedValue(RESPONSE);
-		vi.mocked(listSavedSearches).mockResolvedValue([RUST]);
+		vi.mocked(listSavedQueries).mockResolvedValue([RUST]);
 		vi.mocked(listStudyProfiles).mockResolvedValue([]);
 		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 	});
@@ -280,7 +280,7 @@ describe("GlobalSearchPanel", () => {
 		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 	});
 
-	it("Should search only the saved search's elements when it is chosen as the scope", async () => {
+	it("Should search only the saved query's elements when it is chosen as the scope", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -306,7 +306,7 @@ describe("GlobalSearchPanel", () => {
 			expect(searchContent).toHaveBeenLastCalledWith({
 				query: "synth",
 				caseSensitive: false,
-				scope: { type: "savedSearch", savedSearchId: RUST.id },
+				scope: { type: "savedQuery", savedQueryId: RUST.id },
 			}),
 		);
 	});
@@ -328,7 +328,7 @@ describe("GlobalSearchPanel", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Should search the new saved search when one is saved and used in the query builder", async () => {
+	it("Should search the new saved query when one is saved and used in the query builder", async () => {
 		// Arrange
 
 		const created = {
@@ -336,12 +336,10 @@ describe("GlobalSearchPanel", () => {
 			id: "b6e2a1d5-7b9f-4d2f-8e66-1c8d2a6b3f21",
 			name: "Plants",
 		};
-		const stored: SavedSearchResponseDto[] = [];
-		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
-		vi.mocked(listSavedSearches).mockImplementation(async () => [
-			...stored,
-		]);
-		vi.mocked(createSavedSearch).mockImplementation(async () => {
+		const stored: SavedQueryResponseDto[] = [];
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([]);
+		vi.mocked(listSavedQueries).mockImplementation(async () => [...stored]);
+		vi.mocked(createSavedQuery).mockImplementation(async () => {
 			stored.push(created);
 			return created;
 		});
@@ -351,21 +349,21 @@ describe("GlobalSearchPanel", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Query" });
 		await user.click(
 			within(dialog).getByRole("button", {
-				name: "Saved search actions",
+				name: "Saved query actions",
 			}),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", {
-				name: "Save current search",
+				name: "Save current query",
 			}),
 		);
 		await user.type(
-			await screen.findByPlaceholderText("Search name"),
+			await screen.findByPlaceholderText("Query name"),
 			"Plants{Enter}",
 		);
 		await waitFor(() =>
 			expect(
-				within(dialog).getByRole("combobox", { name: "Saved search" }),
+				within(dialog).getByRole("combobox", { name: "Saved query" }),
 			).toHaveValue("Plants"),
 		);
 

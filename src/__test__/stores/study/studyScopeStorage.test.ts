@@ -11,8 +11,8 @@ describe("studyScopeStorage", () => {
 		// Arrange
 
 		const scope: StudyScopeDto = {
-			type: "savedSearch",
-			savedSearchId: "saved-search-1",
+			type: "savedQuery",
+			savedQueryId: "saved-query-1",
 		};
 		saveStudyScope(scope);
 
@@ -23,6 +23,23 @@ describe("studyScopeStorage", () => {
 		// Assert
 
 		expect(actual).toEqual(scope);
+	});
+
+	it("Should load the saved query when it was stored under its old name", () => {
+		// Arrange
+
+		window.localStorage.setItem(
+			"study.scope",
+			'{"type":"savedSearch","savedSearchId":"saved-1"}',
+		);
+
+		// Act
+
+		const actual = loadStudyScope();
+
+		// Assert
+
+		expect(actual).toEqual({ type: "savedQuery", savedQueryId: "saved-1" });
 	});
 
 	it("Should load no scope when the saved one was cleared", () => {

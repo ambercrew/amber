@@ -5,7 +5,7 @@ import {
 	LapsesFilter,
 	SelectFilterOperator,
 	StringFilterOperator,
-} from "../../../api/savedSearches/dto/elementFilter";
+} from "../../../api/savedQueries/dto/elementFilter";
 import { ElementNameState } from "../../../hooks/useElementName";
 import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";

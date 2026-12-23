@@ -1,4 +1,4 @@
-import { ElementFilter } from "../../savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../savedQueries/dto/elementFilter";
 import { SearchSortDto } from "./searchSortDto";
 
 export interface SearchElementsRequestDto {

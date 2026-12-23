@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FilterEditor from "../../../components/ElementFilters/FilterEditor";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { createDefaultFilter } from "../../../components/ElementFilters/utils/createDefaultFilter";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
 

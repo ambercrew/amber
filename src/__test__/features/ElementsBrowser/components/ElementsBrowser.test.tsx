@@ -5,24 +5,24 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import userEvent from "@testing-library/user-event";
 import ElementsBrowser from "../../../../features/ElementsBrowser/components/ElementsBrowser";
-import { TagsFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { TagsFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { SearchElementResultDto } from "../../../../api/search/dto/searchElementResultDto";
 import { listBibliographicalSources } from "../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { listStudyProfiles } from "../../../../api/study/api/studyProfileApi";
 import {
-	getSavedSearchFilters,
-	listSavedSearches,
-} from "../../../../api/savedSearches/api/savedSearchesApi";
+	getSavedQueryFilters,
+	listSavedQueries,
+} from "../../../../api/savedQueries/api/savedQueriesApi";
 import { searchElements } from "../../../../api/search/api/searchApi";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import { DEFAULT_SEARCH_SORT } from "../../../../utils/searchSort";
-import { SAVED_SEARCHES_CHANGED } from "../../../../types/events/savedSearchesChangedEvent";
+import { SAVED_QUERIES_CHANGED } from "../../../../types/events/savedQueriesChangedEvent";
 
 vi.mock(
 	import("../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 vi.mock(import("../../../../api/study/api/studyProfileApi"));
-vi.mock(import("../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../../api/search/api/searchApi"));
 
 const TAGS_FILTER: TagsFilter = {
@@ -72,7 +72,7 @@ function render(
 				filters: [],
 				sort: DEFAULT_SEARCH_SORT,
 				columns: DEFAULT_COLUMNS,
-				loadedSavedSearchId: null,
+				loadedSavedQueryId: null,
 				selectedIds: [],
 				results: null,
 				scrollTop: 0,
@@ -93,7 +93,7 @@ describe("ElementsBrowser", () => {
 	beforeEach(() => {
 		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 		vi.mocked(listStudyProfiles).mockResolvedValue([]);
-		vi.mocked(listSavedSearches).mockResolvedValue([]);
+		vi.mocked(listSavedQueries).mockResolvedValue([]);
 		vi.mocked(searchElements).mockResolvedValue(RESULTS);
 	});
 
@@ -110,7 +110,7 @@ describe("ElementsBrowser", () => {
 		await waitFor(() => expect(searchElements).toHaveBeenCalled());
 	});
 
-	it("Should load sources, profiles, saved searches, and results when mounted", async () => {
+	it("Should load sources, profiles, saved queries, and results when mounted", async () => {
 		// Arrange, Act
 
 		render();
@@ -119,7 +119,7 @@ describe("ElementsBrowser", () => {
 
 		expect(listBibliographicalSources).toHaveBeenCalled();
 		expect(listStudyProfiles).toHaveBeenCalled();
-		expect(listSavedSearches).toHaveBeenCalled();
+		expect(listSavedQueries).toHaveBeenCalled();
 		await waitFor(() =>
 			expect(searchElements).toHaveBeenCalledWith({
 				filters: [],
@@ -172,7 +172,7 @@ describe("ElementsBrowser", () => {
 		const user = userEvent.setup();
 		render({
 			filters: [TAGS_FILTER],
-			loadedSavedSearchId: null,
+			loadedSavedQueryId: null,
 			selectedIds: [],
 		});
 		await screen.findByText("Intro to calculus");
@@ -288,7 +288,7 @@ describe("ElementsBrowser", () => {
 		const checkbox = await screen.findByLabelText(
 			"Select Intro to calculus",
 		);
-		screen.getByRole("combobox", { name: "Saved search" }).focus();
+		screen.getByRole("combobox", { name: "Saved query" }).focus();
 
 		// Act
 
@@ -304,7 +304,7 @@ describe("ElementsBrowser", () => {
 
 		render({
 			filters: [TAGS_FILTER],
-			loadedSavedSearchId: null,
+			loadedSavedQueryId: null,
 			selectedIds: [{ type: "learningAsset", id: "asset-1" }],
 		});
 
@@ -342,7 +342,7 @@ describe("ElementsBrowser", () => {
 
 		render({
 			filters: [],
-			loadedSavedSearchId: null,
+			loadedSavedQueryId: null,
 			selectedIds: [],
 			sort: { column: "priority", direction: "desc" },
 		});
@@ -357,13 +357,13 @@ describe("ElementsBrowser", () => {
 		);
 	});
 
-	it("Should list a saved search created elsewhere when saved searches change", async () => {
+	it("Should list a saved query created elsewhere when saved queries change", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
 		render();
-		await waitFor(() => expect(listSavedSearches).toHaveBeenCalled());
-		vi.mocked(listSavedSearches).mockResolvedValue([
+		await waitFor(() => expect(listSavedQueries).toHaveBeenCalled());
+		vi.mocked(listSavedQueries).mockResolvedValue([
 			{
 				id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
 				createdAt: "2026-01-01T00:00:00Z",
@@ -377,11 +377,9 @@ describe("ElementsBrowser", () => {
 		// Act
 
 		await act(async () => {
-			window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
+			window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
 		});
-		await user.click(
-			screen.getByRole("combobox", { name: "Saved search" }),
-		);
+		await user.click(screen.getByRole("combobox", { name: "Saved query" }));
 
 		// Assert
 
@@ -455,24 +453,24 @@ describe("ElementsBrowser", () => {
 		expect(await screen.findByText("1 of 3 selected")).toBeInTheDocument();
 	});
 
-	it("Should keep the filters as an unsaved search when the loaded saved search was deleted", async () => {
+	it("Should keep the filters as an unsaved query when the loaded saved query was deleted", async () => {
 		// Arrange
 
-		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([]);
 
 		// Act
 
 		const { store } = render({
 			filters: [TAGS_FILTER],
-			loadedSavedSearchId: "deleted",
+			loadedSavedQueryId: "deleted",
 		});
 		await screen.findByText("Intro to calculus");
 
 		// Assert
 
 		expect(
-			screen.getByRole("combobox", { name: "Saved search" }),
-		).toHaveValue("Unsaved search");
+			screen.getByRole("combobox", { name: "Saved query" }),
+		).toHaveValue("Unsaved query");
 		expect(store.getState().elementsBrowser.filters).toEqual([TAGS_FILTER]);
 	});
 

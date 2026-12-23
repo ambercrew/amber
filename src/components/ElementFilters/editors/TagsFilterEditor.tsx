@@ -1,6 +1,6 @@
 import { Stack } from "@mantine/core";
 import TagInput from "../../TagInput/TagInput";
-import { TagsFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { TagsFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
 

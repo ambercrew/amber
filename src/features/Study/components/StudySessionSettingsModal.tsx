@@ -16,7 +16,7 @@ import useAppSelector from "../../../hooks/useAppSelector";
 import { closeStudySessionSettingsModal } from "../../../stores/app/appReducer";
 import { selectIsStudySessionSettingsModalOpened } from "../../../stores/app/appSelectors";
 import { STUDY_SESSION_SETTINGS_CHANGED } from "../../../types/events/studySessionSettingsChangedEvent";
-import { useSavedSearchList } from "../../../hooks/useSavedSearchList";
+import { useSavedQueryList } from "../../../hooks/useSavedQueryList";
 import { StudyScopeDto } from "../../../api/study/dto/studyScopeDto";
 import { changeStudyScopeAction } from "../../../stores/study/studyScopeActions";
 import {
@@ -48,7 +48,7 @@ function StudySessionSettingsModal() {
 	const [fuzzFactor, setLocalFuzzFactor] = useState<number | null>(null);
 	// Edited here and only committed on Apply, like the fuzz factor.
 	const [scopeDraft, setScopeDraft] = useState<StudyScopeDto | null>(null);
-	const { savedSearches } = useSavedSearchList();
+	const { savedQueries } = useSavedQueryList();
 
 	useEffect(() => {
 		if (!opened) return;
@@ -118,7 +118,7 @@ function StudySessionSettingsModal() {
 					<StudyScopeSettings
 						value={scopeDraft}
 						onChange={setScopeDraft}
-						savedSearches={savedSearches}
+						savedQueries={savedQueries}
 						disabled={isStudying}
 					/>
 					{applyError && (

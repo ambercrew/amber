@@ -3,7 +3,7 @@ import { RangeSlider, Stack, Text } from "@mantine/core";
 import {
 	PriorityFilter,
 	RangeFilterOperator,
-} from "../../../api/savedSearches/dto/elementFilter";
+} from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
 import { rangeOperatorOptions } from "./rangeOperatorOptions";

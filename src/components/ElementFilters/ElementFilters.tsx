@@ -3,7 +3,7 @@ import { Group } from "@mantine/core";
 import {
 	ElementFilter,
 	ElementFilterField,
-} from "../../api/savedSearches/dto/elementFilter";
+} from "../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
 import { createDefaultFilter } from "./utils/createDefaultFilter";

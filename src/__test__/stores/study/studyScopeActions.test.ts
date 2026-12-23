@@ -43,8 +43,8 @@ describe("studyScopeActions", () => {
 
 		const store = storeWith(null, []);
 		const scope: StudyScopeDto = {
-			type: "savedSearch",
-			savedSearchId: "saved-search-1",
+			type: "savedQuery",
+			savedQueryId: "saved-query-1",
 		};
 
 		// Act

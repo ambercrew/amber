@@ -173,8 +173,8 @@ describe("useDueElementsPreview", () => {
 		act(() => {
 			store.dispatch(
 				studyScopeChanged({
-					type: "savedSearch",
-					savedSearchId: "saved-search-1",
+					type: "savedQuery",
+					savedQueryId: "saved-query-1",
 				}),
 			);
 		});
@@ -183,8 +183,8 @@ describe("useDueElementsPreview", () => {
 
 		await waitFor(() => {
 			expect(getDueElements).toHaveBeenLastCalledWith({
-				type: "savedSearch",
-				savedSearchId: "saved-search-1",
+				type: "savedQuery",
+				savedQueryId: "saved-query-1",
 			});
 		});
 	});
@@ -220,8 +220,8 @@ describe("useDueElementsPreview", () => {
 			window.dispatchEvent(new Event(STUDY_SESSION_SETTINGS_CHANGED));
 			store.dispatch(
 				studyScopeChanged({
-					type: "savedSearch",
-					savedSearchId: "saved-search-1",
+					type: "savedQuery",
+					savedQueryId: "saved-query-1",
 				}),
 			);
 		});

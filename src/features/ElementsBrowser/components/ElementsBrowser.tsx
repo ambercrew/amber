@@ -7,15 +7,15 @@ import {
 } from "react";
 import { Alert, Container, Stack, VisuallyHidden } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
-import { useSavedSearchList } from "../../../hooks/useSavedSearchList";
+import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
+import { useSavedQueryList } from "../../../hooks/useSavedQueryList";
 import { useFilterOptions } from "../../../hooks/useFilterOptions";
 import { useElementSearch } from "../../../hooks/useElementSearch";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { elementKey } from "../../../utils/elementKey";
 import ElementFilters from "../../../components/ElementFilters/ElementFilters";
-import SavedSearchSelector from "../../../components/SavedSearchSelector/SavedSearchSelector";
+import SavedQuerySelector from "../../../components/SavedQuerySelector/SavedQuerySelector";
 import SearchResultsPanel from "../../../components/SearchResultsTable/SearchResultsPanel";
 import SearchResultsTable from "../../../components/SearchResultsTable/SearchResultsTable";
 import {
@@ -23,7 +23,7 @@ import {
 	browserFiltersChanged,
 	browserResultsLeft,
 	browserRowsLeft,
-	browserSavedSearchLoaded,
+	browserSavedQueryLoaded,
 	browserSelectionChanged,
 	browserSortChanged,
 } from "../../../stores/elementsBrowser/elementsBrowserReducer";
@@ -48,7 +48,7 @@ export default function ElementsBrowser() {
 		filters,
 		sort,
 		columns,
-		loadedSavedSearchId: storedSavedSearchId,
+		loadedSavedQueryId: storedSavedQueryId,
 		selectedIds: storedSelectedIds,
 		results: leftResults,
 		rowMeasurements,
@@ -65,16 +65,16 @@ export default function ElementsBrowser() {
 		errorMessage: optionsError,
 	} = useFilterOptions();
 	const {
-		savedSearches,
-		setSavedSearches,
-		loaded: savedSearchesLoaded,
-	} = useSavedSearchList();
-	// One deleted meanwhile, maybe on another device, leaves its filters as an untitled search.
-	const loadedSavedSearchId =
-		savedSearchesLoaded &&
-		!savedSearches.some(search => search.id === storedSavedSearchId)
+		savedQueries,
+		setSavedQueries,
+		loaded: savedQueriesLoaded,
+	} = useSavedQueryList();
+	// One deleted meanwhile, maybe on another device, leaves its filters as an untitled query.
+	const loadedSavedQueryId =
+		savedQueriesLoaded &&
+		!savedQueries.some(query => query.id === storedSavedQueryId)
 			? null
-			: storedSavedSearchId;
+			: storedSavedQueryId;
 	const {
 		results,
 		shownColumns,
@@ -103,8 +103,8 @@ export default function ElementsBrowser() {
 	useWindowEvent(PRIORITY_CHANGED, () => void runSearch());
 
 	useEffect(() => {
-		saveBrowserSearch({ filters, sort, columns, loadedSavedSearchId });
-	}, [filters, sort, columns, loadedSavedSearchId]);
+		saveBrowserSearch({ filters, sort, columns, loadedSavedQueryId });
+	}, [filters, sort, columns, loadedSavedQueryId]);
 
 	function updateFilters(next: ElementFilter[]) {
 		dispatch(browserFiltersChanged(next));
@@ -114,8 +114,8 @@ export default function ElementsBrowser() {
 		dispatch(browserColumnsChanged(next));
 	}
 
-	function loadSavedSearch(id: string | null) {
-		dispatch(browserSavedSearchLoaded(id));
+	function loadSavedQuery(id: string | null) {
+		dispatch(browserSavedQueryLoaded(id));
 	}
 
 	function clearSelection() {
@@ -161,7 +161,7 @@ export default function ElementsBrowser() {
 					filters={
 						<ElementFilters
 							leading={
-								<SavedSearchSelector
+								<SavedQuerySelector
 									filters={filters}
 									onFiltersChange={updateFilters}
 									sort={sort}
@@ -170,14 +170,12 @@ export default function ElementsBrowser() {
 									}
 									columns={columns}
 									onColumnsChange={updateColumns}
-									loadedSavedSearchId={loadedSavedSearchId}
-									onLoadedSavedSearchIdChange={
-										loadSavedSearch
-									}
+									loadedSavedQueryId={loadedSavedQueryId}
+									onLoadedSavedQueryIdChange={loadSavedQuery}
 									loadedFilters={loadedFilters}
 									onLoadedFiltersChange={setLoadedFilters}
-									savedSearches={savedSearches}
-									onSavedSearchesChange={setSavedSearches}
+									savedQueries={savedQueries}
+									onSavedQueriesChange={setSavedQueries}
 								/>
 							}
 							filters={filters}

@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import TagsFilterEditor from "../../../../components/ElementFilters/editors/TagsFilterEditor";
-import { TagsFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { TagsFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const FILTER: TagsFilter = {

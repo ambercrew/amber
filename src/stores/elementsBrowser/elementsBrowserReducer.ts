@@ -2,7 +2,7 @@ import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import type { VirtualItem } from "@tanstack/react-virtual";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import { SearchSortDto } from "../../api/search/dto/searchSortDto";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { SearchResultColumn } from "../../components/SearchResultsTable/searchResultColumns";
 import { ElementId } from "../../types/elements/elementId";
 import {
@@ -57,11 +57,11 @@ const elementsBrowserSlice = createSlice({
 		) => {
 			state.columns = action.payload;
 		},
-		browserSavedSearchLoaded: (
+		browserSavedQueryLoaded: (
 			state,
 			action: PayloadAction<string | null>,
 		) => {
-			state.loadedSavedSearchId = action.payload;
+			state.loadedSavedQueryId = action.payload;
 		},
 		browserSelectionChanged: (
 			state,
@@ -104,7 +104,7 @@ export const {
 	browserFiltersChanged,
 	browserSortChanged,
 	browserColumnsChanged,
-	browserSavedSearchLoaded,
+	browserSavedQueryLoaded,
 	browserSelectionChanged,
 	browserLeft,
 	browserResultsLeft,

@@ -2,10 +2,10 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import StudyScopeSettings from "../../../../features/Study/components/StudyScopeSettings";
 import { StudyScopeDto } from "../../../../api/study/dto/studyScopeDto";
-import { SavedSearchResponseDto } from "../../../../api/savedSearches/dto/savedSearchResponseDto";
+import { SavedQueryResponseDto } from "../../../../api/savedQueries/dto/savedQueryResponseDto";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
-const RUST: SavedSearchResponseDto = {
+const RUST: SavedQueryResponseDto = {
 	id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
 	createdAt: "2026-01-01T00:00:00Z",
 	modifiedAt: "2026-01-01T00:00:00Z",
@@ -21,7 +21,7 @@ function render(value: StudyScopeDto | null, disabled = false) {
 		<StudyScopeSettings
 			value={value}
 			onChange={onChange}
-			savedSearches={[RUST]}
+			savedQueries={[RUST]}
 			disabled={disabled}
 		/>,
 	);
@@ -46,7 +46,7 @@ describe("StudyScopeSettings", () => {
 		expect(input).toHaveAttribute("placeholder", "Everything");
 	});
 
-	it("Should select the saved search when it is chosen", async () => {
+	it("Should select the saved query when it is chosen", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -64,8 +64,8 @@ describe("StudyScopeSettings", () => {
 		// Assert
 
 		expect(onChange).toHaveBeenCalledWith({
-			type: "savedSearch",
-			savedSearchId: RUST.id,
+			type: "savedQuery",
+			savedQueryId: RUST.id,
 		});
 	});
 
@@ -74,8 +74,8 @@ describe("StudyScopeSettings", () => {
 
 		const user = userEvent.setup();
 		const { onChange } = render({
-			type: "savedSearch",
-			savedSearchId: RUST.id,
+			type: "savedQuery",
+			savedQueryId: RUST.id,
 		});
 
 		// Act
@@ -205,7 +205,7 @@ describe("StudyScopeSettings", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Should list saved searches before recent queries when both exist", async () => {
+	it("Should list saved queries before recent queries when both exist", async () => {
 		// Arrange
 
 		const user = userEvent.setup();

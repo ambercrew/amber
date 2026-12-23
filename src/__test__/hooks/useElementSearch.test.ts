@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { listen } from "@tauri-apps/api/event";
 import { STUDY_PROFILES_CHANGED_EVENT } from "../../api/study/events/studyProfilesChangedEvent";
 import { searchElements } from "../../api/search/api/searchApi";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import { useElementSearch } from "../../hooks/useElementSearch";
 import { DEFAULT_SEARCH_SORT } from "../../utils/searchSort";

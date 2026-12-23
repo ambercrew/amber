@@ -14,7 +14,7 @@ mod infrastructure;
 mod local_configurations;
 mod main_window;
 mod recall;
-mod saved_searches;
+mod saved_queries;
 mod search;
 mod secrets;
 mod settings;
@@ -42,7 +42,7 @@ use elements::elements_api::*;
 use image_occlusion::image_occlusion_api::*;
 use import::import_api::*;
 use recall::recall_api::*;
-use saved_searches::saved_searches_api::*;
+use saved_queries::saved_queries_api::*;
 use search::search_api::*;
 use settings::settings_api::*;
 use statistics::statistics_api::*;
@@ -290,14 +290,14 @@ pub async fn run() {
             find_image_occlusion_by_source,
             create_image_occlusion,
             update_image_occlusion,
-            // Saved searches
-            list_saved_searches,
-            get_saved_search_filters,
-            create_saved_search,
-            rename_saved_search,
-            update_saved_search_filters,
-            duplicate_saved_search,
-            delete_saved_search,
+            // Saved queries
+            list_saved_queries,
+            get_saved_query_filters,
+            create_saved_query,
+            rename_saved_query,
+            update_saved_query_filters,
+            duplicate_saved_query,
+            delete_saved_query,
             // Search
             search_elements,
             search_content,

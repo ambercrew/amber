@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import StudyScopeBanner from "../../../../features/Sidebar/components/StudyScopeBanner";
-import { listSavedSearches } from "../../../../api/savedSearches/api/savedSearchesApi";
+import { listSavedQueries } from "../../../../api/savedQueries/api/savedQueriesApi";
 import { getElementName } from "../../../../api/elements/api/elementsApi";
 import studyReducer from "../../../../stores/study/studyReducer";
 import elementsReducer, {
@@ -11,9 +11,9 @@ import { NodeDto } from "../../../../api/elements/dto/nodeDto";
 import { StudyScopeDto } from "../../../../api/study/dto/studyScopeDto";
 import { elementStudyScope } from "../../../../utils/studyScope";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
-import { SAVED_SEARCHES_CHANGED } from "../../../../types/events/savedSearchesChangedEvent";
+import { SAVED_QUERIES_CHANGED } from "../../../../types/events/savedQueriesChangedEvent";
 
-vi.mock(import("../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../../api/elements/api/elementsApi"));
 
 const RUST_ID = "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10";
@@ -28,7 +28,7 @@ function render(studyScope: StudyScopeDto | null) {
 
 describe("StudyScopeBanner", () => {
 	beforeEach(() => {
-		vi.mocked(listSavedSearches).mockResolvedValue([
+		vi.mocked(listSavedQueries).mockResolvedValue([
 			{
 				id: RUST_ID,
 				createdAt: "2026-01-01T00:00:00Z",
@@ -61,17 +61,17 @@ describe("StudyScopeBanner", () => {
 		expect(screen.queryByText("Scoped to")).not.toBeInTheDocument();
 	});
 
-	it("Should hide the banner when the scoped saved search is deleted", async () => {
+	it("Should hide the banner when the scoped saved query is deleted", async () => {
 		// Arrange
 
-		render({ type: "savedSearch", savedSearchId: RUST_ID });
+		render({ type: "savedQuery", savedQueryId: RUST_ID });
 		await screen.findByText("Rust cards");
-		vi.mocked(listSavedSearches).mockResolvedValue([]);
+		vi.mocked(listSavedQueries).mockResolvedValue([]);
 
 		// Act
 
 		act(() => {
-			window.dispatchEvent(new Event(SAVED_SEARCHES_CHANGED));
+			window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
 		});
 
 		// Assert
@@ -81,10 +81,10 @@ describe("StudyScopeBanner", () => {
 		});
 	});
 
-	it("Should show the saved search's name when the scope is a saved search", async () => {
+	it("Should show the saved query's name when the scope is a saved query", async () => {
 		// Arrange, Act
 
-		render({ type: "savedSearch", savedSearchId: RUST_ID });
+		render({ type: "savedQuery", savedQueryId: RUST_ID });
 
 		// Assert
 
@@ -191,8 +191,8 @@ describe("StudyScopeBanner", () => {
 
 		const user = userEvent.setup();
 		const { store } = render({
-			type: "savedSearch",
-			savedSearchId: RUST_ID,
+			type: "savedQuery",
+			savedQueryId: RUST_ID,
 		});
 		await screen.findByText("Rust cards");
 
@@ -211,7 +211,7 @@ describe("StudyScopeBanner", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		render({ type: "savedSearch", savedSearchId: RUST_ID });
+		render({ type: "savedQuery", savedQueryId: RUST_ID });
 		const name = await screen.findByText("Rust cards");
 
 		// Act

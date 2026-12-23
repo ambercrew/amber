@@ -3,7 +3,7 @@ import {
 	isSameQuery,
 	useRecentCustomQueries,
 } from "../../../components/QueryPicker/useRecentCustomQueries";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
 
 function nameQuery(value: string): ElementFilter[] {
 	return [

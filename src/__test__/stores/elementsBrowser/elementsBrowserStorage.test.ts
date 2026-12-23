@@ -1,4 +1,4 @@
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { resetElementsBrowser } from "../../../stores/elementsBrowser/elementsBrowserActions";
 import {
 	EMPTY_BROWSER_SEARCH,
@@ -15,14 +15,14 @@ const FILTER: ElementFilter = {
 };
 
 describe("elementsBrowserStorage", () => {
-	it("Should start the store from the saved search when the app restarts", () => {
+	it("Should start the store from the last search when the app restarts", () => {
 		// Arrange
 
 		saveBrowserSearch({
 			filters: [FILTER],
 			sort: { column: "lapses", direction: "desc" },
 			columns: ["status", "lapses"],
-			loadedSavedSearchId: "saved-1",
+			loadedSavedQueryId: "saved-1",
 		});
 
 		// Act
@@ -35,7 +35,7 @@ describe("elementsBrowserStorage", () => {
 			filters: [FILTER],
 			sort: { column: "lapses", direction: "desc" },
 			columns: ["status", "lapses"],
-			loadedSavedSearchId: "saved-1",
+			loadedSavedQueryId: "saved-1",
 			selectedIds: [],
 			results: null,
 			scrollTop: 0,
@@ -63,6 +63,23 @@ describe("elementsBrowserStorage", () => {
 		// Assert
 
 		expect(actual).toEqual({ ...EMPTY_BROWSER_SEARCH, filters: [FILTER] });
+	});
+
+	it("Should keep the loaded saved query when it was stored under its old name", () => {
+		// Arrange
+
+		localStorage.setItem(
+			"browser.search",
+			JSON.stringify({ loadedSavedSearchId: "saved-1" }),
+		);
+
+		// Act
+
+		const actual = loadBrowserSearch();
+
+		// Assert
+
+		expect(actual.loadedSavedQueryId).toBe("saved-1");
 	});
 
 	it("Should return an empty search when the saved one can't be read", () => {

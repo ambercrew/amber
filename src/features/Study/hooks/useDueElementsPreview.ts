@@ -18,7 +18,7 @@ import {
 	ListenerType,
 } from "../../../managers/syncEventManager";
 import { PRIORITY_CHANGED } from "../../../types/events/priorityChangedEvent";
-import { SAVED_SEARCHES_CHANGED } from "../../../types/events/savedSearchesChangedEvent";
+import { SAVED_QUERIES_CHANGED } from "../../../types/events/savedQueriesChangedEvent";
 import { STUDY_SESSION_SETTINGS_CHANGED } from "../../../types/events/studySessionSettingsChangedEvent";
 
 /** A big import announces elements by the thousand; they share one refresh. */
@@ -81,9 +81,9 @@ export function useDueElementsPreview() {
 		refresh();
 	});
 
-	// A saved-search scope's filters may have changed, or it may be gone.
-	useWindowEvent(SAVED_SEARCHES_CHANGED, () => {
-		if (isStudying || scope?.type !== "savedSearch") return;
+	// A saved-query scope's filters may have changed, or it may be gone.
+	useWindowEvent(SAVED_QUERIES_CHANGED, () => {
+		if (isStudying || scope?.type !== "savedQuery") return;
 		refresh();
 	});
 

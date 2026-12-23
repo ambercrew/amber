@@ -1,4 +1,4 @@
-import { StudyProfileFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { StudyProfileFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
 import SelectFilterEditor from "./SelectFilterEditor";
 

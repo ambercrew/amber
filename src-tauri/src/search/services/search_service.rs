@@ -4,8 +4,8 @@ use async_trait::async_trait;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
-use crate::saved_searches::entities::saved_search_filter::ElementFilter;
-use crate::saved_searches::value_objects::element_scope::ElementScope;
+use crate::saved_queries::entities::saved_query_filter::ElementFilter;
+use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::value_objects::search_sort::SearchSort;
 
@@ -21,7 +21,7 @@ pub trait SearchService: Send + Sync {
     ) -> Result<Vec<ElementSearchResult>, RepositoryError>;
 
     /// Ids of the live elements in `scope`, or `None` when it matches everything (no filters,
-    /// or a deleted saved search).
+    /// or a deleted saved query).
     async fn scope_matching_ids(
         &self,
         scope: ElementScope,

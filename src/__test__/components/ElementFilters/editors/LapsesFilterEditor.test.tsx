@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { LapsesFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { LapsesFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import LapsesFilterEditor from "../../../../components/ElementFilters/editors/LapsesFilterEditor";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 

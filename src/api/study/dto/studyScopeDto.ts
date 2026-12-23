@@ -1,3 +1,3 @@
-import { ElementScopeDto } from "../../savedSearches/dto/elementScopeDto";
+import { ElementScopeDto } from "../../savedQueries/dto/elementScopeDto";
 
 export type StudyScopeDto = ElementScopeDto;

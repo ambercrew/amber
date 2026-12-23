@@ -16,7 +16,7 @@ use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
 use crate::infrastructure::repositories::sqlite::json_rows::parse_json_rows;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::search_row::SearchRow;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
-use crate::saved_searches::entities::saved_search_filter::{
+use crate::saved_queries::entities::saved_query_filter::{
     DateFilterOperator, DescendantFilterOperator, ElementFilter, ElementNodeType,
     RangeFilterOperator, SelectFilterOperator, StringFilterOperator,
 };
@@ -345,7 +345,7 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             query_builder.push(") ESCAPE '\\'");
         }
         ElementFilter::Tags { operator, tags, .. } => {
-            use crate::saved_searches::entities::saved_search_filter::TagsFilterOperator;
+            use crate::saved_queries::entities::saved_query_filter::TagsFilterOperator;
             if tags.is_empty() {
                 query_builder.push(match operator {
                     TagsFilterOperator::IsNoneOf => "1 = 1",
@@ -760,7 +760,7 @@ mod tests {
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_study_profile_repository::SqliteStudyProfileRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_trash_repository::SqliteTrashRepository;
-    use crate::saved_searches::entities::saved_search_filter::{
+    use crate::saved_queries::entities::saved_query_filter::{
         DateFilterOperator, DescendantFilterOperator, ElementNodeType, TagsFilterOperator,
     };
     use crate::study::entities::card_review::CardReview;

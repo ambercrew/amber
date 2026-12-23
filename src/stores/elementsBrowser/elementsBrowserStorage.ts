@@ -2,7 +2,7 @@ import {
 	SearchSortDto,
 	searchSortColumns,
 } from "../../api/search/dto/searchSortDto";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { filterFieldMetas } from "../../components/ElementFilters/utils/filterFieldMeta";
 import {
 	DEFAULT_COLUMNS,
@@ -17,7 +17,7 @@ export interface SavedBrowserSearch {
 	sort: SearchSortDto;
 	/** The results' columns beside Name. */
 	columns: SearchResultColumn[];
-	loadedSavedSearchId: string | null;
+	loadedSavedQueryId: string | null;
 }
 
 const KEY = "browser.search";
@@ -26,7 +26,7 @@ export const EMPTY_BROWSER_SEARCH: SavedBrowserSearch = {
 	filters: [],
 	sort: DEFAULT_SEARCH_SORT,
 	columns: DEFAULT_COLUMNS,
-	loadedSavedSearchId: null,
+	loadedSavedQueryId: null,
 };
 
 /** The last search, without anything another version of the app wrote that this one can't read. */
@@ -34,8 +34,11 @@ export function loadBrowserSearch(): SavedBrowserSearch {
 	try {
 		const saved = JSON.parse(
 			localStorage.getItem(KEY) ?? "{}",
-		) as Partial<SavedBrowserSearch>;
-		const { filters, sort, columns, loadedSavedSearchId } = saved;
+		) as Partial<SavedBrowserSearch> & {
+			/** What `loadedSavedQueryId` was called before. */
+			loadedSavedSearchId?: string | null;
+		};
+		const { filters, sort, columns, loadedSavedQueryId } = saved;
 		return {
 			filters: Array.isArray(filters)
 				? filters.filter(filter =>
@@ -49,7 +52,8 @@ export function loadBrowserSearch(): SavedBrowserSearch {
 					? sort
 					: DEFAULT_SEARCH_SORT,
 			columns: knownColumns(columns),
-			loadedSavedSearchId: loadedSavedSearchId ?? null,
+			loadedSavedQueryId:
+				loadedSavedQueryId ?? saved.loadedSavedSearchId ?? null,
 		};
 	} catch {
 		return EMPTY_BROWSER_SEARCH;

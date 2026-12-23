@@ -11,7 +11,7 @@ use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
 use crate::infrastructure::extensions::write_scope::WriteScopeExt;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
-use crate::saved_searches::dto::element_scope_request_dto::ElementScopeRequestDto;
+use crate::saved_queries::dto::element_scope_request_dto::ElementScopeRequestDto;
 use crate::study::dto::card_review_request_dto::CardReviewRequestDto;
 use crate::study::dto::card_review_response_dto::CardReviewResponseDto;
 use crate::study::dto::card_scheduling_dto::CardSchedulingDto;

@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import { Select, SelectProps } from "@mantine/core";
 import AppTooltip from "../AppTooltip/AppTooltip";
-import { ElementScopeDto } from "../../api/savedSearches/dto/elementScopeDto";
-import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
+import { ElementScopeDto } from "../../api/savedQueries/dto/elementScopeDto";
+import { SavedQueryResponseDto } from "../../api/savedQueries/dto/savedQueryResponseDto";
 import {
 	CUSTOM_QUERY_LABEL,
 	useCustomQueryLabels,
@@ -21,8 +21,8 @@ function toValue(
 	recentIndex: number,
 ): string | null {
 	if (!scope || !isActive) return null;
-	if (scope.type === "savedSearch") {
-		return `${SAVED_PREFIX}${scope.savedSearchId}`;
+	if (scope.type === "savedQuery") {
+		return `${SAVED_PREFIX}${scope.savedQueryId}`;
 	}
 	return recentIndex === -1 ? CUSTOM : `${RECENT_PREFIX}${recentIndex}`;
 }
@@ -30,20 +30,20 @@ function toValue(
 type QuerySelectProps = Omit<SelectProps, "data" | "value" | "onChange"> & {
 	value: ElementScopeDto | null;
 	onChange: (value: ElementScopeDto | null) => void;
-	savedSearches: SavedSearchResponseDto[];
+	savedQueries: SavedQueryResponseDto[];
 	/** What to call a custom query, a recent one included, where its filters are shown beside it. */
 	customLabel?: string;
 };
 
-/** Picks a recent custom query or a saved search; cleared, it means everything. */
+/** Picks a recent custom query or a saved query; cleared, it means everything. */
 export default function QuerySelect({
 	value,
 	onChange,
-	savedSearches,
+	savedQueries,
 	customLabel,
 	...selectProps
 }: QuerySelectProps) {
-	const label = useStudyScopeLabel(value, savedSearches);
+	const label = useStudyScopeLabel(value, savedQueries);
 	const customFilters = value?.type === "custom" ? value.filters : null;
 	const { recents } = useRecentCustomQueries();
 	// A recent query is selected in its own group rather than listed on its own.
@@ -63,8 +63,8 @@ export default function QuerySelect({
 			onChange({ type: "custom", filters: recents[index] });
 		} else if (selected.startsWith(SAVED_PREFIX)) {
 			onChange({
-				type: "savedSearch",
-				savedSearchId: selected.slice(SAVED_PREFIX.length),
+				type: "savedQuery",
+				savedQueryId: selected.slice(SAVED_PREFIX.length),
 			});
 		}
 	}
@@ -79,13 +79,13 @@ export default function QuerySelect({
 				]
 			: []),
 		// Named, deliberate choices first; recent unsaved queries are the fallback.
-		...(savedSearches.length > 0
+		...(savedQueries.length > 0
 			? [
 					{
-						group: "Saved searches",
-						items: savedSearches.map(search => ({
-							value: `${SAVED_PREFIX}${search.id}`,
-							label: search.name,
+						group: "Saved queries",
+						items: savedQueries.map(query => ({
+							value: `${SAVED_PREFIX}${query.id}`,
+							label: query.name,
 						})),
 					},
 				]
@@ -124,10 +124,10 @@ export default function QuerySelect({
 					// Mantine hides it from the keyboard and screen readers, which have no other way to clear.
 					tabIndex: 0,
 					"aria-hidden": false,
-					"aria-label": "Clear search",
+					"aria-label": "Clear query",
 				}}
 				placeholder={PLACEHOLDER}
-				nothingFoundMessage="No saved searches or recent queries"
+				nothingFoundMessage="No saved queries or recent queries"
 				{...selectProps}
 			/>
 		</AppTooltip>

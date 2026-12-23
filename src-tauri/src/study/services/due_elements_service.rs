@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 
-use crate::saved_searches::value_objects::element_scope::ElementScope;
+use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::study::services::profile_resolution_service::ProfileResolutionError;
 use crate::study::value_objects::due_element::DueElement;
 

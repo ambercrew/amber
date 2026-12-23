@@ -2,24 +2,24 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import QueryPicker from "../../../components/QueryPicker/QueryPicker";
 import {
-	getSavedSearchFilters,
-	listSavedSearches,
-} from "../../../api/savedSearches/api/savedSearchesApi";
+	getSavedQueryFilters,
+	listSavedQueries,
+} from "../../../api/savedQueries/api/savedQueriesApi";
 import { listStudyProfiles } from "../../../api/study/api/studyProfileApi";
 import { listBibliographicalSources } from "../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { searchElements } from "../../../api/search/api/searchApi";
-import { ElementScopeDto } from "../../../api/savedSearches/dto/elementScopeDto";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
+import { ElementScopeDto } from "../../../api/savedQueries/dto/elementScopeDto";
+import { SavedQueryResponseDto } from "../../../api/savedQueries/dto/savedQueryResponseDto";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
-vi.mock(import("../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../api/study/api/studyProfileApi"));
 vi.mock(import("../../../api/search/api/searchApi"));
 vi.mock(
 	import("../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 
-const RUST: SavedSearchResponseDto = {
+const RUST: SavedQueryResponseDto = {
 	id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
 	createdAt: "2026-01-01T00:00:00Z",
 	modifiedAt: "2026-01-01T00:00:00Z",
@@ -42,7 +42,7 @@ function render(value: ElementScopeDto | null) {
 			label="Scope"
 			value={value}
 			onChange={onChange}
-			savedSearches={[RUST]}
+			savedQueries={[RUST]}
 		/>,
 	);
 	return { onChange };
@@ -54,17 +54,17 @@ describe("QueryPicker", () => {
 		vi.mocked(listStudyProfiles).mockResolvedValue([]);
 		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 		vi.mocked(searchElements).mockResolvedValue([]);
-		vi.mocked(listSavedSearches).mockResolvedValue([RUST]);
-		vi.mocked(getSavedSearchFilters).mockResolvedValue([
+		vi.mocked(listSavedQueries).mockResolvedValue([RUST]);
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([
 			{ index: 0, filter: NAME_FILTER },
 		]);
 	});
 
-	it("Should open the builder on the saved search's filters and sort when editing it", async () => {
+	it("Should open the builder on the saved query's filters and sort when editing it", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		render({ type: "savedSearch", savedSearchId: RUST.id });
+		render({ type: "savedQuery", savedQueryId: RUST.id });
 
 		// Act
 
@@ -73,7 +73,7 @@ describe("QueryPicker", () => {
 		// Assert
 
 		await screen.findByRole("dialog", { name: "Query" });
-		expect(getSavedSearchFilters).toHaveBeenCalledWith(RUST.id);
+		expect(getSavedQueryFilters).toHaveBeenCalledWith(RUST.id);
 		await waitFor(() =>
 			expect(searchElements).toHaveBeenCalledWith({
 				filters: [NAME_FILTER],
@@ -82,19 +82,19 @@ describe("QueryPicker", () => {
 		);
 	});
 
-	it("Should keep the saved search selected when its query is used unchanged", async () => {
+	it("Should keep the saved query selected when its query is used unchanged", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
 		const { onChange } = render({
-			type: "savedSearch",
-			savedSearchId: RUST.id,
+			type: "savedQuery",
+			savedQueryId: RUST.id,
 		});
 		await user.click(screen.getByRole("button", { name: "Set filters" }));
 		const dialog = await screen.findByRole("dialog", { name: "Query" });
 		await waitFor(() =>
 			expect(
-				within(dialog).getByRole("combobox", { name: "Saved search" }),
+				within(dialog).getByRole("combobox", { name: "Saved query" }),
 			).toHaveValue("Rust cards"),
 		);
 
@@ -107,8 +107,8 @@ describe("QueryPicker", () => {
 		// Assert
 
 		expect(onChange).toHaveBeenCalledWith({
-			type: "savedSearch",
-			savedSearchId: RUST.id,
+			type: "savedQuery",
+			savedQueryId: RUST.id,
 		});
 	});
 

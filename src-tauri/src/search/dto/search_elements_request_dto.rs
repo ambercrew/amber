@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use crate::saved_searches::entities::saved_search_filter::ElementFilter;
+use crate::saved_queries::entities::saved_query_filter::ElementFilter;
 use crate::search::value_objects::search_sort::SearchSort;
 
 #[derive(Deserialize)]

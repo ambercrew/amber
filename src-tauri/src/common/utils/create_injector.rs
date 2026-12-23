@@ -120,7 +120,7 @@ use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_deferral_
 use crate::infrastructure::repositories::sqlite::sqlite_ai_prompt_repository::SqliteAiPromptRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_ai_repository::SqliteAiRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_bibliographical_source_repository::SqliteBibliographicalSourceRepository;
-use crate::infrastructure::repositories::sqlite::sqlite_saved_search_repository::SqliteSavedSearchRepository;
+use crate::infrastructure::repositories::sqlite::sqlite_saved_query_repository::SqliteSavedQueryRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_anki_card_link_repository::SqliteAnkiCardLinkRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_anki_sync_repository::SqliteAnkiSyncRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_image_occlusion_repository::SqliteImageOcclusionRepository;
@@ -151,9 +151,9 @@ use crate::settings::value_objects::settings_profile::SettingsProfile;
 use crate::bibliographical_sources::repositories::bibliographical_source_repository::BibliographicalSourceRepository;
 use crate::bibliographical_sources::services::implementations::default_bibliographical_source_service::DefaultBibliographicalSourceService;
 use crate::bibliographical_sources::services::bibliographical_source_service::BibliographicalSourceService;
-use crate::saved_searches::repositories::saved_search_repository::SavedSearchRepository;
-use crate::saved_searches::services::implementations::default_saved_search_service::DefaultSavedSearchService;
-use crate::saved_searches::services::saved_search_service::SavedSearchService;
+use crate::saved_queries::repositories::saved_query_repository::SavedQueryRepository;
+use crate::saved_queries::services::implementations::default_saved_query_service::DefaultSavedQueryService;
+use crate::saved_queries::services::saved_query_service::SavedQueryService;
 use crate::statistics::repositories::statistics_repository::StatisticsRepository;
 use crate::statistics::services::implementations::default_statistics_service::DefaultStatisticsService;
 use crate::statistics::services::statistics_service::StatisticsService;
@@ -534,14 +534,14 @@ pub async fn create_injector<R: tauri::Runtime>(
         DefaultImageOcclusionService
     );
 
-    // Saved searches
+    // Saved queries
 
     register_scope!(
         injector,
-        dyn SavedSearchRepository,
-        SqliteSavedSearchRepository
+        dyn SavedQueryRepository,
+        SqliteSavedQueryRepository
     );
-    register_scope!(injector, dyn SavedSearchService, DefaultSavedSearchService);
+    register_scope!(injector, dyn SavedQueryService, DefaultSavedQueryService);
 
     // Search
 

@@ -5,7 +5,7 @@ import {
 	saveBrowserSearch,
 } from "./elementsBrowserStorage";
 
-/** Forgets the Browser's search, as its tags, sources and saved searches belong to one database. */
+/** Forgets the Browser's search, as its tags, sources and saved queries belong to one database. */
 export function resetElementsBrowser() {
 	return function (dispatch: AppDispatch): void {
 		saveBrowserSearch(EMPTY_BROWSER_SEARCH);

@@ -2,7 +2,7 @@ import {
 	SearchSortColumn,
 	SearchSortDto,
 } from "../api/search/dto/searchSortDto";
-import { SavedSearchResponseDto } from "../api/savedSearches/dto/savedSearchResponseDto";
+import { SavedQueryResponseDto } from "../api/savedQueries/dto/savedQueryResponseDto";
 
 export const DEFAULT_SEARCH_SORT: SearchSortDto = {
 	column: "name",
@@ -21,8 +21,8 @@ export function nextSearchSort(
 	};
 }
 
-export function savedSearchSort(savedSearch: SavedSearchResponseDto) {
-	return savedSearch.sort ?? DEFAULT_SEARCH_SORT;
+export function savedQuerySort(savedQuery: SavedQueryResponseDto) {
+	return savedQuery.sort ?? DEFAULT_SEARCH_SORT;
 }
 
 export function isSameSearchSort(a: SearchSortDto, b: SearchSortDto) {

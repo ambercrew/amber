@@ -1,17 +1,17 @@
 import { Stack, Text } from "@mantine/core";
 import { StudyScopeDto } from "../../../api/study/dto/studyScopeDto";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
+import { SavedQueryResponseDto } from "../../../api/savedQueries/dto/savedQueryResponseDto";
 import QueryPicker from "../../../components/QueryPicker/QueryPicker";
 
 export default function StudyScopeSettings({
 	value,
 	onChange,
-	savedSearches,
+	savedQueries,
 	disabled,
 }: {
 	value: StudyScopeDto | null;
 	onChange: (value: StudyScopeDto | null) => void;
-	savedSearches: SavedSearchResponseDto[];
+	savedQueries: SavedQueryResponseDto[];
 	disabled: boolean;
 }) {
 	return (
@@ -22,13 +22,13 @@ export default function StudyScopeSettings({
 			<Text size="xs" c="dimmed">
 				{disabled
 					? "Can't be changed while a study session is running."
-					: "Only study due elements matching a saved search or query."}
+					: "Only study due elements matching a saved or recent query."}
 			</Text>
 			<QueryPicker
 				label="Study scope"
 				value={value}
 				onChange={onChange}
-				savedSearches={savedSearches}
+				savedQueries={savedQueries}
 				disabled={disabled}
 			/>
 		</Stack>

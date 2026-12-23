@@ -19,7 +19,7 @@ import {
 } from "../../../../config/icons";
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { ElementScopeDto } from "../../../../api/savedSearches/dto/elementScopeDto";
+import { ElementScopeDto } from "../../../../api/savedQueries/dto/elementScopeDto";
 import {
 	ContentMatchDto,
 	ElementContentMatchesDto,
@@ -32,7 +32,7 @@ import { spotNavigationState } from "../../../../types/elements/spotNavigationSt
 import { openSearchAtMatch } from "../../../../stores/search/searchReducer";
 import QueryPicker from "../../../../components/QueryPicker/QueryPicker";
 import { useGlobalSearch } from "../../hooks/useGlobalSearch";
-import { useSavedSearchList } from "../../../../hooks/useSavedSearchList";
+import { useSavedQueryList } from "../../../../hooks/useSavedQueryList";
 import {
 	flattenSearchResults,
 	searchMatchKey,
@@ -63,8 +63,8 @@ function GlobalSearchPanel() {
 	const [query, setQuery] = useState("");
 	const [caseSensitive, setCaseSensitive] = useState(false);
 	const [scope, setScope] = useState<ElementScopeDto | null>(null);
-	const { savedSearches, errorMessage: savedSearchesError } =
-		useSavedSearchList();
+	const { savedQueries, errorMessage: savedQueriesError } =
+		useSavedQueryList();
 	const [debouncedQuery] = useDebouncedValue(
 		query,
 		QUERY_DEBOUNCE_IN_MILLISECONDS,
@@ -226,8 +226,8 @@ function GlobalSearchPanel() {
 					label="Search scope"
 					value={scope}
 					onChange={setScope}
-					savedSearches={savedSearches}
-					error={savedSearchesError}
+					savedQueries={savedQueries}
+					error={savedQueriesError}
 				/>
 				<Stack gap={2}>
 					<Group gap="xs" wrap="nowrap" mih={20}>

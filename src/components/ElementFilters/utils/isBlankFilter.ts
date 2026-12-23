@@ -1,4 +1,4 @@
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
 
 /** Whether a filter still lacks the value it needs, so it narrows nothing down. */
 export function isBlankFilter(filter: ElementFilter): boolean {

@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DateFilterEditor from "../../../../components/ElementFilters/editors/DateFilterEditor";
-import { DateFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { DateFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const TODAY_FILTER: DateFilter = {

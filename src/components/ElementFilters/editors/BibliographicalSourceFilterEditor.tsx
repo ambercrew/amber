@@ -1,4 +1,4 @@
-import { BibliographicalSourceFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { BibliographicalSourceFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import SelectFilterEditor from "./SelectFilterEditor";
 

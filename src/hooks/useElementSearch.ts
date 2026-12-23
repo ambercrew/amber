@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedValue } from "@mantine/hooks";
-import { ElementFilter } from "../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../api/savedQueries/dto/elementFilter";
 import { searchElements } from "../api/search/api/searchApi";
 import { SearchElementResultDto } from "../api/search/dto/searchElementResultDto";
 import { STUDY_PROFILES_CHANGED_EVENT } from "../api/study/events/studyProfilesChangedEvent";
@@ -40,7 +40,7 @@ export function useElementSearch(
 	const [loaded, setLoaded] = useState(initialResults !== null);
 	const [searched, setSearched] = useState({ filters, sort });
 	const [shownColumns, setShownColumns] = useState(columns);
-	// Loading or clearing a saved search changes both, and its columns shouldn't show with the old rows.
+	// Loading or clearing a saved query changes both, and its columns shouldn't show with the old rows.
 	const upToDate = searched.filters === filters && searched.sort === sort;
 	if (upToDate && shownColumns !== columns) setShownColumns(columns);
 	const [searching, setSearching] = useState(false);

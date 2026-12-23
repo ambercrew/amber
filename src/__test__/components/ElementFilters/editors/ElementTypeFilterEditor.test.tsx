@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ElementTypeFilterEditor from "../../../../components/ElementFilters/editors/ElementTypeFilterEditor";
-import { ElementTypeFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { ElementTypeFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const FILTER: ElementTypeFilter = {
