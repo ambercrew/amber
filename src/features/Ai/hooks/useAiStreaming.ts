@@ -25,6 +25,7 @@ import {
 	restoreAiContextSnippets,
 } from "../../../stores/aiContext/aiContextReducer";
 import { selectAiContextSnippets } from "../../../stores/aiContext/aiContextSelectors";
+import { saveOpenEditors } from "../../ElementViewer/utils/saveOpenEditors";
 import { StreamingToolMessage } from "../utils/buildDisplayMessages";
 
 interface UseAiStreamingParams {
@@ -147,6 +148,8 @@ export default function useAiStreaming({
 			await callApi(
 				async () => {
 					try {
+						// The AI reads the open element as it's saved.
+						if (elementId) await saveOpenEditors();
 						await streamAiResponse(channel, {
 							prompt,
 							chatId: selectedChatId,

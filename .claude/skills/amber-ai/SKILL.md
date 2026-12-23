@@ -25,6 +25,8 @@ the existing tool closest to what you need and follow its shape.
 - **Approval:** anything that changes the user's data should require approval. The approval card
   should read as a plain sentence about what will happen, and once approved it can link to what
   was changed.
+- **After an approval** the model isn't called again until the user's next message, so a prompt can't ask it
+  to do something "once approved": ask for every call in one go, the dependent one last.
 - **Location:** if a call's change lands in an element (e.g. the parent a card goes in), return it
   from `location`; the UI shows "in <element>" with the call, so don't write it into the markdown.
   It's built from the call's saved context, which today only calls awaiting approval have.
@@ -63,6 +65,8 @@ the existing tool closest to what you need and follow its shape.
   use it" for a tool gated by `is_applicable` goes in its own description.
 - Guidelines shared by several tools (e.g. card writing for `create_card` and `create_cloze_card`)
   go in `PREAMBLE_BASE`; each tool's description keeps only what's specific to it.
+- Keep the card guidelines field-neutral, as users study anything: state the principle (e.g. "ask for
+  the exact form, not what it means") with examples from several fields, never a rule for one subject.
 - Test the call, the approval text and when the tool is offered.
 
 ## Providers
@@ -100,7 +104,11 @@ point.
 
 Add the text as a context snippet, queue a prompt in the `aiContext` store and focus the AI chat;
 the panel sends the prompt once it's visible. Keep reusable prompts in `aiPrompts.ts`. The model
-only knows the open element's name, not its content, so attach any text it should work from.
+only knows the open element's name, not its content, so attach any text it should work from. An open card
+is the exception: `open_card_context` puts its content (`LexicalDocument::markdown`) in the preamble's
+context, read afresh for each message, unless it's an image occlusion or too long. `sendPrompt` saves the
+open editors first, so it's current. The Markdown is escaped to convert back to the same content (a cloze's `\{`
+reads `\\{`), as the model copies from it when rewriting.
 When the model will create elements, first open the element they should land beside, as
 `create_card` puts them under the open element, or beside it when that's a card. A leech's
 "Rewrite with AI" (`useLeechNotifications`) opens the card itself before sending

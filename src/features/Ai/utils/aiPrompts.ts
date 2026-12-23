@@ -2,9 +2,10 @@
 export const CONVERT_SNIPPET_TO_CARDS_PROMPT =
 	"Turn the attached snippet into cards.";
 
-/** Sent by the extract's "Make Cards with AI" button, with the extract's text attached as a snippet. */
+/** Sent by the extract's "Make Cards with AI" button, with the extract's text attached as a snippet.
+ * The model isn't called again after an approval, so finishing is asked for along with the cards. */
 export const CONVERT_EXTRACT_TO_CARDS_PROMPT =
-	"Turn the attached extract into cards, then mark the extract as finished.";
+	"Turn the attached extract into cards. Then, as your last call, ask to mark the extract as finished, without waiting for the cards to be approved. If nothing in it is worth a card, say so and don't mark it as finished.";
 
 /** Sent by a leech notification's "Rewrite with AI", with the card's sides attached as a snippet. */
 export const REWRITE_LEECH_CARD_PROMPT =

@@ -23,7 +23,7 @@ const READS: Capability[] = [
 	{
 		icon: InformationIcon,
 		title: "The element you have open",
-		detail: "Its name and origin, not its content.",
+		detail: "Its name and origin. For a card, its text too; for a learning asset or extract, only what it searches for or you attach.",
 	},
 	{
 		icon: AI_TOOL_ICONS.search_open_element,

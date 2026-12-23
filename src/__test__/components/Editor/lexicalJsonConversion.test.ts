@@ -136,6 +136,37 @@ describe("lexicalJsonConversion", () => {
 		]);
 	});
 
+	// What `LexicalDocument::markdown` (markdown.rs) writes for the AI; keep them in step.
+	it("Should give back the same text when given a card's escaped markdown", () => {
+		// Arrange
+
+		const markdown = [
+			"10<sup>5</sup> H<sub>2</sub><s>old</s>",
+			String.raw`{{a}} \\{\\{name\\}\\} \\x`,
+			String.raw`Vec\<T> 2\*3\*4 \$5 \$6 \_a\_ snake_case`,
+			"1\\. one\\\n\\# two",
+			"`` a`b ``",
+		].join("\n\n");
+
+		// Act
+
+		const actual = markdownToLexicalJson(markdown);
+
+		// Assert
+
+		expect(lexicalJsonToText(actual).split(/\n{2,}/)).toEqual([
+			"105 H2old",
+			String.raw`{{a}} \{\{name\}\} \x`,
+			"Vec<T> 2*3*4 $5 $6 _a_ snake_case",
+			"1. one\n# two",
+			"a`b",
+		]);
+		const formats = [...actual.matchAll(/"format":(\d+)/g)].map(match =>
+			Number(match[1]),
+		);
+		expect(formats).toEqual(expect.arrayContaining([64, 32, 4, 16]));
+	});
+
 	it("Should create an empty equation node when given malformed base64", () => {
 		// Arrange
 

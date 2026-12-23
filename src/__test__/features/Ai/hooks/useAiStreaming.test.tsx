@@ -15,6 +15,11 @@ import ChatDto from "../../../../api/aiIntegration/dto/chatDto";
 import { toChatResponseDto } from "../../../../api/aiIntegration/dto/chatResponseDto";
 import MessageDto from "../../../../api/aiIntegration/dto/messageDto";
 import StreamLlmResponseEventDto from "../../../../api/aiIntegration/dto/streamLlmResponseEventDto";
+import {
+	defaultGlobalSyncEventManager,
+	ListenerType,
+} from "../../../../managers/syncEventManager";
+import { SAVE_FAILED } from "../../../../features/ElementViewer/utils/saveOpenEditors";
 import { setupStore } from "../../../../stores/store";
 
 vi.mock(import("../../../../api/aiIntegration/api/aiApi"));
@@ -40,6 +45,11 @@ const message1: MessageDto = {
 
 // eslint-disable-next-line @typescript-eslint/no-empty-function
 function noop() {}
+
+/** Lets the open editors' save, awaited before the prompt is sent, settle. */
+function flushSave() {
+	return new Promise(resolve => setTimeout(resolve));
+}
 
 function getCapturedChannel() {
 	const calls = vi.mocked(streamAiResponse).mock.calls;
@@ -145,7 +155,7 @@ describe("useAiStreaming", () => {
 
 		await act(async () => {
 			void result.current.sendPrompt("hello");
-			await Promise.resolve();
+			await flushSave();
 		});
 
 		// Assert
@@ -184,7 +194,7 @@ describe("useAiStreaming", () => {
 
 		await act(async () => {
 			void result.current.sendPrompt("rewrite it", leech);
-			await Promise.resolve();
+			await flushSave();
 		});
 
 		// Assert
@@ -722,6 +732,42 @@ describe("useAiStreaming", () => {
 		expect(result.current.isStreaming).toBe(false);
 		expect(result.current.pendingHumanText).toBeNull();
 	});
+
+	it("Should not send the prompt when the open editors can't be saved", async () => {
+		// Arrange
+
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		vi.mocked(streamAiResponse).mockClear();
+		const failToSave = () => Promise.resolve(SAVE_FAILED);
+		defaultGlobalSyncEventManager.addListener(
+			ListenerType.PreSyncStart,
+			failToSave,
+		);
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+
+		// Act
+
+		await act(async () => {
+			await result.current.sendPrompt("improve this", {
+				type: "card",
+				id: "card-1",
+			});
+		});
+		defaultGlobalSyncEventManager.removeListener(
+			ListenerType.PreSyncStart,
+			failToSave,
+		);
+
+		// Assert
+
+		expect(streamAiResponse).not.toHaveBeenCalled();
+		expect(result.current.errorMessage).toContain("couldn't be saved");
+		expect(result.current.failedPrompt).toBe("improve this");
+	});
+
 	it("Should clear an earlier error when sending a new prompt", async () => {
 		// Arrange
 

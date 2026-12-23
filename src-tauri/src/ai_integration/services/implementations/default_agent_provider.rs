@@ -5,7 +5,7 @@ use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::ai_integration::entities::message::Message;
-use crate::ai_integration::prompts::preamble;
+use crate::ai_integration::prompts::{open_card_context, preamble};
 use crate::ai_integration::services::agent_provider::{
     AgentProvider, AgentProviderError, AppAgent,
 };
@@ -13,6 +13,7 @@ use crate::ai_integration::services::ai_client_provider::AiClientProvider;
 use crate::ai_integration::services::tools_provider::ToolsProvider;
 use crate::ai_integration::tools::element_reference::element_reference;
 use crate::bibliographical_sources::services::bibliographical_source_service::BibliographicalSourceService;
+use crate::elements::repositories::card_repository::CardRepository;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::search::services::content_search_service::ContentSearchService;
@@ -22,6 +23,7 @@ const DEFAULT_MAX_TURN: usize = 16;
 #[derive(ScopeInjectable)]
 pub struct DefaultAgentProvider {
     ai_client_provider: Arc<dyn AiClientProvider>,
+    card_repository: Arc<dyn CardRepository>,
     meta_repository: Arc<dyn MetaRepository>,
     bibliographical_source_service: Arc<dyn BibliographicalSourceService>,
     tools_provider: Arc<dyn ToolsProvider>,
@@ -29,8 +31,8 @@ pub struct DefaultAgentProvider {
 }
 
 impl DefaultAgentProvider {
-    /// The preamble's "**Context:**": the open element's name, how the model can see its content, and its
-    /// source's title and authors; snippets travel with their message instead.
+    /// The preamble's "**Context:**": the open element's name, a card's content or how the model can see
+    /// another element's, and its source's title and authors; snippets travel with their message instead.
     async fn build_context(
         &self,
         element_id: Option<ElementId>,
@@ -45,8 +47,16 @@ impl DefaultAgentProvider {
                 meta.name,
                 element_reference(element_id)
             ));
-            // Otherwise it may answer from the name alone; folders have no content to see.
-            if !matches!(element_id, ElementId::Folder(_)) {
+            let open_card = match element_id {
+                ElementId::Card(id) => {
+                    open_card_context(&self.card_repository.get_by_id(id).await?.content)
+                }
+                _ => None,
+            };
+            if let Some(open_card) = open_card {
+                lines.push(open_card);
+            } else if !matches!(element_id, ElementId::Folder(_)) {
+                // Otherwise it may answer from the name alone; folders have no content to see.
                 let searchable = self
                     .content_search_service
                     .has_searchable_text(element_id)
@@ -207,7 +217,9 @@ pub mod tests {
     use crate::ai_integration::repositories::ai_document_repository::AiDocumentRepository;
     use crate::ai_integration::services::document_search_service::DocumentSearchService;
     use crate::ai_integration::services::implementations::default_document_search_service::DefaultDocumentSearchService;
+    use crate::elements::entities::card::Card;
     use crate::elements::entities::extract::Extract;
+    use crate::elements::value_objects::card_content::CardContent;
     use crate::infrastructure::repositories::sqlite::sqlite_ai_document_repository::SqliteAiDocumentRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_content_search_repository::SqliteContentSearchRepository;
     use crate::search::repositories::content_search_repository::ContentSearchRepository;
@@ -700,6 +712,38 @@ pub mod tests {
         // Assert
 
         assert!(actual.contains("only what you search for or the user attaches"));
+    }
+
+    #[tokio::test]
+    pub async fn get_agent_open_card_added_its_content_to_preamble() {
+        // Arrange
+
+        let element_id = ElementId::Card(Uuid::new_v4());
+        let document = |text: &str| {
+            format!(
+                r#"{{"root":{{"children":[{{"type":"paragraph","children":[{{"type":"text","text":"{text}"}}]}}]}}}}"#
+            )
+        };
+
+        // Act
+
+        let actual = system_text_for(element_id, async |scope| {
+            scope
+                .resolve::<dyn CardRepository>()
+                .await
+                .create(Card {
+                    meta: make_meta(element_id, None),
+                    content: CardContent::basic(document("Question"), document("Answer")),
+                })
+                .await
+                .unwrap();
+        })
+        .await;
+
+        // Assert
+
+        assert!(actual.contains("Front:\nQuestion\n\nBack:\nAnswer"));
+        assert!(!actual.contains("You can't see its content"));
     }
 
     #[tokio::test]

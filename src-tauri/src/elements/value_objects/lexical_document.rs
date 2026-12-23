@@ -3,6 +3,7 @@ mod block_extractor;
 mod block_range;
 mod heading_extractor;
 mod highlight_locator;
+mod markdown;
 mod plain_text;
 mod source_detacher;
 mod top_level_blocks;
@@ -21,6 +22,7 @@ use block_extractor::extract_blocks;
 use block_range::blocks_in_range;
 use heading_extractor::extract_headings;
 use highlight_locator::find_highlight_block;
+use markdown::blocks_markdown;
 /// For a node within a document, as when taking blocks out of one.
 pub(crate) use plain_text::is_blank_node;
 use plain_text::{node_plain_text, node_plain_text_hiding_clozes};
@@ -68,6 +70,13 @@ impl LexicalDocument {
     pub fn plain_text(&self) -> String {
         self.parse()
             .map(|root| node_plain_text(&root))
+            .unwrap_or_default()
+    }
+
+    /// Its content as Markdown with TeX math, for the AI to read; images read as `[image]`.
+    pub fn markdown(&self) -> String {
+        self.parse()
+            .map(|root| blocks_markdown(&root["root"]))
             .unwrap_or_default()
     }
 
