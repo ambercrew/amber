@@ -142,6 +142,9 @@ after typing for drafts. Only the attempts that aren't the objects last saved ar
     - in the root's `padding-bottom` for a split's last block, whose margin would collapse out of the
       measured split.
 
+    The card stays hidden until its height is measured, and the room is made before the frame it shows in
+    paints (`useLayoutEffect`), or it would cover the text after its section for a moment on opening.
+
     The block is followed by node key (`useTrackedBlock`), so edits before the sections are fetched
     again keep it under the same block. Styles are set on Lexical's elements and set again on content
     updates and resizes, as Lexical may replace an element. Never insert DOM into the root.

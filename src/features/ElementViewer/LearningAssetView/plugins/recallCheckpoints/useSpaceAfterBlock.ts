@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LexicalEditor } from "lexical";
 import { useTrackedBlock } from "../../../../../components/Editor/plugins/useTrackedBlock";
@@ -109,7 +109,8 @@ export function useSpaceAfterBlock(
 		};
 	}, [editor, getBlock]);
 
-	useEffect(() => {
+	// Before the browser paints, so what the room is for never shows over the text.
+	useLayoutEffect(() => {
 		spaceRef.current = space;
 		applyRef.current?.();
 	}, [space]);

@@ -27,7 +27,8 @@ export default function RecallCheckpointSlot({
 			right={0}
 			top={top ?? 0}
 			style={{
-				visibility: top === null ? "hidden" : undefined,
+				// Until it has its room, it would cover the text after its section.
+				visibility: top === null || height === 0 ? "hidden" : undefined,
 				zIndex: 1,
 			}}>
 			<RecallCheckpointCard section={section} />
