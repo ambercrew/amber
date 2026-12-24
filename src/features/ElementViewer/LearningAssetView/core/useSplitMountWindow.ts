@@ -37,6 +37,8 @@ interface ReturnValue {
 	lockTo: (seq: number) => void;
 	/** Resumes viewport-observer-driven tracking after a `lockTo`. */
 	unlock: () => void;
+	/** `true` for good once the opening's neighbours are live too, so the splits around the reader have their real heights. */
+	settled: boolean;
 	/** Called once a mounted split's editor has content. Returns whether it's the split at the viewport top, outside a landing jump. */
 	notifySplitReady: (seq: number) => boolean;
 }
@@ -92,6 +94,22 @@ export function useSplitMountWindow({
 		for (const seq of keptSeqs) mounted.add(seq);
 		return mounted;
 	}, [splits, centerSeq, keptSeqs, neighborsMounted]);
+	const [settled, setSettled] = useState(false);
+	const settledRef = useRef(false);
+	const [readySeqs, setReadySeqs] = useState<ReadonlySet<number>>(
+		() => new Set(),
+	);
+	const allReady =
+		neighborsMounted && [...mountedSeqs].every(seq => readySeqs.has(seq));
+	useEffect(() => {
+		if (!allReady || settledRef.current) return;
+		// The next frame, once they've been laid out and the landing was repeated for them.
+		const frame = requestAnimationFrame(() => {
+			settledRef.current = true;
+			setSettled(true);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [allReady]);
 	const mountedSeqsRef = useRef(mountedSeqs);
 	useLayoutEffect(() => {
 		mountedSeqsRef.current = mountedSeqs;
@@ -165,10 +183,11 @@ export function useSplitMountWindow({
 		setOpening(false);
 	}, []);
 
-	const notifySplitReady = useCallback(
-		(seq: number) => !lockedRef.current && seq === latestPrimaryRef.current,
-		[],
-	);
+	const notifySplitReady = useCallback((seq: number) => {
+		if (!settledRef.current)
+			setReadySeqs(previous => new Set(previous).add(seq));
+		return !lockedRef.current && seq === latestPrimaryRef.current;
+	}, []);
 
 	return {
 		mountedSeqs,
@@ -176,6 +195,7 @@ export function useSplitMountWindow({
 		registerSlot,
 		lockTo,
 		unlock,
+		settled,
 		notifySplitReady,
 	};
 }

@@ -116,7 +116,8 @@ editor, the text blur and the feedback.
   lands below the header; the PDF view does the same with `goToPage`'s `opening`.
 - The stack is transparent until the opening landing is done (`opened` from `useSplitNavigator`), as the
   asset's start would otherwise show for a moment before the jump. It's still laid out and measured. What a
-  plugin draws outside the stack, like the scrollbar ticks, hides itself until `useReaderCore().opened`.
+  plugin draws outside the stack, hides itself until `useReaderCore().opened`, or until
+  `settled` if it's placed by the splits' heights, like the scrollbar ticks, which would jump as the neighbours mount.
 - On opening, only the initial split mounts; its neighbours follow a painted frame after the landing
   (or the start showing, without a read point), as building three editors at once held up the text. So
   don't expect a neighbour's content root right after `restoredRef` flips.
@@ -161,6 +162,10 @@ state. Outside its review the read point then opens at `lookup` precedence
 scroll to the highlight that element was made from: `sourceReveal` looks it up with
 `find_learning_asset_highlights`, the PDF view's `PdfSourceReveal` from its loaded highlights, and an
 extract with `RevealHighlightPlugin`.
+
+What's drawn beside a block (`useBlockTop`, `useSpaceAfterBlock`) renders with `flushSync` from its
+`ResizeObserver`, so it moves in the frame its block does: images loading and recall boxes push blocks
+while the text is held in place, and a render later the markers would show a frame off screen.
 
 The read point's gutter marker shows how far through it is in its tooltip, as marks do, from
 `useMarksContext().progressOf`.

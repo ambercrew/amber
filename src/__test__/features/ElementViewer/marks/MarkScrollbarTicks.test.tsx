@@ -11,6 +11,8 @@ const nextFrame = () =>
 			}),
 	);
 
+const READ_POINT = { split: 0, block: 1 };
+
 describe("MarkScrollbarTicks", () => {
 	it.each([
 		{ hidden: true, shown: false },
@@ -54,4 +56,38 @@ describe("MarkScrollbarTicks", () => {
 			container.remove();
 		},
 	);
+
+	it("Should show the ticks at their new places when they stop being hidden", async () => {
+		// Arrange
+
+		const container = document.createElement("div");
+		document.body.append(container);
+		const ticks = (hidden: boolean, progress: number) => (
+			<MarksContext value={{ marks: [], progressOf: () => progress }}>
+				<MarkScrollbarTicks
+					container={container}
+					trackTop="0px"
+					trackBottom="0px"
+					hidden={hidden}
+					readPoint={READ_POINT}
+				/>
+			</MarksContext>
+		);
+		const { rerender } = renderWithProviders(ticks(true, 0.2));
+		await nextFrame();
+		const tick = screen.getByRole("button", { hidden: true });
+
+		// Act
+
+		rerender(ticks(false, 0.7));
+		const shownBeforeMeasured = getComputedStyle(tick).visibility;
+		await nextFrame();
+
+		// Assert
+
+		expect(shownBeforeMeasured).toBe("hidden");
+		expect(getComputedStyle(tick).visibility).not.toBe("hidden");
+		expect(tick.style.top).toContain("70%");
+		container.remove();
+	});
 });

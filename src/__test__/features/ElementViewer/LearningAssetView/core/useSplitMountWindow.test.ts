@@ -106,6 +106,61 @@ describe("useSplitMountWindow", () => {
 		expect(sorted(result.current.mountedSeqs)).toEqual([4, 5, 6]);
 	});
 
+	it("Should settle only a frame after every neighbour is ready when the opening lands", () => {
+		// Arrange
+
+		const { result } = renderSplitMountWindow({
+			splits: makeSplits(10),
+			initialSeq: 5,
+		});
+		const ready = (seq: number) => {
+			act(() => void result.current.notifySplitReady(seq));
+			act(() => {
+				vi.advanceTimersToNextFrame();
+			});
+			return result.current.settled;
+		};
+
+		// Act
+
+		const settledWhileOpening = ready(5);
+		finishOpening(result);
+		const settledWithOneMissing = ready(4);
+		const settledWithAll = ready(6);
+
+		// Assert
+
+		expect([
+			settledWhileOpening,
+			settledWithOneMissing,
+			settledWithAll,
+		]).toEqual([false, false, true]);
+	});
+
+	it("Should stay settled when the window later moves onto splits that aren't ready", () => {
+		// Arrange
+
+		const { result } = renderSplitMountWindow({
+			splits: makeSplits(10),
+			initialSeq: 5,
+		});
+		finishOpening(result);
+		act(() => {
+			for (const seq of [4, 5, 6]) result.current.notifySplitReady(seq);
+		});
+		act(() => {
+			vi.advanceTimersToNextFrame();
+		});
+
+		// Act
+
+		act(() => result.current.lockTo(0));
+
+		// Assert
+
+		expect(result.current.settled).toBe(true);
+	});
+
 	it("Should mount the neighbours at once when the initial split doesn't exist", () => {
 		// Arrange
 

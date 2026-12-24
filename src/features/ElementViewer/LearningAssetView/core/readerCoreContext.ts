@@ -30,6 +30,8 @@ export interface ReaderCore {
 	restoredRef: RefObject<boolean>;
 	/** Whether the text shows yet: it's hidden until the opening landing, and what's drawn outside the stack should be too. */
 	opened: boolean;
+	/** Whether the splits around the opening are live too, a moment after `opened`: what's placed by heights moves until then. */
+	settled: boolean;
 	/** Viewport y where the visible text starts, below the header while it's shown. */
 	getViewportTop: () => number;
 	/** Where the reader is: the caret, the right-clicked block and the top visible block, for "set here" actions. */

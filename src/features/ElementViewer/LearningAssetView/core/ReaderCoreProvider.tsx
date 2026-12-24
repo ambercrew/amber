@@ -96,6 +96,7 @@ export default function ReaderCoreProvider({
 		registerSlot,
 		lockTo,
 		unlock,
+		settled,
 		notifySplitReady: notifyWindowSplitReady,
 	} = useSplitMountWindow({ splits, initialSeq, keptSeqs });
 	const { getHeight, observeSplit } = useSplitHeights(
@@ -242,6 +243,7 @@ export default function ReaderCoreProvider({
 			navigate,
 			restoredRef,
 			opened,
+			settled,
 			getViewportTop,
 			anchors,
 			getViewPosition,
@@ -265,6 +267,7 @@ export default function ReaderCoreProvider({
 			navigate,
 			restoredRef,
 			opened,
+			settled,
 			getViewportTop,
 			anchors,
 			getViewPosition,
