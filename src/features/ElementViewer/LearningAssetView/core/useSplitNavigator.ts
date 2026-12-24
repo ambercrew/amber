@@ -8,12 +8,12 @@ import { estimateOffsetBeforeSplit } from "./heights/estimateCumulativeOffset";
 import { LEARNING_ASSET_VIEWPORT_TOP_OFFSET_IN_PX } from "./learningAssetViewConstants";
 import { landOnBlock } from "./landOnBlock";
 
-/** Scrolls to whatever the caller is after, once `root` (the split's live editor root) is available; `opening` is set for the view's first landing, which keeps the header shown. */
+/** Scrolls to whatever the caller is after, once `root` (the split's live editor root) is available; `opening` is set for the view's first landing, which keeps the header shown. Returns the block it landed on, which is then held exactly there. */
 export type Land = (
 	root: HTMLElement,
 	scrollElement: HTMLElement | null,
 	opening?: boolean,
-) => void;
+) => Element | void;
 
 export type Navigate = (seq: number, land: Land) => void;
 
@@ -44,10 +44,30 @@ interface ReturnValue {
 	holdLandingRef: (stack: HTMLElement | null) => (() => void) | undefined;
 }
 
-interface HeldLanding {
+interface Landing {
 	seq: number;
 	land: Land;
 	opening: boolean;
+}
+
+interface HeldLanding extends Landing {
+	/** Viewport y of the block it landed on; `null` when it named none. */
+	top: number | null;
+}
+
+const topOf = (landed: Element | void) =>
+	landed ? landed.getBoundingClientRect().top : null;
+
+/** Moves the stack by the fraction of a pixel a repeated landing is off by, as scrolling only stops on whole screen
+ * pixels: each would otherwise round differently, and the text would shake as the splits around it load. */
+function nudgeTo(stack: HTMLElement, landed: Element | void, top: number) {
+	const now = topOf(landed);
+	if (now === null) return;
+	const off = top - now;
+	// More isn't rounding: the content got too short to scroll there.
+	if (off === 0 || Math.abs(off) >= 1) return;
+	stack.style.position = "relative";
+	stack.style.top = `${off}px`;
 }
 
 interface PendingNavigation {
@@ -100,9 +120,10 @@ export function useSplitNavigator({
 			);
 	}, []);
 	const landAndHold = useCallback(
-		(root: HTMLElement, landing: HeldLanding) => {
-			landing.land(root, scroller, landing.opening);
-			if (!readerActedRef.current) heldRef.current = landing;
+		(root: HTMLElement, landing: Landing) => {
+			const landed = landing.land(root, scroller, landing.opening);
+			if (!readerActedRef.current)
+				heldRef.current = { ...landing, top: topOf(landed) };
 		},
 		[scroller],
 	);
@@ -113,7 +134,11 @@ export function useSplitNavigator({
 			const observer = new ResizeObserver(() => {
 				const held = heldRef.current;
 				const root = held && getContentRoot(held.seq);
-				if (root) held.land(root, scroller, held.opening);
+				if (!root) return;
+				// Landed without the last nudge, so they never add up.
+				stack.style.top = "";
+				const landed = held.land(root, scroller, held.opening);
+				if (held.top !== null) nudgeTo(stack, landed, held.top);
 			});
 			observer.observe(stack);
 			return () => observer.disconnect();

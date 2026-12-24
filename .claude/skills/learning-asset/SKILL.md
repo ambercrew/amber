@@ -123,7 +123,9 @@ editor, the text blur and the feedback.
   don't expect a neighbour's content root right after `restoredRef` flips.
 - Until the reader's first input, `useSplitNavigator` repeats the last landing whenever the stack's height
   changes (`holdLandingRef`): the splits around it swap estimated heights for real ones, WebKit has no
-  scroll anchoring, and a landing near the end can be clamped short at first. So a `land` must be safe to repeat.
+  scroll anchoring, and a landing near the end can be clamped short at first. So a `land` must be safe to repeat. It
+  returns the block it landed on: scrolling stops only on whole screen pixels, so each repeat rounds differently,
+  and `nudgeTo` shifts the stack by that fraction or the text would shake.
 - While a jump (including the read point restore on open) lands, the mount window is locked onto its
   split and neighbours, so the viewport observer can't move it until the jump has landed.
 - A fast scroll or a long scrollbar drag doesn't mount the splits it flies past: the mount window

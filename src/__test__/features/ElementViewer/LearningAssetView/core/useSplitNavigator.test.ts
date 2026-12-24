@@ -148,6 +148,57 @@ describe("useSplitNavigator", () => {
 			);
 		});
 
+		it("Should put the block back exactly where it landed when repeated landings round differently", () => {
+			// Arrange
+
+			const rendered = renderHeld();
+			const stack = document.createElement("div");
+			rendered.result.current.holdLandingRef(stack);
+			let landedTop = 56.4;
+			const block = document.createElement("p");
+			block.getBoundingClientRect = () =>
+				({
+					top: landedTop + (parseFloat(stack.style.top) || 0),
+				}) as DOMRect;
+			rendered.land.mockReturnValue(block);
+			finishOpening(rendered);
+
+			// Act
+
+			const tops = [55.8, 56.1, 55.8].map(rounded => {
+				landedTop = rounded;
+				resize();
+				return block.getBoundingClientRect().top;
+			});
+
+			// Assert
+
+			for (const top of tops) expect(top).toBeCloseTo(56.4);
+			expect(parseFloat(stack.style.top)).toBeCloseTo(0.6);
+		});
+
+		it("Should not nudge the stack when the block is off by more than rounding", () => {
+			// Arrange
+
+			const rendered = renderHeld();
+			const stack = document.createElement("div");
+			rendered.result.current.holdLandingRef(stack);
+			let landedTop = 56;
+			const block = document.createElement("p");
+			block.getBoundingClientRect = () => ({ top: landedTop }) as DOMRect;
+			rendered.land.mockReturnValue(block);
+			finishOpening(rendered);
+
+			// Act
+
+			landedTop = 300;
+			resize();
+
+			// Assert
+
+			expect(stack.style.top).toBe("");
+		});
+
 		it("Should not land when the stack's height changes before the opening has landed", () => {
 			// Arrange
 
