@@ -4,6 +4,7 @@ import MessageDto, {
 	ToolCallContentDto,
 } from "../../../api/aiIntegration/dto/messageDto";
 import { ElementId } from "../../../types/elements/elementId";
+import { linkRejectedCalls, RejectedCall } from "./linkRejectedCalls";
 
 export interface DisplayMessage {
 	id: string;
@@ -22,7 +23,12 @@ export interface DisplayMessage {
 		status: ApprovalStatus;
 		markdown: string;
 		resultMarkdown?: string;
+		/** What the user asked to change when they rejected it. */
+		rejectionReason?: string;
+		rejectedAt?: string;
 	};
+	/** The call a `human` message asks to change, when it was sent by rejecting one. */
+	rejectedCall?: RejectedCall;
 }
 
 /** An approval the user resolved since the messages were loaded. */
@@ -31,6 +37,8 @@ export interface ResolvedApproval {
 	/** What the call did in the end, as the user may have edited it. */
 	markdown?: string;
 	resultMarkdown?: string;
+	rejectionReason?: string;
+	rejectedAt?: string;
 }
 
 /** A tool call or its result in the reply being streamed, or text the AI wrote before a call. */
@@ -99,12 +107,16 @@ export function buildDisplayMessages(
 			return [message];
 		const resolved = resolvedApprovals[messageId] as
 			ResolvedApproval | undefined;
+		const { status, rejectionReason, rejectedAt } =
+			resolved ?? content.value.approval;
 		return [
 			{
 				...message,
 				approval: {
 					messageId,
-					status: resolved?.status ?? content.value.approval.status,
+					status,
+					rejectionReason,
+					rejectedAt,
 					markdown: resolved?.markdown ?? approvalMarkdown ?? "",
 					resultMarkdown: resolved
 						? resolved.resultMarkdown
@@ -151,7 +163,10 @@ export function buildDisplayMessages(
 		});
 	}
 
-	return items;
+	const sentAt = new Map(
+		persisted.map(message => [message.id, message.createdDate]),
+	);
+	return linkRejectedCalls(items, id => sentAt.get(id));
 }
 
 function nonEmpty(snippets: string[] | null) {

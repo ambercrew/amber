@@ -65,6 +65,8 @@ interface ToolApprovalCardProps {
 	markdown: string;
 	/** Added by the tool once an approved call ran, e.g. linking what it created. */
 	resultMarkdown?: string;
+	/** What the user asked to change when they rejected it. */
+	rejectionReason?: string;
 	onResolved?: OnToolApprovalResolved;
 	onAskForChanges?: OnAskForChanges;
 	/** Whether the AI is still replying, so nothing can be sent to it, and its cards may still remount. */
@@ -215,6 +217,7 @@ function ToolApprovalCard({
 	location,
 	markdown,
 	resultMarkdown,
+	rejectionReason,
 	onResolved,
 	onAskForChanges,
 	isBusy = false,
@@ -355,6 +358,23 @@ function ToolApprovalCard({
 					)}
 					{resultMarkdown && (
 						<ToolCallResult markdown={resultMarkdown} />
+					)}
+					{rejectionReason && (
+						<Group gap={4} wrap="nowrap" align="start" c="dimmed">
+							<AskForChangesIcon
+								size={14}
+								style={{ flexShrink: 0, marginTop: 2 }}
+							/>
+							<Text
+								size="xs"
+								miw={0}
+								style={{
+									whiteSpace: "pre-wrap",
+									overflowWrap: "anywhere",
+								}}>
+								{`You asked: “${rejectionReason}”`}
+							</Text>
+						</Group>
 					)}
 					{editDraft ? (
 						<Group justify="flex-end" gap="xs">

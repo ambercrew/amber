@@ -33,6 +33,8 @@ the existing tool closest to what you need and follow its shape.
   fails goes back in the chat box, unless a tool call was made, which saves it with the turn, and, sent again, still acts on the element it was about (`failedElementId`).
 - **Rejecting with what to change** saves the reason on the call (`rejection_reason`) and sends it as the user's
   next message, on the element that was open when the call was made (`approvalOpenElement`), not the one open now.
+  The card shows the reason, and the message shows the call: `linkRejectedCalls` pairs them by the reason's text and
+  `rejected_at`, so the message itself (and a branch's copy of it) stores no link.
 - **After an approval** the model isn't called again until the user's next message, so a prompt can't ask it
   to do something "once approved": ask for every call in one go, the dependent one last.
 - **Validate before asking:** a call needing approval doesn't run until approved, so what could make it fail

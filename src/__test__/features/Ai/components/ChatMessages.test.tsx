@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import {
 	useStickToBottom,
 	type StickToBottomInstance,
@@ -122,5 +123,50 @@ describe("ChatMessages", () => {
 		// Assert
 
 		expect(scrollToBottomMock).not.toHaveBeenCalled();
+	});
+
+	it("Should scroll to the rejected call when the message asking to change it is clicked", () => {
+		// Arrange
+
+		const scrollIntoView = vi.spyOn(
+			HTMLElement.prototype,
+			"scrollIntoView",
+		);
+		const call: DisplayMessage = {
+			id: "call-1",
+			content: {
+				type: "toolCall",
+				value: { id: "tc-1", name: "create_card", arguments: {} },
+			},
+			approval: {
+				messageId: "m-1",
+				status: "rejected",
+				markdown: "The card",
+				rejectionReason: "Shorter",
+			},
+		};
+		const { getByRole, getByText } = renderChatMessages([
+			call,
+			{
+				...makeMessage("2"),
+				rejectedCall: {
+					messageId: "m-1",
+					toolName: "create_card",
+					text: "Why?",
+				},
+			},
+		]);
+
+		// Act
+
+		fireEvent.click(
+			getByRole("button", { name: "Rejected create card: Why?" }),
+		);
+
+		// Assert
+
+		expect(scrollIntoView.mock.contexts[0]).toContainElement(
+			getByText("You asked: “Shorter”"),
+		);
 	});
 });

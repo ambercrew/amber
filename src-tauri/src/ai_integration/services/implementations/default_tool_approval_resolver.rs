@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use chrono::Utc;
 use injector_derive::ScopeInjectable;
 use rig::tool::ToolContext;
 use uuid::Uuid;
@@ -77,6 +78,7 @@ impl ToolApprovalResolver for DefaultToolApprovalResolver {
                 rejection_reason: reason
                     .map(|reason| reason.trim().to_string())
                     .filter(|reason| !reason.is_empty()),
+                rejected_at: Some(Utc::now()),
                 ..approval.clone()
             },
         };
@@ -305,6 +307,7 @@ mod tests {
             output: Some("Done.".to_string()),
             edited: false,
             rejection_reason: None,
+            rejected_at: None,
         };
         assert_eq!(expected, approval(&actual));
         let persisted = ai_repository.get_message_by_id(message_id).await.unwrap();
@@ -413,6 +416,7 @@ mod tests {
             Some("Make it shorter".to_string()),
             approval(&actual).rejection_reason
         );
+        assert!(approval(&actual).rejected_at.is_some());
     }
 
     #[tokio::test]

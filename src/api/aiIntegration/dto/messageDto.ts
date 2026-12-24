@@ -27,6 +27,9 @@ export interface ToolApprovalDto {
 	context: unknown;
 	status: ApprovalStatus;
 	output?: string;
+	/** What the user wants changed, if they said so when rejecting it. */
+	rejectionReason?: string;
+	rejectedAt?: string;
 }
 
 export interface ToolResultContentDto {

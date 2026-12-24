@@ -135,6 +135,9 @@ pub struct ToolApproval {
     /// What the user wants changed, if they said so when rejecting it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(in crate::ai_integration) rejection_reason: Option<String>,
+    /// When it was rejected, which tells apart calls rejected for the same reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::ai_integration) rejected_at: Option<DateTime<Utc>>,
 }
 
 impl ToolApproval {
@@ -145,6 +148,7 @@ impl ToolApproval {
             output: None,
             edited: false,
             rejection_reason: None,
+            rejected_at: None,
         }
     }
 }

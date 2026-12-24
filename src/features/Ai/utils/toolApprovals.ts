@@ -6,10 +6,12 @@ export function toResolvedApproval(
 	message: MessageDto,
 ): ResolvedApproval | undefined {
 	if (message.content.type !== "toolCall") return undefined;
-	const status = message.content.value.approval?.status;
+	const approval = message.content.value.approval;
 	return (
-		status && {
-			status,
+		approval && {
+			status: approval.status,
+			rejectionReason: approval.rejectionReason,
+			rejectedAt: approval.rejectedAt,
 			markdown: message.approvalMarkdown,
 			resultMarkdown: message.approvalResultMarkdown,
 		}

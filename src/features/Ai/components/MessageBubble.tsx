@@ -19,6 +19,7 @@ import {
 import { createElement, CSSProperties, ReactNode } from "react";
 import {
 	AI_TOOL_ICONS,
+	AskForChangesIcon,
 	BranchAiChatIcon,
 	CopiedIcon,
 	CopyTextIcon,
@@ -40,6 +41,7 @@ import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
 import { MOTION_EASING } from "../../../config/motion";
 import { readableToolName } from "../utils/readableToolName";
+import { RejectedCall } from "../utils/linkRejectedCalls";
 
 interface MessageBubbleProps {
 	id: string;
@@ -52,6 +54,9 @@ interface MessageBubbleProps {
 	contextSnippets?: string[];
 	toolLocation?: DisplayMessage["toolLocation"];
 	approval?: DisplayMessage["approval"];
+	rejectedCall?: DisplayMessage["rejectedCall"];
+	/** Scrolls to the call with this message id. */
+	onShowCall?: (messageId: string) => void;
 	onToolApprovalResolved?: OnToolApprovalResolved;
 	onAskForChanges?: OnAskForChanges;
 	/** Whether the AI is still replying. */
@@ -109,6 +114,35 @@ function ContextSnippets({ id, snippets }: { id: string; snippets: string[] }) {
 				</Stack>
 			</Collapse>
 		</Box>
+	);
+}
+
+/** The rejected call a message asks to change, as a reply quotes what it answers; a click shows the call. */
+function RejectedCallLink({
+	call: { messageId, toolName, text },
+	onShow,
+}: {
+	call: RejectedCall;
+	onShow?: (messageId: string) => void;
+}) {
+	const name = toolName ? readableToolName(toolName) : "tool";
+	return (
+		<UnstyledButton
+			px="xs"
+			py={4}
+			onClick={() => onShow?.(messageId)}
+			style={{
+				cursor: "pointer",
+				borderRadius: "var(--mantine-radius-sm)",
+				background: "rgba(0, 0, 0, 0.18)",
+			}}>
+			<Group gap={4} wrap="nowrap">
+				<AskForChangesIcon size={14} style={{ flexShrink: 0 }} />
+				<Text size="xs" truncate>
+					{`Rejected ${name}${text ? `: ${text}` : ""}`}
+				</Text>
+			</Group>
+		</UnstyledButton>
 	);
 }
 
@@ -198,6 +232,8 @@ function MessageBubble({
 	contextSnippets,
 	toolLocation,
 	approval,
+	rejectedCall,
+	onShowCall,
 	onToolApprovalResolved,
 	onAskForChanges,
 	isBusy,
@@ -216,6 +252,12 @@ function MessageBubble({
 					bg="var(--mantine-primary-color-filled)"
 					c="var(--mantine-primary-color-contrast)">
 					<Stack gap="xs">
+						{rejectedCall && (
+							<RejectedCallLink
+								call={rejectedCall}
+								onShow={onShowCall}
+							/>
+						)}
 						{contextSnippets && contextSnippets.length > 0 && (
 							<ContextSnippets
 								id={id}
@@ -289,6 +331,7 @@ function MessageBubble({
 				location={toolLocation}
 				markdown={approval.markdown}
 				resultMarkdown={approval.resultMarkdown}
+				rejectionReason={approval.rejectionReason}
 				onResolved={onToolApprovalResolved}
 				onAskForChanges={onAskForChanges}
 				isBusy={isBusy}
