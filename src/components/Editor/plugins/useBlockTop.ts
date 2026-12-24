@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { useTrackedBlock } from "./useTrackedBlock";
 
@@ -27,7 +28,8 @@ export function useBlockTop(blockIndex: number): number | null {
 		const resizeObserver =
 			typeof ResizeObserver === "undefined"
 				? null
-				: new ResizeObserver(measure);
+				: // Rendered before this layout paints, or what's placed by it would show a frame where the block was.
+					new ResizeObserver(() => flushSync(measure));
 		if (root) resizeObserver?.observe(root);
 		return () => {
 			cancelAnimationFrame(raf);

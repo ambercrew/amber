@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { LexicalEditor } from "lexical";
 import { useTrackedBlock } from "../../../../../components/Editor/plugins/useTrackedBlock";
 
@@ -96,7 +97,8 @@ export function useSpaceAfterBlock(
 		const observer =
 			typeof ResizeObserver === "undefined"
 				? null
-				: new ResizeObserver(apply);
+				: // Rendered before this layout paints, as in `useBlockTop`.
+					new ResizeObserver(() => flushSync(apply));
 		if (root) observer?.observe(root);
 		return () => {
 			cancelAnimationFrame(raf);
