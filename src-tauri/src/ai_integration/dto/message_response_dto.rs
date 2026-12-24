@@ -24,6 +24,9 @@ pub struct MessageResponseDto {
     /// Added by the tool once an approved call ran; never stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     approval_result_markdown: Option<String>,
+    /// What was open when a call awaiting approval was made; never stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval_open_element: Option<ElementId>,
 }
 
 impl MessageResponseDto {
@@ -45,6 +48,7 @@ impl MessageResponseDto {
             tool_location: description.location,
             approval_markdown,
             approval_result_markdown,
+            approval_open_element: description.open_element,
         }
     }
 }

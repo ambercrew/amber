@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildDisplayMessages } from "../../../../features/Ai/utils/buildDisplayMessages";
+import {
+	buildDisplayMessages,
+	StreamingToolMessage,
+} from "../../../../features/Ai/utils/buildDisplayMessages";
 import MessageDto from "../../../../api/aiIntegration/dto/messageDto";
 
 function makeMessage(id: string): MessageDto {
@@ -347,5 +350,46 @@ describe("buildDisplayMessages", () => {
 		// Assert
 
 		expect(actual.map(m => m.toolLocation)).toEqual([location, location]);
+	});
+
+	it("Should leave out the result when its call was invalid", () => {
+		// Arrange
+
+		const streaming: StreamingToolMessage[] = [
+			{
+				id: "call",
+				content: {
+					type: "toolCall",
+					value: {
+						id: "tc-1",
+						name: "create_card",
+						arguments: {},
+						invalid: true,
+					},
+				},
+			},
+			{
+				id: "result",
+				content: {
+					type: "toolResult",
+					value: { id: "tc-1", text: "This call is invalid" },
+				},
+			},
+		];
+
+		// Act
+
+		const actual = buildDisplayMessages(
+			[],
+			null,
+			null,
+			null,
+			null,
+			streaming,
+		);
+
+		// Assert
+
+		expect(actual.map(message => message.id)).toEqual(["call"]);
 	});
 });

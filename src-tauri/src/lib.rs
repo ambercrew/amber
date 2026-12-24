@@ -331,6 +331,7 @@ pub async fn run() {
             get_all_ai_chats_sorted_by_date_desc,
             delete_ai_chat,
             get_chat_messages_ordered,
+            generate_ai_chat_title,
             rename_ai_chat,
             upload_document,
             list_ai_prompts,

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
-use rig::loaders::{FileLoader, PdfFileLoader};
+use rig::loaders::PdfFileLoader;
 use uuid::Uuid;
 
 use crate::ai_integration::ai_state::AiState;
@@ -76,31 +76,40 @@ impl DocumentUploader for DefaultDocumentUploader {
     }
 }
 
-/// The file's text with its 1-based page: one entry per PDF page, or the whole file otherwise.
+/// The file's text with its 1-based page: one entry per PDF page, or the whole file otherwise. Fails when
+/// there's none, or the chat would show a file the AI finds nothing in.
 fn load_pages(path: &Path) -> Result<Vec<(Option<u32>, String)>, DocumentUploaderError> {
-    let glob = &path.to_string_lossy();
+    // Read by its path, as rig's own file loading takes a glob, which a name like `[1] Notes.pdf` breaks.
+    let bytes = std::fs::read(path)?;
+    let is_pdf = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
 
-    if let Some(extension) = path.extension()
-        && extension == "pdf"
-    {
-        return Ok(PdfFileLoader::with_glob(glob)?
-            .load_with_path()
-            .ignore_errors()
-            .by_page()
-            .into_iter()
-            .flat_map(|(_path, pages)| pages)
-            // The loader's page numbers count from 0 and skip no page, even one that failed.
-            .filter_map(|(page_number, page)| {
-                Some((Some(page_number as u32 + 1), join_lines(&page.ok()?)))
-            })
-            .collect());
+    let pages = if is_pdf {
+        load_pdf_pages(bytes)?
+    } else {
+        vec![(None, String::from_utf8(bytes)?)]
+    };
+    if pages.iter().all(|(_, text)| text.trim().is_empty()) {
+        return Err(DocumentUploaderError::NoText);
     }
+    Ok(pages)
+}
 
-    Ok(FileLoader::with_glob(glob)?
-        .read()
+fn load_pdf_pages(bytes: Vec<u8>) -> Result<Vec<(Option<u32>, String)>, DocumentUploaderError> {
+    let (_, pages) = PdfFileLoader::from_bytes(bytes)
+        .load_with_path()
         .ignore_errors()
+        .by_page()
         .into_iter()
-        .map(|content| (None, content))
+        .next()
+        .ok_or(DocumentUploaderError::UnreadablePdf)?;
+    Ok(pages
+        .into_iter()
+        // The loader's page numbers count from 0 and skip no page, even one that failed.
+        .filter_map(|(page_number, page)| {
+            Some((Some(page_number as u32 + 1), join_lines(&page.ok()?)))
+        })
         .collect())
 }
 
@@ -131,7 +140,7 @@ pub mod tests {
             sqlite_ai_document_repository::SqliteAiDocumentRepository,
             sqlite_ai_repository::SqliteAiRepository,
         },
-        test_utils::create_test_injector,
+        test_utils::{create_temp_directory, create_test_injector},
     };
 
     use super::*;
@@ -162,6 +171,55 @@ pub mod tests {
         // Assert
 
         assert_eq!("The cell wall is rigid.\nIt protects the cell.", actual);
+    }
+
+    #[tokio::test]
+    async fn load_pages_pdf_with_glob_characters_and_upper_case_extension_reads_its_pages() {
+        // Arrange
+
+        let directory = create_temp_directory().await;
+        let path = directory.join("[1] What*.PDF");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/example.pdf");
+        std::fs::copy(fixture, &path).unwrap();
+
+        // Act
+
+        let actual = load_pages(&path).unwrap();
+
+        // Assert
+
+        assert_eq!(Some(1), actual[0].0);
+        assert!(!actual[0].1.is_empty());
+    }
+
+    #[tokio::test]
+    async fn load_pages_file_without_readable_text_returns_why() {
+        // Arrange
+
+        let directory = create_temp_directory().await;
+        let write = |name: &str, bytes: &[u8]| {
+            let path = directory.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        let damaged = write("damaged.pdf", b"not a PDF");
+        let blank = write("blank.txt", b" \n");
+        let latin1 = write("latin1.txt", b"caf\xe9");
+
+        // Act
+
+        let actual = [damaged, blank, latin1].map(|path| load_pages(&path).unwrap_err());
+
+        // Assert
+
+        assert!(matches!(
+            actual,
+            [
+                DocumentUploaderError::UnreadablePdf,
+                DocumentUploaderError::NoText,
+                DocumentUploaderError::NotUtf8(_)
+            ]
+        ));
     }
 
     #[tokio::test]

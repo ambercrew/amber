@@ -72,6 +72,7 @@ function AiPanel() {
 		streamError,
 		clearStreamError,
 		failedPrompt,
+		failedElementId,
 		restoreKey,
 		sendPrompt,
 		stopGeneration,
@@ -211,6 +212,10 @@ function AiPanel() {
 				chatId={selectedChatId}
 				messages={displayMessages}
 				onToolApprovalResolved={onToolApprovalResolved}
+				onAskForChanges={(reason, elementId) =>
+					void sendPrompt(reason, elementId, false)
+				}
+				isBusy={isStreaming || isUploading}
 				// Messages being streamed or uploaded aren't saved yet, so there's nothing to branch from.
 				onBranchMessage={
 					selectedChatId && !isStreaming && !isUploading
@@ -221,14 +226,19 @@ function AiPanel() {
 			/>
 			<AiContextSnippets />
 			<ChatInput
-				key={restoreKey}
 				isStreaming={isStreaming}
 				isUploading={isUploading}
-				onSend={prompt => void sendPrompt(prompt)}
+				onSend={(prompt, isRestored) =>
+					void sendPrompt(
+						prompt,
+						isRestored ? failedElementId : undefined,
+					)
+				}
 				onStop={() => void stopGeneration()}
 				onUpload={path => void uploadDocumentToChat(path)}
 				onManagePrompts={() => dispatch(openAiPromptLibraryModal())}
-				initialValue={failedPrompt ?? undefined}
+				failedPrompt={failedPrompt ?? undefined}
+				restoreKey={restoreKey}
 			/>
 			<Anchor
 				component="button"

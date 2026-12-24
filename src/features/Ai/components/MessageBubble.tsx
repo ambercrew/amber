@@ -22,19 +22,24 @@ import {
 	BranchAiChatIcon,
 	CopiedIcon,
 	CopyTextIcon,
+	ErrorIcon,
 	GenericFileIcon,
 	SearchIcon,
 } from "../../../config/icons";
 import { MessageContentDto } from "../../../api/aiIntegration/dto/messageDto";
 import { DisplayMessage } from "../utils/buildDisplayMessages";
 import AiMarkdown from "./AiMarkdown";
-import ToolApprovalCard, { OnToolApprovalResolved } from "./ToolApprovalCard";
+import ToolApprovalCard, {
+	OnAskForChanges,
+	OnToolApprovalResolved,
+} from "./ToolApprovalCard";
 import ToolCallLocation from "./ToolCallLocation";
 import DisclosureCaret from "../../../components/DisclosureCaret/DisclosureCaret";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
 import { MOTION_EASING } from "../../../config/motion";
+import { readableToolName } from "../utils/readableToolName";
 
 interface MessageBubbleProps {
 	id: string;
@@ -48,12 +53,15 @@ interface MessageBubbleProps {
 	toolLocation?: DisplayMessage["toolLocation"];
 	approval?: DisplayMessage["approval"];
 	onToolApprovalResolved?: OnToolApprovalResolved;
+	onAskForChanges?: OnAskForChanges;
+	/** Whether the AI is still replying. */
+	isBusy?: boolean;
 	/** Copies the chat up to and including this message into a new chat; omitted while it can't be branched. */
 	onBranch?: () => void;
 }
 
 function toolLabel(toolName: string | undefined, done: boolean): string {
-	const readable = toolName?.replace(/_/g, " ") ?? "tool";
+	const readable = toolName ? readableToolName(toolName) : "tool";
 	return done ? `Ran ${readable}` : `Running ${readable}…`;
 }
 
@@ -191,6 +199,8 @@ function MessageBubble({
 	toolLocation,
 	approval,
 	onToolApprovalResolved,
+	onAskForChanges,
+	isBusy,
 	onBranch,
 }: MessageBubbleProps) {
 	if (content.type === "human") {
@@ -280,7 +290,20 @@ function MessageBubble({
 				markdown={approval.markdown}
 				resultMarkdown={approval.resultMarkdown}
 				onResolved={onToolApprovalResolved}
+				onAskForChanges={onAskForChanges}
+				isBusy={isBusy}
 			/>
+		);
+	}
+
+	if (content.type === "toolCall" && content.value.invalid) {
+		return (
+			<Group gap={4} wrap="nowrap">
+				<ErrorIcon size={12} />
+				<Text size="xs" c="dimmed" fs="italic">
+					{`Didn't run ${readableToolName(content.value.name)}: the AI's call was invalid`}
+				</Text>
+			</Group>
 		);
 	}
 

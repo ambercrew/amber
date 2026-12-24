@@ -1,4 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
+import { useLocation } from "react-router";
 import AiMarkdown from "../../../../features/Ai/components/AiMarkdown";
 import { getElementName } from "../../../../api/elements/api/elementsApi";
 import {
@@ -34,6 +35,42 @@ describe("AiMarkdown", () => {
 			"/folder/f-1",
 		);
 	});
+
+	it.each([
+		["4", { openedAtSpot: true, revealBlock: 4 }],
+		["-1", null],
+		["next", null],
+	])(
+		"Should open the element at its passage only when the block is a number, given %s",
+		async (block, expected) => {
+			// Arrange
+
+			vi.mocked(getElementName).mockResolvedValue("Geography");
+			let state: unknown;
+			function StateProbe() {
+				state = useLocation().state;
+				return null;
+			}
+
+			// Act
+
+			renderWithProviders(
+				<>
+					<AiMarkdown
+						markdown={`<element-ref data-type="extract" data-id="e-1" data-block="${block}"></element-ref>`}
+					/>
+					<StateProbe />
+				</>,
+			);
+			fireEvent.click(
+				await screen.findByRole("link", { name: "Geography" }),
+			);
+
+			// Assert
+
+			expect(state).toEqual(expected);
+		},
+	);
 
 	it("Should show a missing element when the referenced element can't be found", async () => {
 		// Arrange

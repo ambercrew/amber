@@ -1,11 +1,10 @@
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::HashMap;
 
 use rig::tool::ToolSet;
 use rig::tool::server::{ToolServer, ToolServerHandle};
 use serde_json::Value;
 
-use crate::ai_integration::approval_hook::ApprovalHook;
+use crate::ai_integration::approval_hook::{ApprovalHook, ArgumentsValidator};
 use crate::ai_integration::entities::message::Message;
 use crate::ai_integration::tools::app_tool::AppTool;
 use crate::elements::value_objects::element_id::ElementId;
@@ -15,11 +14,16 @@ trait ErasedTool: Send + Sync {
     fn name(&self) -> &'static str;
     fn requires_approval(&self) -> bool;
     fn is_applicable(&self, messages: &[Message]) -> bool;
+    fn validator(&self) -> ArgumentsValidator;
     fn location(&self, arguments: &Value) -> Option<ElementId>;
     fn approval_markdown(&self, arguments: &Value) -> Option<String>;
     fn approved_markdown(&self, arguments: &Value, output: &str) -> Option<String>;
     fn add_to_server(self: Box<Self>, server: ToolServer) -> ToolServer;
     fn add_to_set(self: Box<Self>, set: &mut ToolSet);
+}
+
+fn parse_args<T: AppTool>(arguments: &Value) -> Result<T::Args, String> {
+    serde_json::from_value(arguments.clone()).map_err(|error| error.to_string())
 }
 
 impl<T: AppTool> ErasedTool for T {
@@ -35,18 +39,22 @@ impl<T: AppTool> ErasedTool for T {
         AppTool::is_applicable(self, messages)
     }
 
+    fn validator(&self) -> ArgumentsValidator {
+        |arguments| T::validate(&parse_args::<T>(arguments)?)
+    }
+
     fn location(&self, arguments: &Value) -> Option<ElementId> {
-        let args = serde_json::from_value::<T::Args>(arguments.clone()).ok()?;
+        let args = parse_args::<T>(arguments).ok()?;
         AppTool::location(self, &args)
     }
 
     fn approval_markdown(&self, arguments: &Value) -> Option<String> {
-        let args = serde_json::from_value::<T::Args>(arguments.clone()).ok()?;
+        let args = parse_args::<T>(arguments).ok()?;
         AppTool::approval_markdown(self, &args)
     }
 
     fn approved_markdown(&self, arguments: &Value, output: &str) -> Option<String> {
-        let args = serde_json::from_value::<T::Args>(arguments.clone()).ok()?;
+        let args = parse_args::<T>(arguments).ok()?;
         // Structured outputs are stored as JSON, plain-text ones as the text itself.
         let output = serde_json::from_str::<T::Output>(output)
             .or_else(|_| serde_json::from_value::<T::Output>(Value::String(output.to_string())))
@@ -79,6 +87,8 @@ pub struct ToolCallDescription {
     pub location: Option<ElementId>,
     /// Only for tools that run once the user approves.
     pub approval: Option<ApprovalMarkdown>,
+    /// What was open when a call awaiting approval was made, for a follow-up about it.
+    pub open_element: Option<ElementId>,
 }
 
 /// Every tool there is; the agent is only given the ones applicable to its chat.
@@ -93,6 +103,13 @@ impl AppTools {
         self
     }
 
+    fn find(&self, tool_name: &str) -> Option<&dyn ErasedTool> {
+        self.tools
+            .iter()
+            .find(|tool| tool.name() == tool_name)
+            .map(Box::as_ref)
+    }
+
     /// How a call is shown, or the default when no tool has its name.
     /// `output` is what the call returned, once it was approved and ran.
     pub fn describe(
@@ -101,7 +118,7 @@ impl AppTools {
         arguments: &Value,
         output: Option<&str>,
     ) -> ToolCallDescription {
-        let Some(tool) = self.tools.iter().find(|tool| tool.name() == tool_name) else {
+        let Some(tool) = self.find(tool_name) else {
             return ToolCallDescription::default();
         };
         ToolCallDescription {
@@ -112,6 +129,15 @@ impl AppTools {
                     .unwrap_or_else(|| raw_arguments_markdown(arguments)),
                 result: output.and_then(|output| tool.approved_markdown(arguments, output)),
             }),
+            open_element: None,
+        }
+    }
+
+    /// Checks a call's arguments, as the user may have edited them.
+    pub fn validate(&self, tool_name: &str, arguments: &Value) -> Result<(), String> {
+        match self.find(tool_name) {
+            Some(tool) => tool.validator()(arguments),
+            None => Ok(()),
         }
     }
 
@@ -122,15 +148,15 @@ impl AppTools {
             .into_iter()
             .filter(|tool| tool.is_applicable(messages))
             .collect();
-        let approval_required: HashSet<_> = tools
+        let validators: HashMap<_, _> = tools
             .iter()
             .filter(|tool| tool.requires_approval())
-            .map(|tool| tool.name())
+            .map(|tool| (tool.name(), tool.validator()))
             .collect();
         let server = tools
             .into_iter()
             .fold(ToolServer::new(), |server, tool| tool.add_to_server(server));
-        (server.run(), ApprovalHook::new(Arc::new(approval_required)))
+        (server.run(), ApprovalHook::new(validators))
     }
 
     /// Collects the tools to run a call directly, outside an agent.
@@ -349,11 +375,11 @@ mod tests {
 
         // Assert
 
-        assert!(!approval_hook.requires_approval("test_tool"));
+        assert!(!approval_hook.awaits_approval("test_tool", &json!({ "text": "hi" })));
     }
 
     #[tokio::test]
-    async fn into_agent_tools_applicable_tool_requiring_approval_held_back_by_hook() {
+    async fn into_agent_tools_applicable_tool_requiring_approval_awaits_it_only_when_valid() {
         // Arrange
 
         let tools = AppTools::default().tool(TestTool {
@@ -367,6 +393,7 @@ mod tests {
 
         // Assert
 
-        assert!(approval_hook.requires_approval("test_tool"));
+        assert!(approval_hook.awaits_approval("test_tool", &json!({ "text": "hi" })));
+        assert!(!approval_hook.awaits_approval("test_tool", &json!({ "other": 1 })));
     }
 }

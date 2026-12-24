@@ -4,7 +4,7 @@ use async_trait::async_trait;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
-use crate::search::entities::content_search_results::ContentSearchResults;
+use crate::search::entities::content_search_results::{ContentSearchResults, ElementSearchResults};
 use crate::search::utils::text_matches::SnippetWindow;
 
 #[async_trait]
@@ -29,6 +29,17 @@ pub trait ContentSearchService: Send + Sync {
         max_matches: usize,
         window: SnippetWindow,
     ) -> Result<ContentSearchResults, RepositoryError>;
+
+    /// The first `max_elements` live elements matching `query`, those named after it first, each with its first
+    /// `max_matches` matches, so one with many can't crowd out the rest. When none holds the query itself, those
+    /// holding each of its words, with a match of each.
+    async fn search_elements(
+        &self,
+        query: &str,
+        max_elements: usize,
+        max_matches: usize,
+        window: SnippetWindow,
+    ) -> Result<ElementSearchResults, RepositoryError>;
 
     /// Whether the element has stored text to search;
     async fn has_searchable_text(&self, element_id: ElementId) -> Result<bool, RepositoryError>;

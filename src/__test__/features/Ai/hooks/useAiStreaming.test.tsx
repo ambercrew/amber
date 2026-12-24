@@ -6,6 +6,7 @@ import useAiChats from "../../../../features/Ai/hooks/useAiChats";
 import useAiStreaming from "../../../../features/Ai/hooks/useAiStreaming";
 import { ElementId } from "../../../../types/elements/elementId";
 import {
+	generateAiChatTitle,
 	getAllAiChatsSortedByDateDesc,
 	getChatMessagesOrdered,
 	stopAiGeneration,
@@ -58,7 +59,12 @@ function getCapturedChannel() {
 
 function makeStore(snippets: { id: string; text: string }[] = []) {
 	return setupStore({
-		ai: { snippets, pendingPrompt: null, pendingPromptElementId: null },
+		ai: {
+			snippets,
+			pendingPrompt: null,
+			pendingPromptElementId: null,
+			viewedBlocks: null,
+		},
 	});
 }
 
@@ -382,6 +388,128 @@ describe("useAiStreaming", () => {
 		expect(result.current.streamingAssistantText).toBe("Hi there");
 	});
 
+	it("Should keep text above a tool call when it was written before it", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockImplementation(() => new Promise(noop));
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+		await act(async () => {
+			void result.current.sendPrompt("hello");
+			await Promise.resolve();
+		});
+		const channel = getCapturedChannel();
+
+		// Act
+
+		act(() => {
+			channel.onmessage({ event: "createdChat", data: chat1 });
+			channel.onmessage({
+				event: "inProgress",
+				data: { chatId: "chat-1", text: "Looking it up." },
+			});
+			channel.onmessage({
+				event: "toolCall",
+				data: {
+					chatId: "chat-1",
+					toolCall: {
+						id: "tc-1",
+						name: "search_documents",
+						arguments: {},
+					},
+					messageId: "message-tc-1",
+				},
+			});
+			channel.onmessage({
+				event: "inProgress",
+				data: { chatId: "chat-1", text: "Found it." },
+			});
+		});
+
+		// Assert
+
+		expect(
+			result.current.streamingToolMessages.map(m => m.content.type),
+		).toEqual(["assistant", "toolCall"]);
+		expect(result.current.streamingToolMessages[0].content.value).toBe(
+			"Looking it up.",
+		);
+		expect(result.current.streamingAssistantText).toBe("Found it.");
+	});
+
+	it("Should show the generated title when the reply to a new chat's first prompt ends", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockImplementation(channel => {
+			channel.onmessage({ event: "createdChat", data: chat1 });
+			return Promise.resolve();
+		});
+		vi.mocked(getChatMessagesOrdered).mockResolvedValue([message1]);
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([
+			toChatResponseDto(chat1),
+		]);
+		vi.mocked(generateAiChatTitle).mockResolvedValueOnce("Better title");
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+
+		// Act
+
+		await act(async () => {
+			await result.current.sendPrompt("hello");
+		});
+
+		// Assert
+
+		expect(generateAiChatTitle).toHaveBeenCalledWith("chat-1");
+		expect(result.current.chats[0].title).toBe("Better title");
+	});
+
+	it("Should title the new chat when another chat was opened while its reply streamed", async () => {
+		// Arrange
+
+		let resolveStream: () => void = noop;
+		vi.mocked(streamAiResponse).mockImplementation(
+			() =>
+				new Promise(resolve => {
+					resolveStream = resolve;
+				}),
+		);
+		vi.mocked(getChatMessagesOrdered).mockResolvedValue([]);
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		vi.mocked(generateAiChatTitle).mockClear();
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+		let sendPromise!: Promise<void>;
+		await act(async () => {
+			sendPromise = result.current.sendPrompt("hello");
+			await Promise.resolve();
+		});
+		act(() => {
+			getCapturedChannel().onmessage({
+				event: "createdChat",
+				data: chat1,
+			});
+		});
+		await act(async () => {
+			await result.current.openChat("chat-2");
+		});
+
+		// Act
+
+		await act(async () => {
+			resolveStream();
+			await sendPromise;
+		});
+
+		// Assert
+
+		expect(generateAiChatTitle).toHaveBeenCalledExactlyOnceWith("chat-1");
+	});
+
 	it("Should surface toolCall and toolResult events in streamingToolMessages as they arrive", async () => {
 		// Arrange
 
@@ -449,6 +577,89 @@ describe("useAiStreaming", () => {
 				},
 			},
 		]);
+	});
+
+	it("Should leave the attached snippets alone when a prompt is sent without them", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockResolvedValue(undefined);
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		const snippet = { id: "snippet-1", text: "Selected text" };
+		const store = makeStore([snippet]);
+		const { result } = renderHook(
+			() => {
+				const chats = useAiChats();
+				return useAiStreaming({
+					...chats,
+					currentElementId: null,
+					contextSnippets: ["Selected text"],
+				});
+			},
+			{ wrapper: makeWrapper(store) },
+		);
+
+		// Act
+
+		await act(() => result.current.sendPrompt("shorter", null, false));
+
+		// Assert
+
+		expect(streamAiResponse).toHaveBeenLastCalledWith(
+			expect.anything(),
+			expect.objectContaining({ contextSnippets: [] }),
+		);
+		expect(store.getState().ai.snippets).toEqual([snippet]);
+	});
+
+	it("Should keep the element a prompt was about when sending it fails", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockRejectedValue("Unreachable");
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+		const element = { type: "card", id: "card-1" } as const;
+
+		// Act
+
+		await act(() => result.current.sendPrompt("shorter", element, false));
+		const kept = result.current.failedElementId;
+		await act(() => result.current.sendPrompt("hello"));
+
+		// Assert
+
+		expect(kept).toEqual(element);
+		expect(result.current.failedElementId).toBeUndefined();
+	});
+
+	it("Should keep the open chat's messages when the prompt was for the chat left just before", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockResolvedValue(undefined);
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		vi.mocked(getChatMessagesOrdered).mockImplementation(id =>
+			Promise.resolve([{ ...message1, id: `of-${id}`, chatId: id }]),
+		);
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+		await act(() => result.current.openChat("chat-1"));
+		const sendToFirst = result.current.sendPrompt;
+		await act(() => result.current.openChat("chat-2"));
+
+		// Act
+
+		await act(() => sendToFirst("shorter", null, false));
+
+		// Assert
+
+		expect(streamAiResponse).toHaveBeenLastCalledWith(
+			expect.anything(),
+			expect.objectContaining({ chatId: "chat-1" }),
+		);
+		expect(result.current.selectedChatId).toBe("chat-2");
+		expect(result.current.messages.map(m => m.id)).toEqual(["of-chat-2"]);
 	});
 
 	it("Should hide pendingHumanText and streamingAssistantText when the user switches to a different chat", async () => {
@@ -553,6 +764,46 @@ describe("useAiStreaming", () => {
 
 		expect(result.current.streamError).toBe("Something went wrong");
 	});
+
+	it.each([
+		[false, "hello"],
+		[true, null],
+	])(
+		"Should give the failed prompt back only when no tool call saved it (saved: %j)",
+		async (isSaved, expected) => {
+			// Arrange
+
+			vi.mocked(streamAiResponse).mockImplementation(async channel => {
+				if (isSaved)
+					channel.onmessage({
+						event: "toolCall",
+						data: {
+							chatId: "chat-1",
+							messageId: "message-1",
+							toolCall: {
+								id: "call-1",
+								name: "search_library",
+								arguments: {},
+							},
+						},
+					});
+				channel.onmessage({ event: "error", data: "Boom" });
+				await Promise.resolve();
+			});
+			const { result } = renderHook(() => useTestHarness(), {
+				wrapper: makeWrapper(makeStore()),
+			});
+
+			// Act
+
+			await act(() => result.current.sendPrompt("hello"));
+
+			// Assert
+
+			expect(result.current.streamError).toBe("Boom");
+			expect(result.current.failedPrompt).toBe(expected);
+		},
+	);
 
 	it("Should clear streamError when starting a new prompt", async () => {
 		// Arrange

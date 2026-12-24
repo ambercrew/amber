@@ -14,7 +14,7 @@ document each) as a virtualized stack: live editors near the viewport, placehold
 
 - `core/` — `ReaderCoreProvider` owns mounting, heights, content roots, navigation and reading
   anchors; plugins read it via `useReaderCore()`.
-- `plugins/` — features (`readPoint`, `marks`, `search`, `tableOfContents`, `sourceReveal`, `anchors`, `recallCheckpoints` (see the `recall` skill), `collect`), each a `LearningAssetPlugin`
+- `plugins/` — features (`readPoint`, `marks`, `search`, `tableOfContents`, `sourceReveal`, `anchors`, `recallCheckpoints` (see the `recall` skill), `collect`, `viewedBlocks` (tells the AI chat what's on screen, from `anchors.visibleBlocks()`)), each a `LearningAssetPlugin`
   (`plugins/types.ts`) listed in `plugins/index.ts`.
 - `../marks/`, `../readPoint/` — shared with the PDF view (mark storage and UI, read point
   precedence and saving); keep them renderer-agnostic. `useReadPointPlacement` publishes the
@@ -162,6 +162,10 @@ state. Outside its review the read point then opens at `lookup` precedence
 scroll to the highlight that element was made from: `sourceReveal` looks it up with
 `find_learning_asset_highlights`, the PDF view's `PdfSourceReveal` from its loaded highlights, and an
 extract with `RevealHighlightPlugin`.
+
+`revealBlock` (`blockNavigationState`, an AI link to a passage) asks for a block counted through the whole element
+instead: `sourceReveal` finds its split with `positionOfBlock`, and an extract scrolls with `RevealBlockPlugin`. The
+count is the text's when the link was written, so later edits above the passage shift it.
 
 What's drawn beside a block (`useBlockTop`, `useSpaceAfterBlock`) renders with `flushSync` from its
 `ResizeObserver`, so it moves in the frame its block does: images loading and recall boxes push blocks

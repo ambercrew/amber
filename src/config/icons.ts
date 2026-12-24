@@ -363,6 +363,7 @@ export const StopGeneratingIcon = StopIcon;
 export const SnippetIcon = QuotesIcon;
 export const ApproveIcon = CheckIcon;
 export const RejectIcon = XIcon;
+export const AskForChangesIcon = ChatCircleTextIcon;
 export const ApprovalPendingIcon = ShieldIcon;
 export const ApprovedIcon = ShieldCheckIcon;
 export const RejectedIcon = ShieldSlashIcon;
@@ -402,4 +403,6 @@ export const AI_TOOL_ICONS: Record<string, Icon> = {
 	clear_leech: EraserIcon,
 	finish_extract: ELEMENT_STATUS_ICONS.finished,
 	search_open_element: SearchIcon,
+	search_library: SearchIcon,
+	read_element: BookOpenIcon,
 };

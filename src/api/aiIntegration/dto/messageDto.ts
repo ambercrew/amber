@@ -16,6 +16,8 @@ export interface ToolCallContentDto {
 	name: string;
 	arguments: unknown;
 	approval?: ToolApprovalDto;
+	/** Whether its arguments were wrong, so it never ran and the user wasn't asked. */
+	invalid?: boolean;
 }
 
 export type ApprovalStatus = "pending" | "approved" | "rejected";
@@ -41,4 +43,6 @@ export default interface MessageDto {
 	toolLocation?: ElementId;
 	approvalMarkdown?: string;
 	approvalResultMarkdown?: string;
+	/** What was open when a call awaiting approval was made. */
+	approvalOpenElement?: ElementId;
 }

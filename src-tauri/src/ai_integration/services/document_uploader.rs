@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use rig::loaders::{file::FileLoaderError, pdf::PdfLoaderError};
 use serde::Serialize;
 use thiserror::Error;
 use uuid::Uuid;
@@ -14,10 +13,14 @@ pub enum DocumentUploaderError {
     Repository(#[from] RepositoryError),
     #[error("An unknown error occurred")]
     Unknown(#[source] SourceError),
-    #[error("Failed to load the file")]
-    FileLoader(#[from] FileLoaderError),
-    #[error("Failed to load the PDF file")]
-    PdfLoader(#[from] PdfLoaderError),
+    #[error("Failed to read the file")]
+    Read(#[from] std::io::Error),
+    #[error("The file isn't a readable PDF: it may be damaged or protected by a password")]
+    UnreadablePdf,
+    #[error("The file isn't UTF-8 text")]
+    NotUtf8(#[from] std::string::FromUtf8Error),
+    #[error("No text was found in the file. If it's a scan, it needs text recognition (OCR) first")]
+    NoText,
 }
 
 impl From<String> for DocumentUploaderError {

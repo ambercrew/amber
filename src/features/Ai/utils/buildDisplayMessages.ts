@@ -1,6 +1,7 @@
 import MessageDto, {
 	ApprovalStatus,
 	MessageContentDto,
+	ToolCallContentDto,
 } from "../../../api/aiIntegration/dto/messageDto";
 import { ElementId } from "../../../types/elements/elementId";
 
@@ -24,16 +25,15 @@ export interface DisplayMessage {
 	};
 }
 
-/**
- * A chat's saved messages plus the prompt and streaming reply that exist only in memory until
- * `DefaultAiStreamer::stream` saves them, so the list stays consistent while a reply streams.
- */
 /** An approval the user resolved since the messages were loaded. */
 export interface ResolvedApproval {
 	status: ApprovalStatus;
+	/** What the call did in the end, as the user may have edited it. */
+	markdown?: string;
 	resultMarkdown?: string;
 }
 
+/** A tool call or its result in the reply being streamed, or text the AI wrote before a call. */
 export interface StreamingToolMessage {
 	id: string;
 	content: MessageContentDto;
@@ -45,6 +45,16 @@ export interface StreamingToolMessage {
 	approvalMarkdown?: string;
 }
 
+/** A saved or streaming message, with what only saved ones have. */
+interface SourceMessage extends StreamingToolMessage {
+	approvalResultMarkdown?: string;
+	contextSnippets?: string[];
+}
+
+/**
+ * A chat's saved messages plus the prompt and streaming reply that exist only in memory until
+ * `DefaultAiStreamer::stream` saves them, so the list stays consistent while a reply streams.
+ */
 export function buildDisplayMessages(
 	persisted: MessageDto[],
 	pendingHumanText: string | null,
@@ -57,76 +67,60 @@ export function buildDisplayMessages(
 ): DisplayMessage[] {
 	// `toolResult` messages don't carry the tool's name, only the id of the
 	// `toolCall` they answer, so it has to be looked up from that call.
-	const toolNamesById = new Map<string, string>();
-	const approvalCallIds = new Set<string>();
-	for (const message of [...persisted, ...streamingToolMessages]) {
-		if (message.content.type === "toolCall") {
-			toolNamesById.set(
-				message.content.value.id,
-				message.content.value.name,
-			);
-			if (message.content.value.approval) {
-				approvalCallIds.add(message.content.value.id);
-			}
-		}
+	const callsById = new Map<string, ToolCallContentDto>();
+	for (const { content } of [...persisted, ...streamingToolMessages]) {
+		if (content.type === "toolCall")
+			callsById.set(content.value.id, content.value);
 	}
 
-	const approvalFor = (
-		content: MessageContentDto,
-		messageId: string | undefined,
-		markdown: string | undefined,
-		resultMarkdown?: string,
-	): DisplayMessage["approval"] => {
-		if (content.type !== "toolCall" || messageId === undefined) {
-			return undefined;
-		}
-		const approval = content.value.approval;
-		if (!approval) return undefined;
+	const toDisplayMessage = ({
+		id,
+		messageId,
+		content,
+		toolLocation,
+		approvalMarkdown,
+		approvalResultMarkdown,
+		contextSnippets,
+	}: SourceMessage): DisplayMessage[] => {
+		if (content.type !== "toolCall" && content.type !== "toolResult")
+			return [{ id, content, contextSnippets }];
+
+		const call = callsById.get(content.value.id);
+		// The approval card, or the note that the call was invalid, already says what became of it.
+		if (content.type === "toolResult" && (call?.approval ?? call?.invalid))
+			return [];
+
+		const message = { id, content, toolName: call?.name, toolLocation };
+		if (
+			content.type !== "toolCall" ||
+			!content.value.approval ||
+			messageId === undefined
+		)
+			return [message];
 		const resolved = resolvedApprovals[messageId] as
 			ResolvedApproval | undefined;
-		const result = resolved ? resolved.resultMarkdown : resultMarkdown;
-		return {
-			messageId,
-			status: resolved?.status ?? approval.status,
-			markdown: markdown ?? "",
-			...(result !== undefined && { resultMarkdown: result }),
-		};
+		return [
+			{
+				...message,
+				approval: {
+					messageId,
+					status: resolved?.status ?? content.value.approval.status,
+					markdown: resolved?.markdown ?? approvalMarkdown ?? "",
+					resultMarkdown: resolved
+						? resolved.resultMarkdown
+						: approvalResultMarkdown,
+				},
+			},
+		];
 	};
 
-	// The approval card on the call already says what became of it.
-	const isApprovalResult = (content: MessageContentDto) =>
-		content.type === "toolResult" && approvalCallIds.has(content.value.id);
-
-	const items: DisplayMessage[] = persisted
-		.filter(message => !isApprovalResult(message.content))
-		.map(message => {
-			const toolName =
-				message.content.type === "toolCall"
-					? message.content.value.name
-					: message.content.type === "toolResult"
-						? toolNamesById.get(message.content.value.id)
-						: undefined;
-
-			const approval = approvalFor(
-				message.content,
-				message.id,
-				message.approvalMarkdown,
-				message.approvalResultMarkdown,
-			);
-
-			return {
-				id: message.id,
-				content: message.content,
-				...(toolName !== undefined && { toolName }),
-				...(message.toolLocation && {
-					toolLocation: message.toolLocation,
-				}),
-				...(approval && { approval }),
-				...(message.contextSnippets.length > 0 && {
-					contextSnippets: message.contextSnippets,
-				}),
-			};
-		});
+	const items = persisted.flatMap(message =>
+		toDisplayMessage({
+			...message,
+			messageId: message.id,
+			contextSnippets: nonEmpty(message.contextSnippets),
+		}),
+	);
 
 	if (pendingDocumentFileName !== null) {
 		items.push({
@@ -143,39 +137,11 @@ export function buildDisplayMessages(
 		items.push({
 			id: "pending-human",
 			content: { type: "human", value: pendingHumanText },
-			...(pendingContextSnippets &&
-				pendingContextSnippets.length > 0 && {
-					contextSnippets: pendingContextSnippets,
-				}),
+			contextSnippets: nonEmpty(pendingContextSnippets),
 		});
 	}
 
-	for (const message of streamingToolMessages) {
-		if (isApprovalResult(message.content)) continue;
-
-		const toolName =
-			message.content.type === "toolCall"
-				? message.content.value.name
-				: message.content.type === "toolResult"
-					? toolNamesById.get(message.content.value.id)
-					: undefined;
-
-		const approval = approvalFor(
-			message.content,
-			message.messageId,
-			message.approvalMarkdown,
-		);
-
-		items.push({
-			id: message.id,
-			content: message.content,
-			...(toolName !== undefined && { toolName }),
-			...(message.toolLocation && {
-				toolLocation: message.toolLocation,
-			}),
-			...(approval && { approval }),
-		});
-	}
+	items.push(...streamingToolMessages.flatMap(toDisplayMessage));
 
 	if (streamingAssistantText !== null) {
 		items.push({
@@ -186,4 +152,8 @@ export function buildDisplayMessages(
 	}
 
 	return items;
+}
+
+function nonEmpty(snippets: string[] | null) {
+	return snippets && snippets.length > 0 ? snippets : undefined;
 }

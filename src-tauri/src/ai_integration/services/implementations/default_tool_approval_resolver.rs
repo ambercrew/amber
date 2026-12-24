@@ -5,6 +5,7 @@ use injector_derive::ScopeInjectable;
 use rig::tool::ToolContext;
 use uuid::Uuid;
 
+use crate::ai_integration::dto::resolve_tool_approval_request_dto::ApprovalDecision;
 use crate::ai_integration::entities::message::{
     ApprovalStatus, Message, MessageContent, ToolApproval, ToolCallContent,
 };
@@ -26,7 +27,7 @@ impl ToolApprovalResolver for DefaultToolApprovalResolver {
     async fn resolve(
         &self,
         message_id: Uuid,
-        approved: bool,
+        decision: ApprovalDecision,
     ) -> Result<Message, ToolApprovalResolverError> {
         let mut message = self.ai_repository.get_message_by_id(message_id).await?;
 
@@ -43,31 +44,41 @@ impl ToolApprovalResolver for DefaultToolApprovalResolver {
             return Err(ToolApprovalResolverError::AlreadyResolved);
         }
 
-        *approval = if approved {
-            let tools = self
-                .tools_provider
-                .get_tools(&approval.context)
-                .await?
-                .into_tool_set();
-            let result = tools
-                .execute(name, arguments.to_string(), &mut ToolContext::default())
-                .await;
-            if let Some(error) = result.error().or(result.refusal()) {
-                return Err(ToolApprovalResolverError::ToolFailed(
-                    error.message().to_string(),
-                ));
-            }
+        *approval = match decision {
+            ApprovalDecision::Approve { arguments: edited } => {
+                let edited = edited.filter(|edited| edited != arguments);
+                let tools = self.tools_provider.get_tools(&approval.context).await?;
+                let is_edited = edited.is_some();
+                if let Some(edited) = edited {
+                    tools
+                        .validate(name, &edited)
+                        .map_err(ToolApprovalResolverError::InvalidArguments)?;
+                    *arguments = edited;
+                }
+                let result = tools
+                    .into_tool_set()
+                    .execute(name, arguments.to_string(), &mut ToolContext::default())
+                    .await;
+                if let Some(error) = result.error().or(result.refusal()) {
+                    return Err(ToolApprovalResolverError::ToolFailed(
+                        error.message().to_string(),
+                    ));
+                }
 
-            ToolApproval {
-                status: ApprovalStatus::Approved,
-                output: Some(result.output().render()),
-                ..approval.clone()
+                ToolApproval {
+                    status: ApprovalStatus::Approved,
+                    output: Some(result.output().render()),
+                    edited: is_edited,
+                    ..approval.clone()
+                }
             }
-        } else {
-            ToolApproval {
+            ApprovalDecision::Reject { reason } => ToolApproval {
                 status: ApprovalStatus::Rejected,
+                rejection_reason: reason
+                    .map(|reason| reason.trim().to_string())
+                    .filter(|reason| !reason.is_empty()),
                 ..approval.clone()
-            }
+            },
         };
 
         self.ai_repository.upsert_message(&message).await?;
@@ -86,11 +97,11 @@ impl ToolApprovalResolver for DefaultToolApprovalResolver {
             ApprovalStatus::Approved => approval.output.as_deref(),
             _ => None,
         };
-        Ok(self
-            .tools_provider
-            .get_tools(&approval.context)
-            .await?
-            .describe(&tool_call.name, &tool_call.arguments, output))
+        let tools = self.tools_provider.get_tools(&approval.context).await?;
+        Ok(ToolCallDescription {
+            open_element: self.tools_provider.open_element(&approval.context).await?,
+            ..tools.describe(&tool_call.name, &tool_call.arguments, output)
+        })
     }
 }
 
@@ -127,6 +138,8 @@ mod tests {
     #[derive(Deserialize)]
     struct TestToolArgs {
         fail: bool,
+        #[serde(default)]
+        invalid: bool,
     }
 
     #[derive(Error, Debug)]
@@ -170,6 +183,13 @@ mod tests {
     impl AppTool for TestTool {
         const REQUIRES_APPROVAL: bool = true;
 
+        fn validate(args: &Self::Args) -> Result<(), String> {
+            if args.invalid {
+                return Err("Invalid".to_string());
+            }
+            Ok(())
+        }
+
         fn approval_markdown(&self, args: &Self::Args) -> Option<String> {
             Some(format!("Run with {} (fail: {})", self.context, args.fail))
         }
@@ -185,8 +205,19 @@ mod tests {
 
     #[async_trait]
     impl ToolsProvider for TestToolsProvider {
-        fn capture_context(&self, _chat_id: Uuid, _element_id: Option<ElementId>) -> Value {
-            Value::Null
+        async fn capture_context(
+            &self,
+            _chat_id: Uuid,
+            _element_id: Option<ElementId>,
+        ) -> Result<Value, ToolsProviderError> {
+            Ok(Value::Null)
+        }
+
+        async fn open_element(
+            &self,
+            _context: &Value,
+        ) -> Result<Option<ElementId>, ToolsProviderError> {
+            Ok(None)
         }
 
         async fn get_tools(&self, context: &Value) -> Result<AppTools, ToolsProviderError> {
@@ -227,6 +258,7 @@ mod tests {
                 name: TOOL_NAME.to_string(),
                 arguments,
                 approval: Some(approval),
+                invalid: false,
             }),
         );
         ai_repository.upsert_message(&message).await.unwrap();
@@ -263,7 +295,7 @@ mod tests {
 
         // Act
 
-        let actual = resolver.resolve(message_id, true).await.unwrap();
+        let actual = resolver.resolve(message_id, approve()).await.unwrap();
 
         // Assert
 
@@ -271,11 +303,116 @@ mod tests {
             context: context.clone(),
             status: ApprovalStatus::Approved,
             output: Some("Done.".to_string()),
+            edited: false,
+            rejection_reason: None,
         };
         assert_eq!(expected, approval(&actual));
         let persisted = ai_repository.get_message_by_id(message_id).await.unwrap();
         assert_eq!(expected, approval(&persisted));
         assert_eq!(vec![context], *runs.lock().unwrap());
+    }
+
+    fn approve() -> ApprovalDecision {
+        ApprovalDecision::Approve { arguments: None }
+    }
+
+    #[tokio::test]
+    async fn resolve_approved_with_edited_arguments_ran_and_saved_them() {
+        // Arrange
+
+        let runs = Runs::default();
+        let injector = initialize_test_injector(runs.clone()).await;
+        let scope = injector.start_scope();
+        let ai_repository = scope.resolve::<dyn AiRepository>().await;
+        let resolver = scope.resolve::<dyn ToolApprovalResolver>().await;
+        let message_id = insert_tool_call(
+            &ai_repository,
+            json!({ "fail": true }),
+            ToolApproval::pending(Value::Null),
+        )
+        .await;
+        let edited = json!({ "fail": false });
+
+        // Act
+
+        let decision = ApprovalDecision::Approve {
+            arguments: Some(edited.clone()),
+        };
+        resolver.resolve(message_id, decision).await.unwrap();
+
+        // Assert
+
+        let persisted = ai_repository.get_message_by_id(message_id).await.unwrap();
+        assert!(approval(&persisted).edited);
+        assert!(matches!(
+            persisted.content(),
+            MessageContent::ToolCall(call) if call.arguments == edited
+        ));
+        assert_eq!(1, runs.lock().unwrap().len());
+    }
+
+    #[tokio::test]
+    async fn resolve_approved_with_invalid_edit_returned_error_and_stayed_pending() {
+        // Arrange
+
+        let runs = Runs::default();
+        let injector = initialize_test_injector(runs.clone()).await;
+        let scope = injector.start_scope();
+        let ai_repository = scope.resolve::<dyn AiRepository>().await;
+        let resolver = scope.resolve::<dyn ToolApprovalResolver>().await;
+        let message_id = insert_tool_call(
+            &ai_repository,
+            json!({ "fail": false }),
+            ToolApproval::pending(Value::Null),
+        )
+        .await;
+
+        // Act
+
+        let decision = ApprovalDecision::Approve {
+            arguments: Some(json!({ "fail": false, "invalid": true })),
+        };
+        let actual = resolver.resolve(message_id, decision).await;
+
+        // Assert
+
+        assert!(matches!(
+            actual,
+            Err(ToolApprovalResolverError::InvalidArguments(_))
+        ));
+        let persisted = ai_repository.get_message_by_id(message_id).await.unwrap();
+        assert_eq!(ApprovalStatus::Pending, approval(&persisted).status);
+        assert!(runs.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn resolve_rejected_with_a_reason_saved_it() {
+        // Arrange
+
+        let injector = initialize_test_injector(Runs::default()).await;
+        let scope = injector.start_scope();
+        let ai_repository = scope.resolve::<dyn AiRepository>().await;
+        let resolver = scope.resolve::<dyn ToolApprovalResolver>().await;
+        let message_id = insert_tool_call(
+            &ai_repository,
+            json!({ "fail": false }),
+            ToolApproval::pending(Value::Null),
+        )
+        .await;
+
+        // Act
+
+        let decision = ApprovalDecision::Reject {
+            reason: Some(" Make it shorter ".into()),
+        };
+        let actual = resolver.resolve(message_id, decision).await.unwrap();
+
+        // Assert
+
+        assert_eq!(
+            Some("Make it shorter".to_string()),
+            approval(&actual).rejection_reason
+        );
     }
 
     #[tokio::test]
@@ -297,7 +434,10 @@ mod tests {
 
         // Act
 
-        let actual = resolver.resolve(message_id, false).await.unwrap();
+        let actual = resolver
+            .resolve(message_id, ApprovalDecision::Reject { reason: None })
+            .await
+            .unwrap();
 
         // Assert
 
@@ -323,7 +463,7 @@ mod tests {
 
         // Act
 
-        let actual = resolver.resolve(message_id, true).await;
+        let actual = resolver.resolve(message_id, approve()).await;
 
         // Assert
 
@@ -357,7 +497,7 @@ mod tests {
 
         // Act
 
-        let actual = resolver.resolve(message_id, true).await;
+        let actual = resolver.resolve(message_id, approve()).await;
 
         // Assert
 
@@ -374,6 +514,7 @@ mod tests {
             name: TOOL_NAME.to_string(),
             arguments: json!({ "fail": false }),
             approval,
+            invalid: false,
         }
     }
 

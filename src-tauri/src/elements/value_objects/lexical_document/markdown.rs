@@ -5,9 +5,9 @@ use crate::elements::utils::lexical_json::{
 };
 
 /// What an image reads as, since its data means nothing as text.
-const IMAGE_PLACEHOLDER: &str = "[image]";
+pub(super) const IMAGE_PLACEHOLDER: &str = "[image]";
 /// Lexical's format bit for inline code, whose text is never escaped.
-const CODE_FORMAT: i64 = 16;
+pub(super) const CODE_FORMAT: i64 = 16;
 /// Lexical's other format bits, each with what goes around it, innermost first. Tags where the editor's
 /// Markdown conversion has no mark of its own.
 const FORMAT_MARKS: [(i64, &str, &str); 6] = [
@@ -22,12 +22,16 @@ const FORMAT_MARKS: [(i64, &str, &str); 6] = [
 /// The blocks right inside `node`, a blank line between each. Text that would read as Markdown is escaped,
 /// so converting it back gives the same content; a cloze's own `\` too, which keeps it escaping.
 pub(super) fn blocks_markdown(node: &Value) -> String {
-    children_of(node)
-        .iter()
-        .map(block_markdown)
+    block_markdowns(node)
+        .into_iter()
         .filter(|block| !block.trim().is_empty())
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// Each block right inside `node`, blank ones too, so they keep their places.
+pub(super) fn block_markdowns(node: &Value) -> Vec<String> {
+    children_of(node).iter().map(block_markdown).collect()
 }
 
 fn block_markdown(node: &Value) -> String {

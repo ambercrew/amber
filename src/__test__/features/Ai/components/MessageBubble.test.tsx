@@ -170,4 +170,27 @@ describe("MessageBubble", () => {
 			screen.queryByLabelText("Branch in new chat"),
 		).not.toBeInTheDocument();
 	});
+
+	it("Should say the call didn't run when it was invalid", () => {
+		// Arrange & Act
+
+		renderWithProviders(
+			<MessageBubble
+				id="message-1"
+				content={{
+					type: "toolCall",
+					value: {
+						id: "tc-1",
+						name: "create_card",
+						arguments: {},
+						invalid: true,
+					},
+				}}
+			/>,
+		);
+
+		// Assert
+
+		expect(screen.getByText(/Didn't run create card/)).toBeInTheDocument();
+	});
 });

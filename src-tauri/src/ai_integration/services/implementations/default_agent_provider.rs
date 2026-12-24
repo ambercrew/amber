@@ -4,19 +4,23 @@ use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
+use crate::ai_integration::dto::stream_ai_request_dto::ViewedBlocks;
 use crate::ai_integration::entities::message::Message;
-use crate::ai_integration::prompts::{open_card_context, preamble};
+use crate::ai_integration::prompts::preamble;
 use crate::ai_integration::services::agent_provider::{
     AgentProvider, AgentProviderError, AppAgent,
 };
 use crate::ai_integration::services::ai_client_provider::AiClientProvider;
+use crate::ai_integration::services::element_reader::ElementReader;
 use crate::ai_integration::services::tools_provider::ToolsProvider;
 use crate::ai_integration::tools::element_reference::element_reference;
+use crate::ai_integration::utils::open_element_context::{
+    MAX_EXISTING_CARDS, existing_cards_context, open_card_context, unseen_content_context,
+};
 use crate::bibliographical_sources::services::bibliographical_source_service::BibliographicalSourceService;
 use crate::elements::repositories::card_repository::CardRepository;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
-use crate::search::services::content_search_service::ContentSearchService;
 
 const DEFAULT_MAX_TURN: usize = 16;
 
@@ -27,7 +31,7 @@ pub struct DefaultAgentProvider {
     meta_repository: Arc<dyn MetaRepository>,
     bibliographical_source_service: Arc<dyn BibliographicalSourceService>,
     tools_provider: Arc<dyn ToolsProvider>,
-    content_search_service: Arc<dyn ContentSearchService>,
+    element_reader: Arc<dyn ElementReader>,
 }
 
 impl DefaultAgentProvider {
@@ -36,6 +40,7 @@ impl DefaultAgentProvider {
     async fn build_context(
         &self,
         element_id: Option<ElementId>,
+        viewed_blocks: Option<ViewedBlocks>,
     ) -> Result<Option<String>, AgentProviderError> {
         let mut lines = Vec::new();
 
@@ -57,16 +62,24 @@ impl DefaultAgentProvider {
                 lines.push(open_card);
             } else if !matches!(element_id, ElementId::Folder(_)) {
                 // Otherwise it may answer from the name alone; folders have no content to see.
-                let searchable = self
-                    .content_search_service
-                    .has_searchable_text(element_id)
+                let place = self
+                    .element_reader
+                    .get_reading_place(element_id, viewed_blocks)
                     .await?;
-                lines.push(if searchable {
-                    "- You can't see its content, only what you search for or the user attaches."
-                        .to_string()
-                } else {
-                    "- You can't see its content, only what the user attaches.".to_string()
-                });
+                lines.push(unseen_content_context(place));
+            }
+
+            // New cards land under the open element, or beside it when it's a card.
+            let cards_under = match element_id {
+                ElementId::Card(_) => meta.parent,
+                other => Some(other),
+            };
+            // A folder's cards can be about anything, and it has no text to make new ones from.
+            if let Some(cards_under) =
+                cards_under.filter(|element| !matches!(element, ElementId::Folder(_)))
+                && let Some(existing_cards) = self.existing_cards(cards_under, element_id).await?
+            {
+                lines.push(existing_cards);
             }
 
             if let Some(bibliographical_source_id) = meta.bibliographical_source_id {
@@ -90,6 +103,24 @@ impl DefaultAgentProvider {
 
         Ok(Some(lines.join("\n")))
     }
+
+    /// The cards already under `ancestor`, but the open one, whose content is shown in full.
+    async fn existing_cards(
+        &self,
+        ancestor: ElementId,
+        open_element: ElementId,
+    ) -> Result<Option<String>, AgentProviderError> {
+        // One more than is listed tells whether there are more, and one for the open card.
+        let cards: Vec<_> = self
+            .card_repository
+            .get_newest_text_cards_under(ancestor.id(), MAX_EXISTING_CARDS as u32 + 2)
+            .await?
+            .into_iter()
+            .filter(|card| card.meta.element_id != open_element)
+            .map(|card| card.content)
+            .collect();
+        Ok(existing_cards_context(&cards))
+    }
 }
 
 #[async_trait]
@@ -99,10 +130,11 @@ impl AgentProvider for DefaultAgentProvider {
         chat_id: Uuid,
         messages: &[Message],
         element_id: Option<ElementId>,
+        viewed_blocks: Option<ViewedBlocks>,
     ) -> Result<AppAgent, AgentProviderError> {
         let client = self.ai_client_provider.get_client().await?;
         let completion_model_name = self.ai_client_provider.get_completion_model_name().await?;
-        let context = self.build_context(element_id).await?;
+        let context = self.build_context(element_id, viewed_blocks).await?;
 
         let builder = client
             .agent(&completion_model_name)
@@ -110,7 +142,10 @@ impl AgentProvider for DefaultAgentProvider {
             .default_max_turns(DEFAULT_MAX_TURN)
             .preamble(preamble(context.as_deref()).as_str());
 
-        let tools_context = self.tools_provider.capture_context(chat_id, element_id);
+        let tools_context = self
+            .tools_provider
+            .capture_context(chat_id, element_id)
+            .await?;
         let (tool_server, approval_hook) = self
             .tools_provider
             .get_tools(&tools_context)
@@ -347,6 +382,11 @@ pub mod tests {
             dyn crate::image_occlusion::repositories::image_occlusion_repository::ImageOcclusionRepository,
             crate::infrastructure::repositories::sqlite::sqlite_image_occlusion_repository::SqliteImageOcclusionRepository
         );
+        register_scope!(
+            injector,
+            dyn crate::ai_integration::services::element_reader::ElementReader,
+            crate::ai_integration::services::implementations::default_element_reader::DefaultElementReader
+        );
         register_scope!(injector, dyn AgentProvider, DefaultAgentProvider);
 
         injector
@@ -357,7 +397,7 @@ pub mod tests {
     }
 
     #[tokio::test]
-    pub async fn get_agent_no_document_messages_only_added_card_tools() {
+    pub async fn get_agent_no_document_messages_only_added_card_and_library_tools() {
         // Arrange
 
         let only_card_tools_sent = Arc::new(AtomicBool::new(false));
@@ -366,7 +406,11 @@ pub mod tests {
         let mock_client = MockClient {
             completion_fn: Arc::new(Some(Box::new(move |request| {
                 only_card_tools_sent_clone.store(
-                    request.tools.len() == 2
+                    request.tools.len() == 4
+                        && request
+                            .tools
+                            .iter()
+                            .any(|tool| tool.name == "search_library")
                         && request.tools.iter().any(|tool| tool.name == "create_card")
                         && request
                             .tools
@@ -392,7 +436,7 @@ pub mod tests {
         // Act
 
         let agent = service
-            .get_agent(Uuid::new_v4(), &messages, None)
+            .get_agent(Uuid::new_v4(), &messages, None, None)
             .await
             .unwrap();
         agent.agent.prompt("Hello").await.unwrap();
@@ -441,7 +485,7 @@ pub mod tests {
         // Act
 
         let agent = service
-            .get_agent(Uuid::new_v4(), &[], Some(element_id))
+            .get_agent(Uuid::new_v4(), &[], Some(element_id), None)
             .await
             .unwrap();
         agent.agent.prompt("Hello").await.unwrap();
@@ -449,7 +493,11 @@ pub mod tests {
         // Assert
 
         assert!(mark_tool_sent.load(Ordering::Relaxed));
-        assert!(agent.approval_hook.requires_approval("finish_extract"));
+        assert!(
+            agent
+                .approval_hook
+                .awaits_approval("finish_extract", &serde_json::json!({}))
+        );
     }
 
     #[tokio::test]
@@ -462,7 +510,7 @@ pub mod tests {
         let mock_client = MockClient {
             completion_fn: Arc::new(Some(Box::new(move |request| {
                 search_tool_sent_clone.store(
-                    request.tools.len() == 3
+                    request.tools.len() == 5
                         && request
                             .tools
                             .iter()
@@ -490,7 +538,7 @@ pub mod tests {
         // Act
 
         let agent = service
-            .get_agent(Uuid::new_v4(), &messages, None)
+            .get_agent(Uuid::new_v4(), &messages, None, None)
             .await
             .unwrap();
         agent.agent.prompt("Hello").await.unwrap();
@@ -523,14 +571,20 @@ pub mod tests {
         // Act
 
         let agent = service
-            .get_agent(Uuid::new_v4(), &messages, None)
+            .get_agent(Uuid::new_v4(), &messages, None, None)
             .await
             .unwrap();
 
         // Assert
 
-        assert!(agent.approval_hook.requires_approval("create_card"));
-        assert!(!agent.approval_hook.requires_approval("search_documents"));
+        assert!(agent.approval_hook.awaits_approval(
+            "create_card",
+            &serde_json::json!({ "front": "Q", "back": "A" })
+        ));
+        assert!(!agent.approval_hook.awaits_approval(
+            "search_documents",
+            &serde_json::json!({ "query": "q", "maxResults": 5 })
+        ));
     }
 
     fn make_meta(id: ElementId, bibliographical_source_id: Option<Uuid>) -> Meta {
@@ -577,7 +631,10 @@ pub mod tests {
 
         // Act
 
-        let agent = service.get_agent(Uuid::new_v4(), &[], None).await.unwrap();
+        let agent = service
+            .get_agent(Uuid::new_v4(), &[], None, None)
+            .await
+            .unwrap();
         agent.agent.prompt("Hello").await.unwrap();
 
         // Assert
@@ -642,7 +699,7 @@ pub mod tests {
         // Act
 
         let agent = service
-            .get_agent(Uuid::new_v4(), &[], Some(element_id))
+            .get_agent(Uuid::new_v4(), &[], Some(element_id), None)
             .await
             .unwrap();
         agent.agent.prompt("Hello").await.unwrap();
@@ -679,7 +736,7 @@ pub mod tests {
         let service = scope.resolve::<dyn AgentProvider>().await;
 
         let agent = service
-            .get_agent(Uuid::new_v4(), &[], Some(element_id))
+            .get_agent(Uuid::new_v4(), &[], Some(element_id), None)
             .await
             .unwrap();
         agent.agent.prompt("Hello").await.unwrap();
@@ -688,7 +745,7 @@ pub mod tests {
     }
 
     #[tokio::test]
-    pub async fn get_agent_open_element_with_text_said_content_is_searchable() {
+    pub async fn get_agent_open_element_with_text_said_it_can_be_read() {
         // Arrange
 
         let element_id = ElementId::Extract(Uuid::new_v4());
@@ -701,7 +758,9 @@ pub mod tests {
                 .await
                 .create(Extract {
                     meta: make_meta(element_id, None),
-                    content: String::new().into(),
+                    content: r#"{"root":{"children":[{"type":"paragraph","children":[]}]}}"#
+                        .to_string()
+                        .into(),
                     interval_multiplier: 1.2,
                 })
                 .await
@@ -711,7 +770,8 @@ pub mod tests {
 
         // Assert
 
-        assert!(actual.contains("only what you search for or the user attaches"));
+        assert!(actual.contains("Its content isn't shown here"));
+        assert!(actual.contains("1 block long"));
     }
 
     #[tokio::test]
@@ -744,6 +804,92 @@ pub mod tests {
 
         assert!(actual.contains("Front:\nQuestion\n\nBack:\nAnswer"));
         assert!(!actual.contains("You can't see its content"));
+    }
+
+    #[tokio::test]
+    pub async fn get_agent_open_card_listed_the_other_cards_beside_it() {
+        // Arrange
+
+        let extract = ElementId::Extract(Uuid::new_v4());
+        let element_id = ElementId::Card(Uuid::new_v4());
+        let document = |text: &str| {
+            format!(
+                r#"{{"root":{{"children":[{{"type":"paragraph","children":[{{"type":"text","text":"{text}"}}]}}]}}}}"#
+            )
+        };
+
+        // Act
+
+        let actual = system_text_for(element_id, async |scope| {
+            scope
+                .resolve::<dyn MetaRepository>()
+                .await
+                .create_meta(&make_meta(extract, None))
+                .await
+                .unwrap();
+            let cards = scope.resolve::<dyn CardRepository>().await;
+            for (id, question) in [
+                (element_id, "Open"),
+                (ElementId::Card(Uuid::new_v4()), "Other"),
+            ] {
+                cards
+                    .create(Card {
+                        meta: Meta {
+                            parent: Some(extract),
+                            ..make_meta(id, None)
+                        },
+                        content: CardContent::basic(document(question), document("Answer")),
+                    })
+                    .await
+                    .unwrap();
+            }
+        })
+        .await;
+
+        // Assert
+
+        assert!(actual.contains("<existing_cards>\n- Other → Answer\n</existing_cards>"));
+    }
+
+    #[tokio::test]
+    pub async fn get_agent_open_folder_or_card_in_one_left_out_its_cards() {
+        // Arrange
+
+        let folder = ElementId::Folder(Uuid::new_v4());
+        let open_card = ElementId::Card(Uuid::new_v4());
+        let document = r#"{"root":{"children":[{"type":"paragraph","children":[{"type":"text","text":"Question"}]}]}}"#;
+        let add_elements = async |scope: &injector::injector_scope::InjectorScope<'_>| {
+            scope
+                .resolve::<dyn MetaRepository>()
+                .await
+                .create_meta(&make_meta(folder, None))
+                .await
+                .unwrap();
+            let cards = scope.resolve::<dyn CardRepository>().await;
+            for id in [open_card, ElementId::Card(Uuid::new_v4())] {
+                cards
+                    .create(Card {
+                        meta: Meta {
+                            parent: Some(folder),
+                            ..make_meta(id, None)
+                        },
+                        content: CardContent::basic(document, document),
+                    })
+                    .await
+                    .unwrap();
+            }
+        };
+
+        // Act
+
+        let actual = [
+            system_text_for(folder, &add_elements).await,
+            system_text_for(open_card, &add_elements).await,
+        ];
+
+        // Assert
+
+        assert!(actual.iter().all(|text| !text.contains("<existing_cards>")));
     }
 
     #[tokio::test]

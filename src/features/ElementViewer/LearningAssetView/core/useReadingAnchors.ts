@@ -4,6 +4,7 @@ import { ReadingPosition } from "../../../../types/elements/readingPosition";
 import { isBlockInViewport } from "./blockIndexOf";
 import { contentTopOf } from "./scrollGeometry";
 import { ViewPosition } from "../../../../types/elements/viewPosition";
+import { ViewedBlocks } from "../../../../types/elements/viewedBlocks";
 
 interface Props {
 	splits: LearningAssetSplitMetaDto[];
@@ -26,6 +27,8 @@ export interface ReadingAnchors {
 	topVisibleBlock: () => ReadingPosition | null;
 	/** `topVisibleBlock` plus the scroll's offset past it, which costs another layout read. */
 	topVisible: () => ViewPosition | null;
+	/** The first and last block on screen, across splits; `null` as for `topVisibleBlock`. */
+	visibleBlocks: () => ViewedBlocks | null;
 }
 
 /**
@@ -46,6 +49,20 @@ export function topVisibleBlockIndex(
 		else low = middle + 1;
 	}
 	return Math.max(0, low);
+}
+
+/** Index of the last block whose top edge is above the viewport bottom, searched like `topVisibleBlockIndex`. */
+function bottomVisibleBlockIndex(root: HTMLElement, bottom: number): number {
+	const blocks = root.children;
+	let low = 0;
+	let high = blocks.length - 1;
+	while (low < high) {
+		const middle = (low + high + 1) >> 1;
+		if (blocks[middle].getBoundingClientRect().top < bottom - 1)
+			low = middle;
+		else high = middle - 1;
+	}
+	return low;
 }
 
 /** Whether all of the split's blocks sit above the viewport top, e.g. behind the header. */
@@ -106,6 +123,21 @@ export function useReadingAnchors({
 		return { split: seq, block, offset };
 	}, [getContentRoot, scrollElement, topVisibleBlock]);
 
+	const visibleBlocks = useCallback((): ViewedBlocks | null => {
+		const first = topVisibleBlock();
+		if (!first || !scrollElement) return null;
+		const { bottom } = scrollElement.getBoundingClientRect();
+		let last = first;
+		const start = splits.findIndex(split => split.seq === first.split);
+		for (const { seq } of splits.slice(start)) {
+			const root = getContentRoot(seq);
+			const top = root?.firstElementChild?.getBoundingClientRect().top;
+			if (!root || top === undefined || top >= bottom - 1) break;
+			last = { split: seq, block: bottomVisibleBlockIndex(root, bottom) };
+		}
+		return { first, last };
+	}, [splits, getContentRoot, scrollElement, topVisibleBlock]);
+
 	const resolveVisibleAnchor = useCallback(() => {
 		if (menuAnchorRef.current) return menuAnchorRef.current;
 		const caret = lastCursorRef.current;
@@ -133,6 +165,7 @@ export function useReadingAnchors({
 			resolveVisibleAnchor,
 			topVisibleBlock,
 			topVisible,
+			visibleBlocks,
 		}),
 		[
 			trackCursor,
@@ -140,6 +173,7 @@ export function useReadingAnchors({
 			resolveVisibleAnchor,
 			topVisibleBlock,
 			topVisible,
+			visibleBlocks,
 		],
 	);
 }

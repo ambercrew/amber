@@ -8,36 +8,46 @@ use rig::{
     completion::PromptError,
     streaming::{Item, StreamEvent},
 };
-use tokio::sync::Mutex;
 use tokio_stream::StreamExt;
 use uuid::Uuid;
 
 use crate::ai_integration::ai_state::AiState;
+use crate::ai_integration::clients::provider_error::ProviderError;
 use crate::ai_integration::dto::stream_ai_request_dto::StreamAiRequestDto;
 use crate::ai_integration::entities::chat::Chat;
 use crate::ai_integration::entities::context_snippet::{ContextSnippet, group_snippets_by_message};
 use crate::ai_integration::entities::message::{
     Message, MessageContent, ToolApproval, ToolCallContent, ToolResultContent,
 };
-use crate::ai_integration::prompts::{approval_result_text, with_context_snippets};
+use crate::ai_integration::prompts::with_context_snippets;
 use crate::ai_integration::repositories::ai_repository::AiRepository;
 use crate::ai_integration::services::agent_provider::{AgentProvider, AppAgent};
 use crate::ai_integration::services::ai_streamer::{
     AiStreamer, AiStreamerError, OnEventCallback, StreamLlmResponseEvent,
 };
-use crate::ai_integration::services::chat_creator::{ChatCreator, ChatCreatorError};
 use crate::ai_integration::services::tool_approval_resolver::ToolApprovalResolver;
 use crate::ai_integration::state_cancellation_hook::StateCancellationHook;
+use crate::ai_integration::utils::chat_history::chat_history;
 use crate::database::transaction_manager::TransactionManager;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultAiStreamer {
     state: Arc<AiState>,
     ai_repository: Arc<dyn AiRepository>,
-    chat_creator: Arc<dyn ChatCreator>,
     agent_provider: Arc<dyn AgentProvider>,
     tool_approval_resolver: Arc<dyn ToolApprovalResolver>,
     transaction_manager: Arc<dyn TransactionManager>,
+}
+
+/// The chat a prompt is sent to, as it was before the prompt.
+struct PromptedChat {
+    id: Uuid,
+    messages: Vec<Message>,
+    snippets_by_message: HashMap<Uuid, Vec<String>>,
+    /// The chat itself when it's new, until it's first saved.
+    unsaved: Option<Chat>,
+    /// The chat itself when its first prompt failed, now titled after this one.
+    retitled: Option<Chat>,
 }
 
 #[async_trait]
@@ -49,85 +59,57 @@ impl AiStreamer for DefaultAiStreamer {
     ) -> Result<(), AiStreamerError> {
         let _guard = self.state.start_generation().await;
 
-        let messages;
-        let chat_id;
-        let context_snippets_by_message: HashMap<Uuid, Vec<String>>;
-        let mut chat_to_upsert = None;
-        if let Some(request_chat_id) = request.chat_id {
-            chat_id = request_chat_id;
-            messages = self
-                .ai_repository
-                .get_chat_messages_ordered(chat_id)
-                .await?;
-            context_snippets_by_message = group_snippets_by_message(
-                self.ai_repository
-                    .get_context_snippets_for_chat(chat_id)
-                    .await?,
-            );
-        } else {
-            let chat = match self.chat_creator.create_chat(&request.prompt).await {
-                Ok(chat) => chat,
-                // Cancelling before a chat title exists yet has nothing to
-                // roll back — just stop like a mid-stream cancellation does.
-                Err(ChatCreatorError::Cancelled) => return Ok(()),
-                Err(err) => return Err(err.into()),
-            };
-            chat_id = chat.id();
-            messages = Vec::new();
-            context_snippets_by_message = HashMap::new();
-            on_event(StreamLlmResponseEvent::CreatedChat(chat.clone()))?;
-            chat_to_upsert = Some(chat);
-        }
-
-        let human_message =
-            Message::new(None, chat_id, MessageContent::Human(request.prompt.clone()));
-        let context_snippets_to_upsert: Vec<ContextSnippet> = request
-            .context_snippets
-            .iter()
-            .enumerate()
-            .map(|(position, snippet)| {
-                ContextSnippet::new(None, human_message.id(), snippet.clone(), position as i64)
-            })
-            .collect();
-
-        let messages_to_upsert = Arc::new(Mutex::new(vec![human_message]));
-
-        let agent = self
-            .agent_provider
-            .get_agent(chat_id, &messages, request.element_id)
-            .await?;
-
-        // Commit before the long LLM round-trip, or this transaction's snapshot goes stale and the writes
-        // below hit `SQLITE_BUSY_SNAPSHOT`.
-        self.transaction_manager.save_changes().await?;
-
-        let mut complete_ai_response = String::new();
-        let mut failed = false;
-        let mut called_tools = false;
+        let PromptedChat {
+            id: chat_id,
+            messages,
+            snippets_by_message,
+            unsaved: mut unsaved_chat,
+            retitled: retitled_chat,
+        } = self.open_chat(&request).await?;
 
         let AppAgent {
             agent,
             approval_hook,
             tools_context,
-        } = agent;
-        let rig_messages: Vec<rig::message::Message> = merge_consecutive_assistant_messages(
-            with_current_approval_statuses(messages)
-                .into_iter()
-                .filter_map(|m| {
-                    let snippets = context_snippets_by_message
-                        .get(&m.id())
-                        .cloned()
-                        .unwrap_or_default();
-                    m.try_into_rig_message(&snippets).ok()
-                })
-                .collect(),
-        );
+        } = self
+            .agent_provider
+            .get_agent(
+                chat_id,
+                &messages,
+                request.element_id,
+                request.viewed_blocks,
+            )
+            .await?;
+
+        // Only once the AI is set up, or the user would be left on a chat that's never saved.
+        if let Some(chat) = &unsaved_chat {
+            on_event(StreamLlmResponseEvent::CreatedChat(chat.clone()))?;
+        }
+
+        // Saved before the reply, during which the user may rename the chat.
+        if let Some(chat) = &retitled_chat {
+            self.transaction_manager.save_changes().await?;
+            self.ai_repository.upsert_chat(chat).await?;
+        }
+
+        // Commit before the long LLM round-trip, or this transaction's snapshot goes stale and the writes
+        // below hit `SQLITE_BUSY_SNAPSHOT`.
+        self.transaction_manager.save_changes().await?;
+
+        let prompt = Message::new(None, chat_id, MessageContent::Human(request.prompt.clone()));
+        let prompt_id = prompt.id();
+        // Written by the first `persist`, so a failed turn leaves nothing behind.
+        let mut unsaved_messages = vec![prompt];
+        let mut reply_text = String::new();
+        let mut failed = false;
+        let mut called_tools = false;
+
         let mut stream = agent
             .prompt(with_context_snippets(
                 &request.prompt,
                 &request.context_snippets,
             ))
-            .history(rig_messages)
+            .history(chat_history(messages, &snippets_by_message))
             .add_hook(StateCancellationHook::new(self.state.clone()))
             .add_hook(approval_hook.clone())
             .stream();
@@ -143,125 +125,143 @@ impl AiStreamer for DefaultAiStreamer {
                     () = self.state.cancelled() => break,
                 }
             };
-            let Some(content) = next else { break };
-            match content {
-                Ok(content) => {
-                    if let MultiTurnStreamItem::StreamAssistantItem(Item::Event(
-                        StreamEvent::Text { text, .. },
-                    )) = content
-                    {
-                        complete_ai_response = format!("{complete_ai_response}{text}");
-                        on_event(StreamLlmResponseEvent::InProgress { chat_id, text })?;
-                    } else if let MultiTurnStreamItem::ToolCall { tool_call } = content {
-                        log::info!("Tool call: {:#?}", tool_call);
-                        called_tools = true;
-                        running_tools += 1;
-
-                        // rig mints an id for providers that send none (e.g. Ollama).
-                        let mut tool_call_content: ToolCallContent = tool_call.into();
-                        if approval_hook.requires_approval(&tool_call_content.name) {
-                            tool_call_content.approval =
-                                Some(ToolApproval::pending(tools_context.clone()));
-                        }
-
-                        let message = Message::new(
-                            None,
-                            chat_id,
-                            MessageContent::ToolCall(tool_call_content.clone()),
-                        );
-                        let message_id = message.id();
-                        {
-                            let mut pending = messages_to_upsert.lock().await;
-                            pending.push(message);
-                            self.persist(&mut chat_to_upsert, &mut pending).await?;
-                        }
-                        self.transaction_manager.save_changes().await?;
-
-                        let description = self
-                            .tool_approval_resolver
-                            .describe(&tool_call_content)
-                            .await?;
-                        on_event(StreamLlmResponseEvent::ToolCall {
-                            chat_id,
-                            tool_call: Box::new(tool_call_content),
-                            message_id,
-                            tool_location: description.location,
-                            approval_markdown: description
-                                .approval
-                                .map(|markdown| markdown.request),
-                        })?;
-                    } else if let MultiTurnStreamItem::ToolResult { tool_result } = content {
-                        log::info!("Tool result: {:#?}", tool_result);
-                        running_tools = running_tools.saturating_sub(1);
-
-                        let tool_result_content: ToolResultContent = tool_result.into();
-                        on_event(StreamLlmResponseEvent::ToolResult {
-                            chat_id,
-                            tool_result: tool_result_content.clone(),
-                        })?;
-                        messages_to_upsert.lock().await.push(Message::new(
-                            None,
-                            chat_id,
-                            MessageContent::ToolResult(tool_result_content),
-                        ));
-                        self.transaction_manager.save_changes().await?;
-                    }
+            let Some(item) = next else { break };
+            match item {
+                Ok(MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Text {
+                    text,
+                    ..
+                }))) => {
+                    reply_text.push_str(&text);
+                    on_event(StreamLlmResponseEvent::InProgress { chat_id, text })?;
                 }
+                Ok(MultiTurnStreamItem::ToolCall { tool_call }) => {
+                    log::info!("Tool call: {:#?}", tool_call);
+                    called_tools = true;
+                    running_tools += 1;
+
+                    // rig mints an id for providers that send none (e.g. Ollama).
+                    let mut tool_call: ToolCallContent = tool_call.into();
+                    let (name, arguments) = (&tool_call.name, &tool_call.arguments);
+                    tool_call.invalid |= approval_hook.is_invalid(name, arguments);
+                    tool_call.approval = (!tool_call.invalid
+                        && approval_hook.awaits_approval(name, arguments))
+                    .then(|| ToolApproval::pending(tools_context.clone()));
+                    let message =
+                        Message::new(None, chat_id, MessageContent::ToolCall(tool_call.clone()));
+                    let message_id = message.id();
+
+                    // What the model wrote before the call stays before it.
+                    unsaved_messages.extend(take_text(&mut reply_text, chat_id));
+                    unsaved_messages.push(message);
+                    self.persist(&mut unsaved_chat, &mut unsaved_messages)
+                        .await?;
+                    self.transaction_manager.save_changes().await?;
+
+                    let description = self.tool_approval_resolver.describe(&tool_call).await?;
+                    on_event(StreamLlmResponseEvent::ToolCall {
+                        chat_id,
+                        tool_call: Box::new(tool_call),
+                        message_id,
+                        tool_location: description.location,
+                        approval_markdown: description.approval.map(|markdown| markdown.request),
+                    })?;
+                }
+                Ok(MultiTurnStreamItem::ToolResult { tool_result }) => {
+                    log::info!("Tool result: {:#?}", tool_result);
+                    running_tools = running_tools.saturating_sub(1);
+
+                    let tool_result: ToolResultContent = tool_result.into();
+                    on_event(StreamLlmResponseEvent::ToolResult {
+                        chat_id,
+                        tool_result: tool_result.clone(),
+                    })?;
+                    // Saved at once, as providers refuse a chat with a call left without its result.
+                    unsaved_messages.push(Message::new(
+                        None,
+                        chat_id,
+                        MessageContent::ToolResult(tool_result),
+                    ));
+                    self.persist(&mut unsaved_chat, &mut unsaved_messages)
+                        .await?;
+                    self.transaction_manager.save_changes().await?;
+                }
+                Ok(_) => {}
                 Err(err) => {
                     log::error!("Error happened while streaming {:?}", err);
-
                     if !matches!(err, PromptError::Cancelled { .. }) {
                         failed = true;
-                        let error_message = match err {
-                            PromptError::Provider(error) => {
-                                AiStreamerError::from(error.report()).to_string()
-                            }
-                            PromptError::Report(report) => {
-                                AiStreamerError::from(report).to_string()
-                            }
-                            other => other.to_string(),
-                        };
-                        on_event(StreamLlmResponseEvent::Error(error_message))?;
+                        let message = ProviderError::from(err).to_string();
+                        on_event(StreamLlmResponseEvent::Error(message))?;
                     }
                     break;
                 }
-            };
+            }
         }
 
-        if !complete_ai_response.trim().is_empty() {
-            let mut messages_to_upsert = messages_to_upsert.lock().await;
-            messages_to_upsert.push(Message::new(
-                None,
-                chat_id,
-                MessageContent::Assistant(complete_ai_response),
-            ));
-        }
-
-        // Writes wait until the end so they don't lock the database. A failed turn's messages are dropped so
-        // the prompt can be resent, unless a tool already changed data that needs recording.
+        // A failed turn's messages are dropped so the prompt can be resent, unless a tool already changed
+        // data that needs recording.
         if failed && !called_tools {
-            return self.persist(&mut chat_to_upsert, &mut Vec::new()).await;
+            return self
+                .save_without_prompt(unsaved_chat, retitled_chat, &request.prompt)
+                .await;
         }
 
-        self.persist(&mut chat_to_upsert, &mut *messages_to_upsert.lock().await)
+        unsaved_messages.extend(take_text(&mut reply_text, chat_id));
+        self.persist(&mut unsaved_chat, &mut unsaved_messages)
             .await?;
-
-        for snippet in &context_snippets_to_upsert {
-            self.ai_repository.upsert_context_snippet(snippet).await?;
+        for (position, snippet) in (0..).zip(request.context_snippets) {
+            let snippet = ContextSnippet::new(None, prompt_id, snippet, position);
+            self.ai_repository.upsert_context_snippet(&snippet).await?;
         }
-
         Ok(())
     }
 }
 
 impl DefaultAiStreamer {
-    /// Writes the chat (if new) and the queued messages, draining the queue.
+    async fn open_chat(
+        &self,
+        request: &StreamAiRequestDto,
+    ) -> Result<PromptedChat, AiStreamerError> {
+        let Some(id) = request.chat_id else {
+            let chat = Chat::from_prompt(&request.prompt);
+            return Ok(PromptedChat {
+                id: chat.id(),
+                messages: Vec::new(),
+                snippets_by_message: HashMap::new(),
+                unsaved: Some(chat),
+                retitled: None,
+            });
+        };
+
+        let messages = self.ai_repository.get_chat_messages_ordered(id).await?;
+        let snippets = self.ai_repository.get_context_snippets_for_chat(id).await?;
+        let mut chat = self.ai_repository.get_chat_by_id(id).await?;
+        // With a prompt already in it, the title is one the user gave.
+        let has_prompt = messages
+            .iter()
+            .any(|message| matches!(message.content(), MessageContent::Human(_)));
+        let retitled = (chat.is_untitled() && !has_prompt).then(|| {
+            chat.title_from_prompt(&request.prompt);
+            chat
+        });
+        Ok(PromptedChat {
+            id,
+            messages,
+            snippets_by_message: group_snippets_by_message(snippets),
+            unsaved: None,
+            retitled,
+        })
+    }
+
+    /// Writes the chat (if new) and the queued messages, draining the queue. Commits first, as tools and
+    /// `describe` read in this transaction, and a write after a read fails once anything else has written.
     async fn persist(
         &self,
-        chat_to_upsert: &mut Option<Chat>,
+        unsaved_chat: &mut Option<Chat>,
         messages: &mut Vec<Message>,
     ) -> Result<(), AiStreamerError> {
-        if let Some(chat) = chat_to_upsert.take() {
+        self.transaction_manager.save_changes().await?;
+        if let Some(chat) = unsaved_chat.take() {
             self.ai_repository.upsert_chat(&chat).await?;
         }
         for message in messages.drain(..) {
@@ -269,56 +269,39 @@ impl DefaultAiStreamer {
         }
         Ok(())
     }
+
+    /// Saves a chat whose prompt failed and is dropped, so it isn't named after it.
+    async fn save_without_prompt(
+        &self,
+        mut unsaved_chat: Option<Chat>,
+        retitled_chat: Option<Chat>,
+        prompt: &str,
+    ) -> Result<(), AiStreamerError> {
+        if let Some(chat) = &mut unsaved_chat {
+            chat.set_untitled();
+        }
+        self.persist(&mut unsaved_chat, &mut Vec::new()).await?;
+        if let Some(chat) = retitled_chat {
+            // Read again, as the user may have renamed it meanwhile.
+            let mut chat = self.ai_repository.get_chat_by_id(chat.id()).await?;
+            if chat.is_titled_from(prompt) {
+                chat.set_untitled();
+                self.ai_repository.upsert_chat(&chat).await?;
+            }
+        }
+        Ok(())
+    }
 }
 
-/// Rewrites the result of each call awaiting approval to where it now stands, so the
-/// model knows which calls the user approved or rejected since.
-fn with_current_approval_statuses(mut messages: Vec<Message>) -> Vec<Message> {
-    let approvals: HashMap<String, ToolApproval> = messages
-        .iter()
-        .filter_map(|message| match message.content() {
-            MessageContent::ToolCall(ToolCallContent {
-                id,
-                approval: Some(approval),
-                ..
-            }) => Some((id.clone(), approval.clone())),
-            _ => None,
-        })
-        .collect();
-
-    for message in &mut messages {
-        if let MessageContent::ToolResult(result) = message.content_mut()
-            && let Some(approval) = approvals.get(&result.id)
-        {
-            result.text = approval_result_text(approval.status, approval.output.as_deref());
-        }
-    }
-
-    messages
-}
-
-/// Merges a turn's tool calls, each stored as its own message, back into one assistant message, as
-/// providers require a tool-calling message to be followed straight away by its tool results.
-fn merge_consecutive_assistant_messages(
-    messages: Vec<rig::message::Message>,
-) -> Vec<rig::message::Message> {
-    let mut merged: Vec<rig::message::Message> = Vec::with_capacity(messages.len());
-
-    for message in messages {
-        match (merged.last_mut(), message) {
-            (
-                Some(rig::message::Message::Assistant(previous)),
-                rig::message::Message::Assistant(next),
-            ) => previous.content.extend(next.content),
-            (_, message) => merged.push(message),
-        }
-    }
-
-    merged
+/// Takes the text streamed so far as a message, unless it's blank.
+fn take_text(text: &mut String, chat_id: Uuid) -> Option<Message> {
+    let text = std::mem::take(text);
+    (!text.trim().is_empty()).then(|| Message::new(None, chat_id, MessageContent::Assistant(text)))
 }
 
 #[cfg(test)]
 pub mod tests {
+    use crate::ai_integration::tools::card_tool::card_approval_markdown;
     use crate::ai_integration::tools::update_card::tests::RecordingContentService;
     use crate::elements::services::element_content_service::ElementContentService;
     use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_review_log_repository::SqliteLearningAssetReviewLogRepository;
@@ -333,10 +316,7 @@ pub mod tests {
 
     use injector::{injector::Injector, register_scope};
     use rig::{
-        message::{
-            AssistantContent, AssistantMessage, CallId, Message as RigMessage, ToolName,
-            UserContent,
-        },
+        message::{Message as RigMessage, UserContent},
         test_utils::MockStreamEvent,
     };
 
@@ -344,21 +324,15 @@ pub mod tests {
         ai_integration::{
             ai_state::AiState,
             clients::mock_client::MockClient,
-            entities::{
-                chat::Chat,
-                message::{ApprovalStatus, MessageContent},
-            },
-            json_schemas::generate_title::GenerateTitle,
+            entities::{chat::Chat, message::MessageContent},
             repositories::ai_repository::AiRepository,
             services::{
                 agent_provider::AgentProvider,
                 ai_client_provider::AiClientProvider,
                 ai_streamer::{AiStreamer, StreamLlmResponseEvent},
-                chat_creator::ChatCreator,
                 implementations::{
                     default_agent_provider::DefaultAgentProvider,
                     default_ai_client_provider::DefaultAiClientProvider,
-                    default_chat_creator::DefaultChatCreator,
                     default_tool_approval_resolver::DefaultToolApprovalResolver,
                     default_tools_provider::DefaultToolsProvider,
                 },
@@ -428,6 +402,8 @@ pub mod tests {
         LexicalJsonConverter, LexicalJsonConverterError,
     };
 
+    use crate::ai_integration::prompts::approval_result_text;
+
     use super::*;
     use crate::ai_integration::repositories::ai_document_repository::AiDocumentRepository;
     use crate::ai_integration::services::document_search_service::DocumentSearchService;
@@ -474,7 +450,6 @@ pub mod tests {
             dyn DocumentSearchService,
             DefaultDocumentSearchService
         );
-        register_scope!(injector, dyn ChatCreator, DefaultChatCreator);
         register_scope!(injector, dyn MetaRepository, SqliteMetaRepository);
         register_scope!(
             injector,
@@ -524,6 +499,11 @@ pub mod tests {
             injector,
             dyn ElementCreationService,
             DefaultElementCreationService
+        );
+        register_scope!(
+            injector,
+            dyn crate::ai_integration::services::element_reader::ElementReader,
+            crate::ai_integration::services::implementations::default_element_reader::DefaultElementReader
         );
         register_scope!(injector, dyn AgentProvider, DefaultAgentProvider);
         register_scope!(injector, dyn TransactionManager, SqliteTransactionManager);
@@ -580,25 +560,6 @@ pub mod tests {
         let sent_stream_answer = AtomicBool::new(false);
 
         let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(|request| {
-                if let Some(RigMessage::User { content }) =
-                    request.chat_history.last().map(Arc::as_ref)
-                    && let Some(UserContent::Text(text)) = content.last()
-                    && text.text() == "User message: User prompt"
-                {
-                    let tool_call = AssistantContent::tool_call(
-                        "id",
-                        ToolName::new("submit").unwrap(),
-                        serde_json::to_value(GenerateTitle {
-                            title: "Chat title".to_string(),
-                        })
-                        .unwrap(),
-                    );
-                    return vec![tool_call];
-                }
-
-                panic!()
-            }))),
             stream_fn: Arc::new(Some(Box::new(move |request| {
                 if let Some(RigMessage::User { content }) =
                     request.chat_history.last().map(Arc::as_ref)
@@ -641,7 +602,7 @@ pub mod tests {
                     match event {
                         StreamLlmResponseEvent::CreatedChat(chat) => {
                             received_create_chat_clone
-                                .store(chat.title() == "Chat title", Ordering::Relaxed);
+                                .store(chat.title() == "User prompt", Ordering::Relaxed);
                         }
                         StreamLlmResponseEvent::InProgress { text, .. } => {
                             received_in_progress_clone
@@ -665,7 +626,7 @@ pub mod tests {
             .await
             .unwrap();
         assert_eq!(1, chats.len());
-        assert_eq!("Chat title", chats[0].0.title());
+        assert_eq!("User prompt", chats[0].0.title());
 
         let messages = repository
             .get_chat_messages_ordered(chats[0].0.id())
@@ -826,23 +787,12 @@ pub mod tests {
         let valid_request_clone = valid_request.clone();
 
         let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(|_| {
-                let tool_call = AssistantContent::tool_call(
-                    "id",
-                    ToolName::new("submit").unwrap(),
-                    serde_json::to_value(GenerateTitle {
-                        title: "Chat title".to_string(),
-                    })
-                    .unwrap(),
-                );
-                vec![tool_call]
-            }))),
             stream_fn: Arc::new(Some(Box::new(move |request| {
                 if let Some(RigMessage::User { content }) = request.chat_history.last().map(Arc::as_ref)
                     && let Some(UserContent::Text(text)) = content.last()
                     && text.text() == "User prompt"
-                    // search_documents plus the always-on card tools.
-                    && request.tools.len() == 3
+                    // search_documents plus the always-on card and library tools.
+                    && request.tools.len() == 5
                     && request.tools.iter().any(|tool| tool.name == "search_documents")
                     && request.tools.iter().any(|tool| tool.name == "create_card")
                 {
@@ -902,25 +852,6 @@ pub mod tests {
         let ai_state_clone = ai_state.clone();
 
         let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(|request| {
-                if let Some(RigMessage::User { content }) =
-                    request.chat_history.last().map(Arc::as_ref)
-                    && let Some(UserContent::Text(text)) = content.last()
-                    && text.text() == "User message: User prompt"
-                {
-                    let tool_call = AssistantContent::tool_call(
-                        "id",
-                        ToolName::new("submit").unwrap(),
-                        serde_json::to_value(GenerateTitle {
-                            title: "Chat title".to_string(),
-                        })
-                        .unwrap(),
-                    );
-                    return vec![tool_call];
-                }
-
-                panic!()
-            }))),
             stream_fn: Arc::new(Some(Box::new(move |request| {
                 if let Some(RigMessage::User { content }) =
                     request.chat_history.last().map(Arc::as_ref)
@@ -975,100 +906,12 @@ pub mod tests {
     }
 
     #[tokio::test]
-    pub async fn stream_cancelled_during_title_generation_stopped_without_error_or_chat() {
-        // Arrange
-
-        let ai_state = Arc::new(AiState::default());
-        let ai_state_clone = ai_state.clone();
-
-        let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(move |request| {
-                if let Some(RigMessage::User { content }) =
-                    request.chat_history.last().map(Arc::as_ref)
-                    && let Some(UserContent::Text(text)) = content.last()
-                    && text.text() == "User message: User prompt"
-                {
-                    ai_state_clone.cancel_generation();
-
-                    let tool_call = AssistantContent::tool_call(
-                        "id",
-                        ToolName::new("submit").unwrap(),
-                        serde_json::to_value(GenerateTitle {
-                            title: "Chat title".to_string(),
-                        })
-                        .unwrap(),
-                    );
-                    return vec![tool_call];
-                }
-
-                panic!()
-            }))),
-            ..Default::default()
-        };
-
-        let injector = initialize_test_injector(mock_client, ai_state).await;
-        let scope = injector.start_scope();
-        let service = scope.resolve::<dyn AiStreamer>().await;
-        let repository = scope.resolve::<dyn AiRepository>().await;
-
-        let received_event = Arc::new(AtomicBool::new(false));
-        let received_event_clone = received_event.clone();
-
-        let request = StreamAiRequestDto {
-            prompt: "User prompt".to_string(),
-            ..Default::default()
-        };
-
-        // Act
-
-        let result = service
-            .stream(
-                request,
-                Arc::new(move |_| {
-                    received_event_clone.store(true, Ordering::Relaxed);
-                    Ok(())
-                }),
-            )
-            .await;
-
-        // Assert
-
-        assert!(result.is_ok());
-        assert!(!received_event.load(Ordering::Relaxed));
-
-        let chats = repository
-            .get_all_chats_sorted_by_last_activity_desc()
-            .await
-            .unwrap();
-        assert!(chats.is_empty());
-    }
-
-    #[tokio::test]
     pub async fn stream_error_during_stream_called_correct_event_and_saved_only_the_chat() {
         // Arrange
 
         let sent_stream_answer = AtomicBool::new(false);
 
         let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(|request| {
-                if let Some(RigMessage::User { content }) =
-                    request.chat_history.last().map(Arc::as_ref)
-                    && let Some(UserContent::Text(text)) = content.last()
-                    && text.text() == "User message: User prompt"
-                {
-                    let tool_call = AssistantContent::tool_call(
-                        "id",
-                        ToolName::new("submit").unwrap(),
-                        serde_json::to_value(GenerateTitle {
-                            title: "Chat title".to_string(),
-                        })
-                        .unwrap(),
-                    );
-                    return vec![tool_call];
-                }
-
-                panic!()
-            }))),
             stream_fn: Arc::new(Some(Box::new(move |request| {
                 if let Some(RigMessage::User { content }) =
                     request.chat_history.last().map(Arc::as_ref)
@@ -1136,6 +979,120 @@ pub mod tests {
     }
 
     #[tokio::test]
+    pub async fn stream_after_a_first_prompt_failed_titled_the_chat_from_the_next_one() {
+        // Arrange
+
+        let mock_client = MockClient {
+            stream_fn: Arc::new(Some(Box::new(|request| {
+                match request.chat_history.last().map(Arc::as_ref) {
+                    Some(RigMessage::User { content }) if matches!(content.last(), Some(UserContent::Text(text)) if text.text() == "Failing") => {
+                        Some(MockStreamEvent::error("error from AI".to_string()))
+                    }
+                    _ => None,
+                }
+            }))),
+            ..Default::default()
+        };
+        let injector = initialize_test_injector(mock_client, Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn AiStreamer>().await;
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let created = Arc::new(AtomicU32::new(0));
+
+        // Act
+
+        let mut chat_id = None;
+        let mut titles = Vec::new();
+        for prompt in ["Failing", "Working", "Later"] {
+            let request = StreamAiRequestDto {
+                prompt: prompt.to_string(),
+                chat_id,
+                ..Default::default()
+            };
+            let created = created.clone();
+            service
+                .stream(
+                    request,
+                    Arc::new(move |event| {
+                        if let StreamLlmResponseEvent::CreatedChat(_) = event {
+                            created.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Ok(())
+                    }),
+                )
+                .await
+                .unwrap();
+            let chats = repository
+                .get_all_chats_sorted_by_last_activity_desc()
+                .await
+                .unwrap();
+            chat_id = Some(chats[0].0.id());
+            titles.push(chats[0].0.title().to_string());
+            if prompt == "Working" {
+                // The user's own title now, though it reads like the placeholder.
+                let mut chat = chats[0].0.clone();
+                chat.set_title("New chat".to_string());
+                repository.upsert_chat(&chat).await.unwrap();
+            }
+        }
+
+        // Assert
+
+        assert_eq!(vec!["New chat", "Working", "New chat"], titles);
+        assert_eq!(1, created.load(Ordering::Relaxed));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    pub async fn stream_untitled_chat_renamed_while_replying_kept_the_users_title() {
+        // Arrange
+
+        let mock_client = MockClient {
+            stream_fn: Arc::new(Some(Box::new(|_| {
+                Some(MockStreamEvent::error("error from AI".to_string()))
+            }))),
+            ..Default::default()
+        };
+        let injector = initialize_test_injector(mock_client, Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn AiStreamer>().await;
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let mut chat = Chat::from_prompt("Failed");
+        chat.set_untitled();
+        repository.upsert_chat(&chat).await.unwrap();
+        let request = StreamAiRequestDto {
+            prompt: "Prompt".to_string(),
+            chat_id: Some(chat.id()),
+            ..Default::default()
+        };
+        chat.set_title("Mine".to_string());
+        let renaming = repository.clone();
+
+        // Act
+
+        service
+            .stream(
+                request,
+                Arc::new(move |_| {
+                    tokio::task::block_in_place(|| {
+                        tokio::runtime::Handle::current().block_on(renaming.upsert_chat(&chat))
+                    })
+                    .unwrap();
+                    Ok(())
+                }),
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        let chats = repository
+            .get_all_chats_sorted_by_last_activity_desc()
+            .await
+            .unwrap();
+        assert_eq!("Mine", chats[0].0.title());
+    }
+
+    #[tokio::test]
     pub async fn stream_error_in_existing_chat_did_not_save_prompt_or_snippets() {
         // Arrange
 
@@ -1199,17 +1156,6 @@ pub mod tests {
         let call_count_clone = call_count.clone();
 
         let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(|_| {
-                let tool_call = AssistantContent::tool_call(
-                    "id",
-                    ToolName::new("submit").unwrap(),
-                    serde_json::to_value(GenerateTitle {
-                        title: "Chat title".to_string(),
-                    })
-                    .unwrap(),
-                );
-                vec![tool_call]
-            }))),
             stream_fn: Arc::new(Some(Box::new(move |_| {
                 match call_count_clone.fetch_add(1, Ordering::Relaxed) {
                     0 => Some(MockStreamEvent::tool_call(
@@ -1446,10 +1392,7 @@ pub mod tests {
         // Assert
 
         let (message_id, approval_markdown) = emitted_message_id.lock().unwrap().take().unwrap();
-        assert_eq!(
-            Some("**Front**\n\nQ\n\n---\n\n**Back**\n\nA".to_string()),
-            approval_markdown
-        );
+        assert_eq!(Some(card_approval_markdown("Q", "A")), approval_markdown);
         let message = repository.get_message_by_id(message_id).await.unwrap();
         let MessageContent::ToolCall(tool_call) = message.content() else {
             panic!("Expected a tool call message");
@@ -1470,56 +1413,10 @@ pub mod tests {
             })
             .expect("Expected the held-back call's result");
         assert_eq!(
-            approval_result_text(ApprovalStatus::Pending, None),
+            approval_result_text(&ToolApproval::pending(serde_json::Value::Null)),
             tool_result.text
         );
         assert!(card_repository.get_all().await.unwrap().is_empty());
-    }
-
-    #[test]
-    fn with_current_approval_statuses_approved_call_rewrote_its_tool_result_to_its_output() {
-        // Arrange
-
-        let chat_id = Uuid::new_v4();
-        let messages = vec![
-            Message::new(
-                None,
-                chat_id,
-                MessageContent::ToolCall(ToolCallContent {
-                    id: "tc-1".to_string(),
-                    name: "create_card".to_string(),
-                    arguments: serde_json::json!({}),
-                    approval: Some(ToolApproval {
-                        context: serde_json::Value::Null,
-                        status: ApprovalStatus::Approved,
-                        output: Some("Card created.".to_string()),
-                    }),
-                }),
-            ),
-            Message::new(
-                None,
-                chat_id,
-                MessageContent::ToolResult(ToolResultContent {
-                    id: "tc-1".to_string(),
-                    name: "create_card".to_string(),
-                    text: approval_result_text(ApprovalStatus::Pending, None),
-                }),
-            ),
-        ];
-
-        // Act
-
-        let actual = with_current_approval_statuses(messages);
-
-        // Assert
-
-        let MessageContent::ToolResult(result) = actual[1].content() else {
-            panic!("Expected a tool result message");
-        };
-        assert_eq!(
-            approval_result_text(ApprovalStatus::Approved, Some("Card created.")),
-            result.text
-        );
     }
 
     #[tokio::test]
@@ -1530,17 +1427,6 @@ pub mod tests {
         let call_count_clone = call_count.clone();
 
         let mock_client = MockClient {
-            completion_fn: Arc::new(Some(Box::new(|_| {
-                let tool_call = AssistantContent::tool_call(
-                    "id",
-                    ToolName::new("submit").unwrap(),
-                    serde_json::to_value(GenerateTitle {
-                        title: "Chat title".to_string(),
-                    })
-                    .unwrap(),
-                );
-                vec![tool_call]
-            }))),
             stream_fn: Arc::new(Some(Box::new(move |_| {
                 match call_count_clone.fetch_add(1, Ordering::Relaxed) {
                     0 => Some(MockStreamEvent::tool_call(
@@ -1629,89 +1515,156 @@ pub mod tests {
         }
     }
 
-    #[test]
-    fn merge_consecutive_assistant_messages_multiple_tool_calls_merged_into_one_assistant_message()
-    {
-        // Arrange
-
-        let messages = vec![
-            RigMessage::User {
-                content: vec![UserContent::text("Make three cards")],
-            },
-            RigMessage::Assistant(AssistantMessage::new(vec![AssistantContent::tool_call(
-                "call-1",
-                ToolName::new("create_card").unwrap(),
-                serde_json::json!({}),
-            )])),
-            RigMessage::Assistant(AssistantMessage::new(vec![AssistantContent::tool_call(
-                "call-2",
-                ToolName::new("create_card").unwrap(),
-                serde_json::json!({}),
-            )])),
-            RigMessage::Assistant(AssistantMessage::new(vec![AssistantContent::tool_call(
-                "call-3",
-                ToolName::new("create_card").unwrap(),
-                serde_json::json!({}),
-            )])),
-            RigMessage::User {
-                content: vec![UserContent::tool_result(
-                    CallId::from_wire("call-1"),
-                    ToolName::new("create_card").unwrap(),
-                    vec![rig::message::ToolResultContent::text("ok")],
-                )],
-            },
-            RigMessage::User {
-                content: vec![UserContent::tool_result(
-                    CallId::from_wire("call-2"),
-                    ToolName::new("create_card").unwrap(),
-                    vec![rig::message::ToolResultContent::text("ok")],
-                )],
-            },
-            RigMessage::User {
-                content: vec![UserContent::tool_result(
-                    CallId::from_wire("call-3"),
-                    ToolName::new("create_card").unwrap(),
-                    vec![rig::message::ToolResultContent::text("ok")],
-                )],
-            },
-        ];
-
-        // Act
-
-        let actual = merge_consecutive_assistant_messages(messages);
-
-        // Assert
-
-        assert_eq!(5, actual.len());
-        let RigMessage::Assistant(AssistantMessage { content, .. }) = &actual[1] else {
-            panic!("Expected an assistant message");
+    /// Runs one prompt in a new chat with an uploaded file, the AI streaming `events` until a `None`
+    /// ends each of its replies, and returns the chat's messages.
+    async fn messages_after(events: Vec<Option<MockStreamEvent>>) -> Vec<Message> {
+        let events = std::sync::Mutex::new(events.into_iter());
+        let mock_client = MockClient {
+            stream_fn: Arc::new(Some(Box::new(move |_| {
+                events.lock().unwrap().next().flatten()
+            }))),
+            ..Default::default()
         };
-        assert_eq!(3, content.len());
-        for (item, expected_id) in content.iter().zip(["call-1", "call-2", "call-3"]) {
-            let AssistantContent::ToolCall(tool_call) = item else {
-                panic!("Expected a tool call");
-            };
-            assert_eq!(expected_id, tool_call.id.wire());
-        }
+        let injector = initialize_test_injector(mock_client, Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let chat = Chat::new(None, "Chat title".to_string());
+        repository.upsert_chat(&chat).await.unwrap();
+        let file = crate::ai_integration::entities::message::DocumentContent {
+            file_name: "file.pdf".to_string(),
+        };
+        repository
+            .upsert_message(&Message::new(
+                None,
+                chat.id(),
+                MessageContent::Document(file),
+            ))
+            .await
+            .unwrap();
+        let request = StreamAiRequestDto {
+            prompt: "User prompt".to_string(),
+            chat_id: Some(chat.id()),
+            ..Default::default()
+        };
+
+        scope
+            .resolve::<dyn AiStreamer>()
+            .await
+            .stream(request, Arc::new(move |_| Ok(())))
+            .await
+            .unwrap();
+
+        repository
+            .get_chat_messages_ordered(chat.id())
+            .await
+            .unwrap()
     }
 
-    #[test]
-    fn merge_consecutive_assistant_messages_no_consecutive_assistants_left_messages_unchanged() {
+    #[tokio::test]
+    pub async fn stream_text_around_a_tool_call_saved_in_the_order_written() {
         // Arrange
 
-        let messages = vec![
-            RigMessage::User {
-                content: vec![UserContent::text("Hi")],
-            },
-            RigMessage::Assistant(AssistantMessage::new(vec![AssistantContent::text("Hello")])),
+        let search = serde_json::json!({ "query": "test", "maxResults": 3 });
+        let events = vec![
+            Some(MockStreamEvent::text("Looking it up.".to_string())),
+            Some(MockStreamEvent::tool_call(
+                "tc-1",
+                "search_documents",
+                search,
+            )),
+            None,
+            Some(MockStreamEvent::text("Nothing there.".to_string())),
+            None,
         ];
 
         // Act
 
-        let actual = merge_consecutive_assistant_messages(messages.clone());
+        let messages = messages_after(events).await;
 
         // Assert
 
-        assert_eq!(messages, actual);
+        assert_eq!(6, messages.len());
+        assert_eq!(
+            MessageContent::Assistant("Looking it up.".to_string()),
+            *messages[2].content()
+        );
+        assert!(matches!(messages[3].content(), MessageContent::ToolCall(_)));
+        assert!(matches!(
+            messages[4].content(),
+            MessageContent::ToolResult(_)
+        ));
+        assert_eq!(
+            MessageContent::Assistant("Nothing there.".to_string()),
+            *messages[5].content()
+        );
+    }
+
+    #[tokio::test]
+    pub async fn stream_invalid_call_needing_approval_told_the_ai_instead_of_asking_the_user() {
+        // Arrange
+
+        let nothing_hidden = serde_json::json!({ "text": "The capital is Paris." });
+        let events = vec![
+            Some(MockStreamEvent::tool_call(
+                "tc-1",
+                "create_cloze_card",
+                nothing_hidden,
+            )),
+            None,
+            Some(MockStreamEvent::text("Done".to_string())),
+            None,
+        ];
+
+        // Act
+
+        let messages = messages_after(events).await;
+
+        // Assert
+
+        let (MessageContent::ToolCall(call), MessageContent::ToolResult(result)) =
+            (messages[2].content(), messages[3].content())
+        else {
+            panic!("Expected the tool call and its result");
+        };
+        assert_eq!(None, call.approval);
+        assert!(call.invalid);
+        assert!(result.text.contains("must wrap each part to hide"));
+    }
+
+    #[tokio::test]
+    pub async fn stream_new_chat_when_ai_is_not_set_up_did_not_announce_the_chat() {
+        // Arrange
+
+        let injector =
+            initialize_test_injector(MockClient::default(), Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let settings_repository = scope.resolve::<dyn SettingsRepository>().await;
+        let mut settings = settings_repository.get_settings().await;
+        settings.enable_ai = false;
+        settings_repository.save_settings(settings).await.unwrap();
+        let service = scope.resolve::<dyn AiStreamer>().await;
+        let announced = Arc::new(AtomicBool::new(false));
+        let announced_clone = announced.clone();
+        let request = StreamAiRequestDto {
+            prompt: "User prompt".to_string(),
+            ..Default::default()
+        };
+
+        // Act
+
+        let actual = service
+            .stream(
+                request,
+                Arc::new(move |_| {
+                    announced_clone.store(true, Ordering::Relaxed);
+                    Ok(())
+                }),
+            )
+            .await;
+
+        // Assert
+
+        assert!(actual.is_err());
+        assert!(!announced.load(Ordering::Relaxed));
     }
 }

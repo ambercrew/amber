@@ -28,7 +28,7 @@ gutter), and `amber-ai` when changing the feedback's prompt, schema or AI call.
 | Placing sections           | `recall/utils/recall_sections.rs` (`find_sections`), `section_placement.rs` (`place`, `rematch`), `section_keys.rs` (`SectionKeys`), `DefaultRecallSectionService` |
 | Saving what the reader did | `DefaultRecallCheckpointService`, `RecallCheckpoint`, `RecallAttempt`, `SectionId`, `RecallAttemptId`                                                              |
 | Locating AI quotes         | `recall/utils/quote_locator.rs` (backend), `quoteRange.ts` (frontend, same matching)                                                                               |
-| AI feedback                | `ai_integration`'s `RecallCoach` (`prepare_feedback`, `RecallFeedbackJob::run`), `prompts.rs`, `json_schemas/recall_feedback.rs`                                   |
+| AI feedback                | `ai_integration`'s `RecallCoach` (`prepare_feedback`, `RecallFeedbackJob::run`, its `PREAMBLE`), `json_schemas/recall_feedback.rs`                                 |
 | Schema                     | `migrations/0021_add_card_review_stability_fast.sql`; sync config in `sync/bootstrap.rs`                                                                           |
 | Frontend                   | `src/api/recall/`, `LearningAssetView/plugins/recallCheckpoints/` (provider, card, slot, gutter)                                                                   |
 | Tests                      | inline `mod tests` in each Rust file; `src/__test__/features/ElementViewer/LearningAssetView/plugins/recallCheckpoints/`                                           |

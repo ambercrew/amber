@@ -3,12 +3,15 @@ import { Center, ScrollArea, Stack, Text } from "@mantine/core";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { DisplayMessage } from "../utils/buildDisplayMessages";
 import MessageBubble from "./MessageBubble";
-import { OnToolApprovalResolved } from "./ToolApprovalCard";
+import { OnAskForChanges, OnToolApprovalResolved } from "./ToolApprovalCard";
 
 interface ChatMessagesProps {
 	chatId: string | null;
 	messages: DisplayMessage[];
 	onToolApprovalResolved?: OnToolApprovalResolved;
+	onAskForChanges?: OnAskForChanges;
+	/** Whether the AI is still replying, and may make more calls. */
+	isBusy?: boolean;
 	/** Branches the chat at a message into a new chat; omitted while messages aren't all saved yet. */
 	onBranchMessage?: (messageId: string) => void;
 }
@@ -17,6 +20,8 @@ function ChatMessages({
 	chatId,
 	messages,
 	onToolApprovalResolved,
+	onAskForChanges,
+	isBusy = false,
 	onBranchMessage,
 }: ChatMessagesProps) {
 	const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({
@@ -57,6 +62,8 @@ function ChatMessages({
 						toolLocation={message.toolLocation}
 						approval={message.approval}
 						onToolApprovalResolved={onToolApprovalResolved}
+						onAskForChanges={onAskForChanges}
+						isBusy={isBusy}
 						onBranch={
 							onBranchMessage &&
 							(() => onBranchMessage(message.id))

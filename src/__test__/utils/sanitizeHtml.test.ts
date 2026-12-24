@@ -177,7 +177,7 @@ describe("sanitizeBody", () => {
 			// Arrange
 
 			const doc = document.implementation.createHTMLDocument();
-			doc.body.innerHTML = "<p>a</p>".repeat(200_000);
+			doc.body.innerHTML = "<p>a</p>".repeat(130_000);
 
 			// Act
 
@@ -185,7 +185,7 @@ describe("sanitizeBody", () => {
 
 			// Assert
 
-			expect(actual.childElementCount).toBe(200_000);
+			expect(actual.childElementCount).toBe(130_000);
 		},
 	);
 

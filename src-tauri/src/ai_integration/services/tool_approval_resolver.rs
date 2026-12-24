@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::ai_integration::dto::resolve_tool_approval_request_dto::ApprovalDecision;
 use crate::ai_integration::entities::message::{Message, ToolCallContent};
 use crate::ai_integration::services::tools_provider::ToolsProviderError;
 use crate::ai_integration::tools::app_tools::ToolCallDescription;
@@ -18,16 +19,19 @@ pub enum ToolApprovalResolverError {
     #[error(transparent)]
     Tools(#[from] ToolsProviderError),
     #[error("{0}")]
+    InvalidArguments(String),
+    #[error("{0}")]
     ToolFailed(String),
 }
 
 #[async_trait]
 pub trait ToolApprovalResolver: Send + Sync {
-    /// Records the user's decision on a tool call awaiting approval, running the tool if approved.
+    /// Records the user's decision on a tool call awaiting approval, running the tool if approved, with
+    /// the arguments as they edited them.
     async fn resolve(
         &self,
         message_id: Uuid,
-        approved: bool,
+        decision: ApprovalDecision,
     ) -> Result<Message, ToolApprovalResolverError>;
 
     /// How a call is shown, written by its tool each time; only calls with a saved context have one.

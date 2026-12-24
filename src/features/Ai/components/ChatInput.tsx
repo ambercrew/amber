@@ -12,7 +12,6 @@ import {
 	Group,
 	ScrollArea,
 	Text,
-	Textarea,
 	useCombobox,
 } from "@mantine/core";
 import {
@@ -29,6 +28,7 @@ import {
 	NEXT_PROMPT_PLACEHOLDER_SHORTCUT,
 	PREVIOUS_PROMPT_PLACEHOLDER_SHORTCUT,
 } from "../../../config/shortcuts";
+import SubmitTextarea from "./SubmitTextarea";
 import useAiPrompts from "../hooks/useAiPrompts";
 import {
 	insertPrompt,
@@ -45,16 +45,16 @@ interface ChatInputProps {
 	disabled?: boolean;
 	isStreaming: boolean;
 	isUploading?: boolean;
-	onSend: (prompt: string) => void;
+	/** `isRestored` while the text still comes from `failedPrompt`, edited or not. */
+	onSend: (prompt: string, isRestored: boolean) => void;
 	onStop: () => void;
 	onUpload: (path: string) => void;
 	/** Opens the prompt library, offered from the `/` prompt list. */
 	onManagePrompts: () => void;
-	/**
-	 * A prompt to pre-fill the field with, e.g. after it failed to send. Pass
-	 * a changing `key` alongside this so the field remounts and picks it up.
-	 */
-	initialValue?: string;
+	/** The last prompt that failed to send, put back in the field, above what was typed since. */
+	failedPrompt?: string;
+	/** Changes each time a prompt fails, as the same one may fail again. */
+	restoreKey?: number;
 }
 
 function ChatInput({
@@ -65,18 +65,21 @@ function ChatInput({
 	onStop,
 	onUpload,
 	onManagePrompts,
-	initialValue,
+	failedPrompt,
+	restoreKey = 0,
 }: ChatInputProps) {
-	const [value, setValue] = useState(initialValue ?? "");
+	const [value, setValue] = useState("");
+	const [restoredKey, setRestoredKey] = useState(0);
+	const [isRestored, setIsRestored] = useState(false);
+	if (restoredKey !== restoreKey) {
+		setRestoredKey(restoreKey);
+		setIsRestored(true);
+		setValue(
+			[failedPrompt, value].filter(text => text?.trim()).join("\n\n"),
+		);
+	}
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	useFocusOnRequest("aiChat", () => textareaRef.current?.focus());
-
-	// Autosize rounds the measured height, leaving a sub-pixel overflow that shows a scrollbar; only allow scrolling past maxRows.
-	const [overflowing, setOverflowing] = useState(false);
-	useLayoutEffect(() => {
-		const node = textareaRef.current;
-		if (node) setOverflowing(node.scrollHeight - node.clientHeight > 1);
-	}, [value]);
 
 	const {
 		prompts,
@@ -123,8 +126,9 @@ function ChatInput({
 	function handleSend() {
 		const trimmed = value.trim();
 		if (!trimmed || isStreaming || isUploading) return;
-		onSend(trimmed);
+		onSend(trimmed, isRestored);
 		setValue("");
+		setIsRestored(false);
 		setSlash(null);
 	}
 
@@ -194,11 +198,6 @@ function ChatInput({
 			matchesShortcut(PREVIOUS_PROMPT_PLACEHOLDER_SHORTCUT, e.nativeEvent)
 		) {
 			selectAdjacentPlaceholder(e, true);
-			return;
-		}
-		if (e.key === "Enter" && !e.shiftKey) {
-			e.preventDefault();
-			handleSend();
 		}
 	}
 
@@ -230,22 +229,19 @@ function ChatInput({
 				onOptionSubmit={handlePromptSubmit}
 				position="top-start">
 				<Combobox.Target withKeyboardNavigation={false}>
-					<Textarea
+					<SubmitTextarea
 						ref={textareaRef}
 						style={{ flex: 1 }}
 						placeholder="Type / for a saved prompt…"
-						autosize
 						minRows={1}
 						maxRows={6}
-						styles={{
-							input: {
-								overflowY: overflowing ? "auto" : "hidden",
-							},
-						}}
 						value={value}
 						disabled={disabled}
 						onChange={e => {
 							setValue(e.currentTarget.value);
+							// Clearing the field starts a prompt of its own.
+							if (!e.currentTarget.value.trim())
+								setIsRestored(false);
 							updateSlash(
 								e.currentTarget.value,
 								e.currentTarget.selectionStart,
@@ -259,6 +255,7 @@ function ChatInput({
 						}
 						onBlur={() => setSlash(null)}
 						onKeyDown={handleKeyDown}
+						onSubmit={handleSend}
 					/>
 				</Combobox.Target>
 

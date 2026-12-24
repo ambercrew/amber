@@ -11,6 +11,12 @@ const ELEMENT_NODE_TYPES: readonly string[] = [
 	"card",
 ] satisfies ElementNodeType[];
 
+/** The block an `<element-ref data-block>` tag points at, or `undefined` when it has none or it's malformed. */
+export function parseReferencedBlock(node: Element): number | undefined {
+	const block = node.getAttribute("data-block");
+	return block && /^\d+$/.test(block) ? Number(block) : undefined;
+}
+
 /** Reads the element an `<element-ref data-type data-id>` tag points at, or `null` if malformed. */
 export function parseElementReference(node: Element): ElementId | null {
 	const type = node.getAttribute("data-type");

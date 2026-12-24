@@ -1,12 +1,7 @@
-import { Group, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Group, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
 import type { Icon } from "@phosphor-icons/react";
 import AppModal from "../../../components/AppModal/AppModal";
-import {
-	AI_TOOL_ICONS,
-	AiDocumentIcon,
-	InformationIcon,
-	SnippetIcon,
-} from "../../../config/icons";
+import { AI_TOOL_ICONS, SnippetIcon } from "../../../config/icons";
 
 interface AiCapabilitiesModalProps {
 	opened: boolean;
@@ -21,47 +16,42 @@ interface Capability {
 
 const READS: Capability[] = [
 	{
-		icon: InformationIcon,
-		title: "The element you have open",
-		detail: "Its name and origin. For a card, its text too; for a learning asset or extract, only what it searches for or you attach.",
+		icon: AI_TOOL_ICONS.read_element,
+		title: "What you have open",
+		detail: "Its text, origin and cards",
 	},
 	{
-		icon: AI_TOOL_ICONS.search_open_element,
-		title: "Searching the open element",
-		detail: "Finds text in it, like find in page.",
+		icon: AI_TOOL_ICONS.search_library,
+		title: "Your library",
+		detail: "Searched by text or name",
 	},
 	{
 		icon: SnippetIcon,
-		title: "Snippets",
-		detail: "Text you attach to a message as context.",
-	},
-	{
-		icon: AiDocumentIcon,
-		title: "Uploaded documents",
-		detail: "Files you upload to the chat.",
+		title: "What you attach",
+		detail: "Snippets and uploaded files",
 	},
 ];
 
 const CHANGES: Capability[] = [
 	{
 		icon: AI_TOOL_ICONS.create_card,
-		title: "Creating cards",
-		detail: "Question-and-answer cards and cloze deletions.",
+		title: "Create cards",
+		detail: "Questions or clozes",
 	},
 	{
 		icon: AI_TOOL_ICONS.update_card,
-		title: "Rewriting the open card",
-		detail: "Rewrites the content of the card you have open.",
+		title: "Rewrite the open card",
+		detail: "As a question or a cloze",
 	},
 	{
 		icon: AI_TOOL_ICONS.clear_leech,
-		title: "Clearing a leech",
-		detail: "Removes the open card's leech tag and resumes it if it was suspended.",
+		title: "Clear a leech",
+		detail: "Resumes the card if suspended",
 	},
 	{
 		icon: AI_TOOL_ICONS.finish_extract,
-		title: "Finishing the open extract",
-		detail: "Marks it as finished, so it stops coming up for review.",
+		title: "Finish the open extract",
+		detail: "Stops it coming up for review",
 	},
 ];
 
@@ -76,33 +66,30 @@ function CapabilitySection({
 }) {
 	return (
 		<Stack gap="sm">
-			<Stack gap={2}>
-				<Text size="xs" c="dimmed" tt="uppercase" fw={600}>
-					{title}
-				</Text>
-				<Text size="sm" c="dimmed">
+			<div>
+				<Text fw={600}>{title}</Text>
+				<Text size="xs" c="dimmed">
 					{description}
 				</Text>
-			</Stack>
+			</div>
 			{capabilities.map(({ icon: CapabilityIcon, title, detail }) => (
-				<Group key={title} gap="sm" wrap="nowrap" align="flex-start">
-					<ThemeIcon variant="light" size="md" radius="md">
-						<CapabilityIcon size={16} />
+				<Group key={title} gap="sm" wrap="nowrap">
+					<ThemeIcon variant="light" size="lg" radius="md">
+						<CapabilityIcon size={18} />
 					</ThemeIcon>
-					<Stack gap={0}>
-						<Text size="sm" fw={500}>
-							{title}
-						</Text>
+					<div>
+						<Text size="sm">{title}</Text>
 						<Text size="xs" c="dimmed">
 							{detail}
 						</Text>
-					</Stack>
+					</div>
 				</Group>
 			))}
 		</Stack>
 	);
 }
 
+/** Groups what the AI's tools do by what it means to the user, so a new tool rarely needs an entry of its own. */
 function AiCapabilitiesModal({ opened, onClose }: AiCapabilitiesModalProps) {
 	return (
 		<AppModal
@@ -111,16 +98,22 @@ function AiCapabilitiesModal({ opened, onClose }: AiCapabilitiesModalProps) {
 			title="What the AI can do"
 			size="lg">
 			<Stack gap="lg">
-				<CapabilitySection
-					title="What it can read"
-					description="Besides your messages, it only sees what's listed here."
-					capabilities={READS}
-				/>
-				<CapabilitySection
-					title="What it can change"
-					description="Each change waits for your approval in the chat."
-					capabilities={CHANGES}
-				/>
+				<SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xl">
+					<CapabilitySection
+						title="It can read"
+						description="Nothing else besides your messages"
+						capabilities={READS}
+					/>
+					<CapabilitySection
+						title="It can change"
+						description="Only once you approve it"
+						capabilities={CHANGES}
+					/>
+				</SimpleGrid>
+				<Text size="xs" c="dimmed">
+					It can&apos;t read PDFs in your library. To ask about one,
+					upload it to the chat.
+				</Text>
 			</Stack>
 		</AppModal>
 	);

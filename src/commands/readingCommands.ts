@@ -19,6 +19,8 @@ export type ReadingCommand =
 	| { type: "discard-collected-pieces" }
 	/** Not for PDFs: removes these highlights from every editor of the element, as one extract can be made from several. */
 	| { type: "remove-highlights"; highlightIds: string[] }
+	/** Text view only: answers at once with `viewedBlocksReported`. */
+	| { type: "report-viewed-blocks" }
 	/** Scrolls to where a collected piece was taken from. */
 	| { type: "reveal-collected-piece"; pieceId: string };
 

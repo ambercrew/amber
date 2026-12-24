@@ -5,6 +5,7 @@ import ElementReference from "../../../components/ElementReference/ElementRefere
 import {
 	ELEMENT_REFERENCE_TAG,
 	parseElementReference,
+	parseReferencedBlock,
 } from "../../../api/aiIntegration/dto/elementReference";
 import { ElementId } from "../../../types/elements/elementId";
 import { renderMarkdown } from "../utils/renderMarkdown";
@@ -16,6 +17,7 @@ interface AiMarkdownProps {
 interface Reference {
 	node: Element;
 	elementId: ElementId;
+	block?: number;
 }
 
 /** Renders AI markdown, turning each `<element-ref>` tag into a link to its element. */
@@ -31,7 +33,9 @@ function AiMarkdown({ markdown }: AiMarkdownProps) {
 		setReferences(
 			Array.from(nodes).flatMap(node => {
 				const elementId = parseElementReference(node);
-				return elementId ? [{ node, elementId }] : [];
+				return elementId
+					? [{ node, elementId, block: parseReferencedBlock(node) }]
+					: [];
 			}),
 		);
 	}, [html]);
@@ -43,9 +47,9 @@ function AiMarkdown({ markdown }: AiMarkdownProps) {
 				style={{ overflowX: "auto" }}
 				dangerouslySetInnerHTML={{ __html: html }}
 			/>
-			{references.map(({ node, elementId }, index) =>
+			{references.map(({ node, elementId, block }, index) =>
 				createPortal(
-					<ElementReference elementId={elementId} />,
+					<ElementReference elementId={elementId} block={block} />,
 					node,
 					index,
 				),

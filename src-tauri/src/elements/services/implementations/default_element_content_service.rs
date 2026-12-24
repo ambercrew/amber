@@ -20,7 +20,6 @@ use crate::elements::services::update_card_error::UpdateCardError;
 use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::learning_asset_split_id::LearningAssetSplitId;
-use crate::elements::value_objects::lexical_document::LexicalDocument;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultElementContentService {
@@ -69,21 +68,6 @@ impl ElementContentService for DefaultElementContentService {
     async fn update_card(&self, dto: UpdateCardDto) -> Result<(), UpdateCardError> {
         let current = self.card_repository.get_by_id(dto.id).await?.content;
         self.save_card(dto.id, &current, dto.content).await?;
-        Ok(())
-    }
-
-    async fn update_cloze_text(
-        &self,
-        id: Uuid,
-        text: LexicalDocument,
-    ) -> Result<(), UpdateCardError> {
-        let current = self.card_repository.get_by_id(id).await?.content;
-        let extra = match &current {
-            CardContent::Cloze { extra, .. } => extra.clone(),
-            _ => None,
-        };
-        self.save_card(id, &current, CardContent::Cloze { text, extra })
-            .await?;
         Ok(())
     }
 
@@ -256,34 +240,6 @@ mod tests {
             result,
             repository.get_by_id(id).await.unwrap().content.card_type(),
         )
-    }
-
-    #[tokio::test]
-    async fn update_cloze_text_cloze_with_an_extra_keeps_it() {
-        // Arrange
-
-        let injector = initialize_test_injector().await;
-        let scope = injector.start_scope();
-        let cloze = |text: &str| CardContent::Cloze {
-            text: text.into(),
-            extra: Some("extra".into()),
-        };
-        let id = create_card(&scope, cloze("old")).await;
-
-        // Act
-
-        scope
-            .resolve::<dyn ElementContentService>()
-            .await
-            .update_cloze_text(id, "new".into())
-            .await
-            .unwrap();
-
-        // Assert
-
-        let repository = scope.resolve::<dyn CardRepository>().await;
-        let actual = repository.get_by_id(id).await.unwrap().content;
-        assert_eq!(cloze("new"), actual);
     }
 
     #[tokio::test]

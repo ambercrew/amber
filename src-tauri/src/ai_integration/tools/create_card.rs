@@ -1,79 +1,64 @@
-use std::sync::Arc;
-
 use rig::tool::{Tool, ToolContext};
 use schemars::schema_for;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use thiserror::Error;
-use uuid::Uuid;
 
-use crate::ai_integration::prompts::CREATE_CARD_DESCRIPTION;
 use crate::ai_integration::tools::app_tool::AppTool;
-use crate::ai_integration::tools::element_reference::element_reference;
-use crate::common::services::lexical_json_converter::{
-    LexicalJsonConverter, LexicalJsonConverterError,
-};
-use crate::elements::dto::create_card_dto::CreateCardDto;
-use crate::elements::dto::create_meta_dto::CreateMetaDto;
-use crate::elements::services::element_creation_service::{
-    ElementCreationError, ElementCreationService,
+use crate::ai_integration::tools::card_tool::{
+    CardCreator, CardOutput, CardToolError, card_approval_markdown, card_created_markdown,
+    validate_sides,
 };
 use crate::elements::value_objects::card_content::CardContent;
 use crate::elements::value_objects::element_id::ElementId;
-use crate::elements::value_objects::origin::Origin;
+
+const DESCRIPTION: &str = "\
+Creates a spaced-repetition card with a front (question) and a back (answer). \
+Use it for what a question tests best: a why, a how, a contrast, or an exact form \
+asked for by its purpose. For a term, name or number within a sentence, use \
+`create_cloze_card`. \
+Follow the card-writing guidelines in your instructions.
+
+**Card types** (a toolbox, not a quota — pick the one that best fits each idea, \
+and never put the type's name on the card):
+- Fact: a definition or property that needs a question to ask for it.
+- Relationship: how two concepts connect — actively look for these.
+- Process: a genuine sequence or workflow (not just a list), e.g. A → B → C.
+- Mechanism: why or how something produces an effect.
+- Contrast: distinguishing two concepts that are easily confused.
+- Reconstruction: regenerating a valuable multi-part argument or model from a \
+cue. Use sparingly.
+- Misconception: contrasting a genuinely plausible wrong model with the correct \
+one, e.g. \"Was X built for A or B?\" or \"Under what condition is Y true?\". \
+Don't default to yes/no questions whose answer is always \"No\", and never \
+invent straw-man misconceptions.";
 
 #[derive(Deserialize, Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct CreateCardArgs {
-    #[schemars(description = "The text shown on the front of the card (the question or prompt).")]
+    #[schemars(description = "The question, shown on the front of the card.")]
     pub front: String,
-    #[schemars(description = "The text shown on the back of the card (the answer)")]
+    #[schemars(description = "The answer, shown on the back of the card.")]
     pub back: String,
 }
 
-/// What the model and the approval card learn about the card that was created.
-#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreateCardOutput {
-    pub card_id: Uuid,
-}
-
-#[derive(Error, Debug)]
-pub enum CreateCardError {
-    #[error("Failed to create the card")]
-    Creation(#[from] ElementCreationError),
-    #[error("Failed to convert the card content")]
-    Conversion(#[from] LexicalJsonConverterError),
-}
-
 pub struct CreateCard {
-    element_creation_service: Arc<dyn ElementCreationService>,
-    lexical_json_converter: Arc<dyn LexicalJsonConverter>,
-    parent: Option<ElementId>,
+    creator: CardCreator,
 }
 
 impl CreateCard {
-    pub fn new(
-        element_creation_service: Arc<dyn ElementCreationService>,
-        lexical_json_converter: Arc<dyn LexicalJsonConverter>,
-        parent: Option<ElementId>,
-    ) -> Self {
-        Self {
-            element_creation_service,
-            lexical_json_converter,
-            parent,
-        }
+    pub(in crate::ai_integration) fn new(creator: CardCreator) -> Self {
+        Self { creator }
     }
 }
 
 impl Tool for CreateCard {
     const NAME: &'static str = "create_card";
 
-    type Error = CreateCardError;
+    type Error = CardToolError;
     type Args = CreateCardArgs;
-    type Output = CreateCardOutput;
+    type Output = CardOutput;
 
     fn description(&self) -> String {
-        CREATE_CARD_DESCRIPTION.to_string()
+        DESCRIPTION.to_string()
     }
 
     fn parameters(&self) -> Value {
@@ -86,32 +71,22 @@ impl Tool for CreateCard {
         args: Self::Args,
     ) -> Result<Self::Output, Self::Error> {
         let (front, back) = tokio::try_join!(
-            self.lexical_json_converter.convert_markdown(&args.front),
-            self.lexical_json_converter.convert_markdown(&args.back),
+            self.creator.to_lexical(&args.front),
+            self.creator.to_lexical(&args.back),
         )?;
-
-        let card_id = Uuid::new_v4();
-        let dto = CreateCardDto {
-            id: card_id,
-            meta: CreateMetaDto {
-                name: None,
-                parent: self.parent,
-                origin: Origin::Inherited,
-            },
-            content: CardContent::basic(front, back),
-        };
-
-        self.element_creation_service.create_card(dto).await?;
-
-        Ok(CreateCardOutput { card_id })
+        self.creator.create(CardContent::basic(front, back)).await
     }
 }
 
 impl AppTool for CreateCard {
     const REQUIRES_APPROVAL: bool = true;
 
+    fn validate(args: &Self::Args) -> Result<(), String> {
+        validate_sides(&args.front, &args.back)
+    }
+
     fn location(&self, _args: &Self::Args) -> Option<ElementId> {
-        self.parent
+        self.creator.parent()
     }
 
     fn approval_markdown(&self, args: &Self::Args) -> Option<String> {
@@ -119,23 +94,17 @@ impl AppTool for CreateCard {
     }
 
     fn approved_markdown(&self, _args: &Self::Args, output: &Self::Output) -> Option<String> {
-        Some(card_approved_markdown(output.card_id))
+        Some(card_created_markdown(output))
     }
-}
-
-/// The approval card for a new card: its two sides.
-pub(super) fn card_approval_markdown(front: &str, back: &str) -> String {
-    format!("**Front**\n\n{front}\n\n---\n\n**Back**\n\n{back}")
-}
-
-pub(super) fn card_approved_markdown(card_id: Uuid) -> String {
-    format!("Created {}", element_reference(ElementId::Card(card_id)))
 }
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::sync::Arc;
+
     use async_trait::async_trait;
     use injector::{injector::Injector, register_scope};
+    use uuid::Uuid;
 
     use crate::{
         bibliographical_sources::{
@@ -183,6 +152,14 @@ pub(super) mod tests {
         },
         test_utils::create_test_injector,
     };
+
+    use crate::ai_integration::tools::element_reference::element_reference;
+    use crate::common::services::lexical_json_converter::{
+        LexicalJsonConverter, LexicalJsonConverterError,
+    };
+    use crate::elements::dto::create_meta_dto::CreateMetaDto;
+    use crate::elements::services::element_creation_service::ElementCreationService;
+    use crate::elements::value_objects::origin::Origin;
 
     use super::*;
 
@@ -259,11 +236,11 @@ pub(super) mod tests {
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let element_creation_service = scope.resolve::<dyn ElementCreationService>().await;
-        let tool = CreateCard::new(
+        let tool = CreateCard::new(CardCreator::new(
             element_creation_service,
             Arc::new(EchoLexicalJsonConverter),
             None,
-        );
+        ));
 
         // Act
 
@@ -275,7 +252,11 @@ pub(super) mod tests {
         // Assert
 
         assert_eq!(
-            Some("**Front**\n\nQ\n\n---\n\n**Back**\n\nA".to_string()),
+            Some(
+                "**Front**\n\n<approval-field data-name=\"front\">Q</approval-field>\n\n---\n\n\
+                 **Back**\n\n<approval-field data-name=\"back\">A</approval-field>"
+                    .to_string()
+            ),
             actual
         );
     }
@@ -288,11 +269,11 @@ pub(super) mod tests {
         let scope = injector.start_scope();
         let element_creation_service = scope.resolve::<dyn ElementCreationService>().await;
         let parent = ElementId::Folder(Uuid::new_v4());
-        let tool = CreateCard::new(
+        let tool = CreateCard::new(CardCreator::new(
             element_creation_service,
             Arc::new(EchoLexicalJsonConverter),
             Some(parent),
-        );
+        ));
 
         // Act
 
@@ -313,11 +294,11 @@ pub(super) mod tests {
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let element_creation_service = scope.resolve::<dyn ElementCreationService>().await;
-        let tool = CreateCard::new(
+        let tool = CreateCard::new(CardCreator::new(
             element_creation_service,
             Arc::new(EchoLexicalJsonConverter),
             None,
-        );
+        ));
         let card_id = Uuid::new_v4();
 
         // Act
@@ -327,7 +308,7 @@ pub(super) mod tests {
                 front: "Q".to_string(),
                 back: "A".to_string(),
             },
-            &CreateCardOutput { card_id },
+            &CardOutput { card_id },
         );
 
         // Assert
@@ -350,11 +331,11 @@ pub(super) mod tests {
         let element_creation_service = scope.resolve::<dyn ElementCreationService>().await;
         let card_repository = scope.resolve::<dyn CardRepository>().await;
 
-        let tool = CreateCard::new(
+        let tool = CreateCard::new(CardCreator::new(
             element_creation_service,
             Arc::new(EchoLexicalJsonConverter),
             None,
-        );
+        ));
 
         // Act
 
@@ -425,11 +406,11 @@ pub(super) mod tests {
         let parent = folder_repository.get_all().await.unwrap().remove(0);
         let parent_id = parent.meta.element_id;
 
-        let tool = CreateCard::new(
+        let tool = CreateCard::new(CardCreator::new(
             element_creation_service,
             Arc::new(EchoLexicalJsonConverter),
             Some(parent_id),
-        );
+        ));
 
         // Act
 

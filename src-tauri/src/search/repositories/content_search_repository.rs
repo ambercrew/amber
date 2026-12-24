@@ -23,6 +23,10 @@ pub trait ContentSearchRepository: Send + Sync {
         case_sensitive: bool,
     ) -> Result<Vec<ContentPartRef>, RepositoryError>;
 
+    /// Live elements whose own name contains `query`, ignoring case, most recently modified first. Names taken
+    /// from the content are left out, as a search of the content finds those.
+    async fn find_named(&self, query: &str) -> Result<Vec<ElementId>, RepositoryError>;
+
     /// Whether the element has stored text to search;
     async fn has_text(&self, element_id: ElementId) -> Result<bool, RepositoryError>;
 

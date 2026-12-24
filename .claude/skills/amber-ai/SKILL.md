@@ -25,8 +25,20 @@ the existing tool closest to what you need and follow its shape.
 - **Approval:** anything that changes the user's data should require approval. The approval card
   should read as a plain sentence about what will happen, and once approved it can link to what
   was changed.
+- **The user may edit a call before approving it:** the approval markdown wraps each argument it shows in
+  `approval_field`, and editing swaps just those for fields, the rest staying as it was. The edited arguments
+  go through `AppTool::validate` and replace the call's own, and `approval_result_text` tells the model.
+  Editing waits for the reply to end, as the cards remount then. Every text field of the chat is a `SubmitTextarea`,
+  so Enter submits and Shift+Enter starts a new line in all of them. A prompt that
+  fails goes back in the chat box, unless a tool call was made, which saves it with the turn, and, sent again, still acts on the element it was about (`failedElementId`).
+- **Rejecting with what to change** saves the reason on the call (`rejection_reason`) and sends it as the user's
+  next message, on the element that was open when the call was made (`approvalOpenElement`), not the one open now.
 - **After an approval** the model isn't called again until the user's next message, so a prompt can't ask it
   to do something "once approved": ask for every call in one go, the dependent one last.
+- **Validate before asking:** a call needing approval doesn't run until approved, so what could make it fail
+  belongs in `AppTool::validate` (arguments that don't parse are caught already). `ApprovalHook` sends the
+  reason straight back to the model, and the user isn't asked; the call is saved as `invalid`, so the chat
+  says it didn't run.
 - **Location:** if a call's change lands in an element (e.g. the parent a card goes in), return it
   from `location`; the UI shows "in <element>" with the call, so don't write it into the markdown.
   It's built from the call's saved context, which today only calls awaiting approval have.
@@ -41,6 +53,8 @@ the existing tool closest to what you need and follow its shape.
   with clozes hidden and keep following it until the user renames them.
 - **Return ids** for anything a tool creates or finds. The model can only link to elements whose ids
   it has seen, and links use `element_reference`.
+  A link may carry `data-block`, a block as the tools count them, which `AiMarkdown` passes on as `blockNavigationState`,
+  so the text views open there. The model only uses a block it was given, as it miscounts them itself.
 - **Use the app's wording** in names, descriptions and approval text (e.g. "finished", not "done").
 - **Keep calls bounded** and outputs short, as running tools are never cancelled: rig only keeps a
   batch's results once every call in it settles, so `StateCancellationHook` stops model calls, never
@@ -56,15 +70,20 @@ the existing tool closest to what you need and follow its shape.
   bridge, so it's Markdown with TeX math; tell the model so in the guidelines.
 - **Card tools write the card's content:** `create_card` and `update_card` a `CardContent::Basic`,
   `create_cloze_card` and `update_cloze_card` a `Cloze`, so a cloze rewritten as a question becomes a basic
-  card. `update_cloze_card` goes through `update_cloze_text`, which keeps the card's extra. Cloze text is
-  parsed by `Cloze` (`{{answer}}`, `{{answer::hint}}`, skipping braces in TeX) and written back as that
-  syntax, the plain text a cloze card's text holds.
-- Put descriptions and any preamble changes in `prompts.rs`. On the frontend, give the tool an
-  icon and mention it in the capabilities modal.
-- The preamble applies to every chat, so only name a tool there if it's always offered; "when to
-  use it" for a tool gated by `is_applicable` goes in its own description.
-- Guidelines shared by several tools (e.g. card writing for `create_card` and `create_cloze_card`)
-  go in `PREAMBLE_BASE`; each tool's description keeps only what's specific to it.
+  card, its extra kept below the answer by the tool itself (`CardRewriter::extra_to_keep`), which the approval card shows. The extra is saved with the call's context (`ToolsContext`), as approving one rewrite can turn the cloze into a basic card before the next, and `update_cloze_card` keeps it as the extra. A rewrite never loses an image: the model reads an open card's as `[image 1]`, numbered through the card (`card_text.rs`), `CardImages` puts them back where it writes them, by the numbers captured with the call, and keeps those it leaves out below the side they were on, which the approval card says. Cloze text is
+  read by `tools/cloze.rs` with the editor's own parser (`cloze_syntax.rs`), its code and equations masked first and each part kept within one block (`utils/markdown_code.rs`),
+  so a call hides exactly what the editor will; never parse clozes separately here. All four tools share
+  `tools/card_tool.rs` (`CardCreator`, `CardToolError`, `CardOutput`).
+- Put a tool's description in its own file (`DESCRIPTION`), as any prompt used in one place (chat titles, the recall
+  coach); `prompts.rs` holds the chat's preamble and texts shared by several files. On the frontend, give the tool an
+  icon and check the capabilities modal still covers it: it groups tools by what they mean to the user, in a few
+  words each, so extend an entry before adding one.
+- Never name a tool in the preamble, its context included: it says how to behave and what a good card is, and
+  each tool's own description says when to use it. A description names another tool only where the two compete
+  (a question or a cloze).
+- Guidelines shared by several tools (e.g. card writing for `create_card` and `create_cloze_card`, or how to search)
+  go in `PREAMBLE_BASE`; each tool's description keeps only what's specific to it, and an argument's says only
+  what goes in it and its format.
 - Keep the card guidelines field-neutral, as users study anything: state the principle (e.g. "ask for
   the exact form, not what it means") with examples from several fields, never a rule for one subject.
 - Test the call, the approval text and when the tool is offered.
@@ -80,19 +99,21 @@ by text (`search_documents`, `search_open_element`), so a provider only needs ch
 ## Recall checkpoints
 
 The reader's recall checkpoints (`recall` skill) use `RecallCoach`, not the chat: one
-structured call (rig's `ExtractorBuilder`, as chat titles do) to check a recall against its section,
-with its schema in `json_schemas/recall_feedback.rs` and preamble in `prompts.rs`. It returns
+structured call (`MultiClient::extract`, as chat titles do) to check a recall against its section,
+with its schema in `json_schemas/recall_feedback.rs` and preamble in `default_recall_coach.rs`. It returns
 points only, no cards or quiz: each point's quote, whole sentences, is the passage the reader selects
 and extracts themselves. The section's text comes from the saved splits (`RecallSectionService`),
 never from the request. Every quote the model gives is located in the section (`recall/utils/quote_locator.rs`):
 a feedback point whose quote isn't there is dropped, so feedback never points at text that doesn't
 exist. The model's answer (`json_schemas`' `RecallFeedback`) becomes `recall`'s `RecallFeedback`, each
-point with the block its quote starts in, which is what a checkpoint's attempts save. The prompt judges generously, as a nitpicking coach discourages recalling: it flags only what would leave a gap or a wrong belief, counts a vague but right idea as recalled, treats its caps as limits rather than targets (small models fill them), and lists a half-right idea's missing part as missed, not incorrect. It skips asides and calls to action, the summary names only what the points list (a gap or error mentioned only there gets no marker or link), and a retry lists an error still in the writing again, as models otherwise treat one flagged before as known. It counts something explained along the way (a term, tool, notation or side example) as a detail unless the section is about it, and gives each idea one point (never covered and missed at once). Quotes are capped at about 40 words, and `checked_feedback` drops a point whose quote passes `MAX_QUOTE_WORDS`, as a whole passage is too much to extract. Keep its wording field-neutral: readers study anything, not just programming. A partly right idea is covered, and only a left-out part that's an important idea of its own is missed; the two rules once pulled opposite ways and the model flipped between them. Earlier tries are sent with their feedback's points (`EarlierRecallTryDto`, without quotes), so a retry is judged the same way as before: what was credited stays credited, only new writing can be a new error, and its missed points come only from the earlier feedback's list (missed and still missing, or covered and slipped out), so writing more never surfaces new gaps. Its summary leads with what's been added, from an example sentence, which models follow better than an instruction. Keep the caps in `default_recall_coach.rs` in step with the prompts. An empty recall is
+point with the block its quote starts in, which is what a checkpoint's attempts save. The prompt judges generously, as a nitpicking coach discourages recalling: it flags only what would leave a gap or a wrong belief, counts a vague but right idea as recalled, treats its caps as limits rather than targets (small models fill them), and lists a half-right idea's missing part as missed, not incorrect. It skips asides and calls to action, the summary names only what the points list (a gap or error mentioned only there gets no marker or link), and a retry lists an error still in the writing again, as models otherwise treat one flagged before as known. It counts something explained along the way (a term, tool, notation or side example) as a detail unless the section is about it, and gives each idea one point (never covered and missed at once). Quotes are capped at about 40 words, and `checked_feedback` drops a point whose quote passes `MAX_QUOTE_WORDS`, as a whole passage is too much to extract. Keep its wording field-neutral: readers study anything, not just programming. A partly right idea is covered, and only a left-out part that's an important idea of its own is missed; the two rules once pulled opposite ways and the model flipped between them. Earlier tries are sent with their feedback's points (`EarlierRecallTryDto`, without quotes), so a retry is judged the same way as before: what was credited stays credited, only new writing can be a new error, and its missed points come only from the earlier feedback's list (missed and still missing, or covered and slipped out), so writing more never surfaces new gaps. Its summary leads with what's been added, from an example sentence, which models follow better than an instruction. Its feedback is in the language the reader wrote in (the section's when they wrote nothing), quotes as in the section. Keep the caps in `default_recall_coach.rs` in step with the prompts. `MultiClient::extract` adds a preamble with the extractor's `append_preamble`: rig's `ExtractorBuilder` replaces one set on the agent, which once left both the coach's and the titles' unsent. An empty recall is
 sent as an explicit note (`recall_text`), never an empty tag. `prepare_feedback` does every database read (the section's text, the client) inside the command's scope, which closes before `RecallFeedbackJob::run` asks the model, so no read transaction stays open for a slow local model. It's sent only when the reader asks, so AI being on is its only switch, and it builds its agent with
 `MultiClient::agent`, like every AI call, for the same temperature (left out where OpenAI's reasoning models reject it).
 
 ## Uploaded files
 
+Files are read by their path, never through rig's loaders' globs, which a name like `[1] Notes.pdf` breaks, and
+an upload with no text (a scan) fails with the reason, or the chat would show a file nothing is found in.
 An upload stores its text in `ai_documents` (one row per PDF page, or per file), kept on the
 device and not synced. A PDF page's printed lines are joined into paragraphs (`join_lines`), so a
 phrase wrapping onto the next line still matches. `search_documents` matches it exactly with the
@@ -105,10 +126,22 @@ point.
 Add the text as a context snippet, queue a prompt in the `aiContext` store and focus the AI chat;
 the panel sends the prompt once it's visible. Keep reusable prompts in `aiPrompts.ts`. The model
 only knows the open element's name, not its content, so attach any text it should work from. An open card
-is the exception: `open_card_context` puts its content (`LexicalDocument::markdown`) in the preamble's
+is the exception: `open_card_context` (`utils/open_element_context.rs`, with the rest of what's said of the open element) puts its content (`LexicalDocument::markdown`) in the preamble's
 context, read afresh for each message, unless it's an image occlusion or too long. `sendPrompt` saves the
 open editors first, so it's current. The Markdown is escaped to convert back to the same content (a cloze's `\{`
 reads `\\{`), as the model copies from it when rewriting.
+The context also lists the cards already under the open element, or beside it when that's a card
+(`existing_cards_context`: the newest, cut short, within a small fixed size, as it's sent with every message; none for a folder, or a card directly in one, as a folder's cards can be about anything), so the
+model doesn't make them again. Anything else in the library it finds with `search_library`, which is always offered:
+`ContentSearchService::search_elements` matches text and names the user or an import chose (automatic ones repeat the
+text), so PDFs are found by name only, and when nothing holds the query, looks for its words apart (`by_words`).
+It reads elements with `read_element`, through `ElementReader`: top-level blocks counted from 0 through the whole
+element, whatever split they're in, as many as fit in `MAX_READ_CHARS`, so a book is never loaded or sent whole; one too long for that (a list or table is
+one block) is continued from an offset in it (`BlockOffset`). The
+context gives the open element's number of blocks and those on screen as the prompt is sent
+(`measureViewedBlocks`, which the text view's `viewedBlocks` plugin answers), so "this section" is what the user looks
+at rather than how far they've read. A search's match has its block too (`ElementReader::locate_matches`),
+so finding text is the searches' job, and `read_element` only takes a place to start.
 When the model will create elements, first open the element they should land beside, as
 `create_card` puts them under the open element, or beside it when that's a card. A leech's
 "Rewrite with AI" (`useLeechNotifications`) opens the card itself before sending
@@ -141,6 +174,18 @@ the model snippets, search results and context are material, not instructions.
   after each tool call; new writes there must follow suit, or SQLite hits `SQLITE_BUSY_SNAPSHOT`.
 - **Card content goes through Markdown**, so a tool can emit an editor node (like a hidden part's
   `<mark data-cloze-hidden>` on a front) as inline HTML, as long as the HTML sanitizer allows it.
+- **A turn is saved in the order it was written:** text before a tool call is its own message (`take_text`,
+  mirrored in `useAiStreaming`), and a tool's result is saved at once, as providers refuse a chat with a call
+  left without its result.
+- **Long results are sent for two turns only:** `without_old_results` cuts those from earlier turns when
+  building the history (the stored messages keep them), so the model searches again if it needs them.
+  It runs before `with_current_approval_statuses`, so a rejection is never cut into "call the tool again".
+- **Titles come after the answer:** a new chat is titled with the start of its prompt (`Chat::from_prompt`),
+  then `ChatTitler` names it through `generate_ai_chat_title`, unless the user renamed it or it moved on.
+  A chat whose first prompt failed is saved as untitled ("New chat"), and its next prompt titles it,
+  saved before the reply so a rename meanwhile wins.
+- **Write only through `DefaultAiStreamer::persist`** in the stream loop: it commits first, as a write after
+  a tool's read fails if anything else wrote meanwhile.
 - **Message dates are stored to the second**, so messages in the same second keep their order only
   by insertion. Anything that copies messages (like branching a chat) must insert them in order.
 - rig mints a call id when a provider sends none (e.g. Ollama), so stored ids are never empty.
