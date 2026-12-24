@@ -28,6 +28,8 @@ export interface ReaderCore {
 	navigate: Navigate;
 	/** `true` once the read point restore on open has landed; scrolling before then isn't the reader's. */
 	restoredRef: RefObject<boolean>;
+	/** Whether the text shows yet: it's hidden until the opening landing, and what's drawn outside the stack should be too. */
+	opened: boolean;
 	/** Viewport y where the visible text starts, below the header while it's shown. */
 	getViewportTop: () => number;
 	/** Where the reader is: the caret, the right-clicked block and the top visible block, for "set here" actions. */

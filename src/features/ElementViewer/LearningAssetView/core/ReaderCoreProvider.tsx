@@ -241,6 +241,7 @@ export default function ReaderCoreProvider({
 			getSplitBox,
 			navigate,
 			restoredRef,
+			opened,
 			getViewportTop,
 			anchors,
 			getViewPosition,
@@ -263,6 +264,7 @@ export default function ReaderCoreProvider({
 			getSplitBox,
 			navigate,
 			restoredRef,
+			opened,
 			getViewportTop,
 			anchors,
 			getViewPosition,
@@ -276,7 +278,6 @@ export default function ReaderCoreProvider({
 	);
 	const wiring = useMemo<SplitStackWiring>(
 		() => ({
-			opened,
 			contentWidth,
 			containerRef,
 			slotRef,
@@ -289,7 +290,6 @@ export default function ReaderCoreProvider({
 			onHighlightCreated,
 		}),
 		[
-			opened,
 			contentWidth,
 			containerRef,
 			slotRef,

@@ -115,7 +115,8 @@ editor, the text blur and the feedback.
   (`showHeadroom`), so Later and Next are at hand without a scroll that would move the read point. It
   lands below the header; the PDF view does the same with `goToPage`'s `opening`.
 - The stack is transparent until the opening landing is done (`opened` from `useSplitNavigator`), as the
-  asset's start would otherwise show for a moment before the jump. It's still laid out and measured.
+  asset's start would otherwise show for a moment before the jump. It's still laid out and measured. What a
+  plugin draws outside the stack, like the scrollbar ticks, hides itself until `useReaderCore().opened`.
 - On opening, only the initial split mounts; its neighbours follow a painted frame after the landing
   (or the start showing, without a read point), as building three editors at once held up the text. So
   don't expect a neighbour's content root right after `restoredRef` flips.

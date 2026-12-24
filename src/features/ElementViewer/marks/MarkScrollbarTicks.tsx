@@ -65,6 +65,8 @@ interface MarkScrollbarTicksProps {
 	trackBottom: string;
 	/** Animates inset changes to match a track that animates its own; omit for one that snaps. */
 	trackTransition?: string;
+	/** Keeps the ticks measured but unseen, until the text beside them shows. */
+	hidden?: boolean;
 	/** The read point shown in the reading, ticked in its own color; `null` when there is none. */
 	readPoint?: ReadingPosition | null;
 	/**
@@ -81,6 +83,7 @@ export default function MarkScrollbarTicks({
 	trackTop,
 	trackBottom,
 	trackTransition,
+	hidden = false,
 	readPoint,
 	landingScrollTopOf,
 }: MarkScrollbarTicksProps) {
@@ -172,6 +175,7 @@ export default function MarkScrollbarTicks({
 				pointerEvents: "none",
 				zIndex: 1,
 				transition: trackTransition,
+				visibility: hidden ? "hidden" : undefined,
 			}}>
 			{readPoint && readPointPosition !== null && (
 				<ScrollbarTick

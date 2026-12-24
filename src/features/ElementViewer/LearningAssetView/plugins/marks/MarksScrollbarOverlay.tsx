@@ -8,7 +8,7 @@ import { useDisplayedReadPoint } from "../../../readPoint/readPointContext";
 
 /** Ticks on the main scrollbar for each set mark and the read point. */
 export default function MarksScrollbarOverlay() {
-	const { scrollElement, splits, getContentRoot, getSplitBox } =
+	const { scrollElement, splits, opened, getContentRoot, getSplitBox } =
 		useReaderCore();
 	const readPoint = useDisplayedReadPoint();
 	const insets = useChromeInsets();
@@ -34,6 +34,7 @@ export default function MarksScrollbarOverlay() {
 			trackTop={insets.top}
 			trackBottom={insets.bottom}
 			trackTransition={insets.transition}
+			hidden={!opened}
 			readPoint={readPoint}
 			landingScrollTopOf={landingScrollTopOf}
 		/>
