@@ -110,7 +110,7 @@ describe("StudyScopeSettings", () => {
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: "Set filters" }),
+			screen.getByRole("button", { name: "Edit query" }),
 		).toBeInTheDocument();
 		expect(
 			screen.getByDisplayValue("Custom query: Name contains Rust"),
@@ -128,7 +128,7 @@ describe("StudyScopeSettings", () => {
 			screen.getByLabelText("Study scope", { selector: "input" }),
 		).toBeDisabled();
 		expect(
-			screen.getByRole("button", { name: "Set filters" }),
+			screen.getByRole("button", { name: "Edit query" }),
 		).toBeDisabled();
 	});
 

@@ -319,7 +319,7 @@ describe("GlobalSearchPanel", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Set filters" }));
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
 
 		// Assert
 
@@ -345,7 +345,7 @@ describe("GlobalSearchPanel", () => {
 		});
 		const user = userEvent.setup();
 		renderWithProviders(<GlobalSearchPanel />);
-		await user.click(screen.getByRole("button", { name: "Set filters" }));
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
 		const dialog = await screen.findByRole("dialog", { name: "Query" });
 		await user.click(
 			within(dialog).getByRole("button", {

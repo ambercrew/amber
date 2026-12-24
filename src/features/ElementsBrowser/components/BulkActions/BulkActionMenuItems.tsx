@@ -6,14 +6,15 @@ import {
 import {
 	AddIcon,
 	BibliographicalSourcePropertyIcon,
-	CardElementIcon,
 	DeleteIcon,
 	ELEMENT_STATUS_ICONS,
+	MoveToFolderIcon,
 	RemoveIcon,
 	RescheduleIcon,
 	ResetIcon,
 	SetPriorityIcon,
 	SetDueDateIcon,
+	SpreadDueDatesIcon,
 	StatusPropertyIcon,
 	StudyProfilePropertyIcon,
 	TagsPropertyIcon,
@@ -39,30 +40,25 @@ export default function BulkActionMenuItems({
 					</Menu.Sub.Item>
 				</Menu.Sub.Target>
 				<Menu.Sub.Dropdown>
-					<Menu.Sub position="right-start" shadow="md">
-						<Menu.Sub.Target>
-							<Menu.Sub.Item
-								leftSection={<CardElementIcon size={16} />}>
-								Cards
-							</Menu.Sub.Item>
-						</Menu.Sub.Target>
-						<Menu.Sub.Dropdown>
-							<Menu.Item
-								leftSection={<ResetIcon size={16} />}
-								onClick={() => onOpenModal("reset")}>
-								Reset repetitions
-							</Menu.Item>
-						</Menu.Sub.Dropdown>
-					</Menu.Sub>
 					<Menu.Item
 						leftSection={<SetDueDateIcon size={16} />}
 						onClick={() => onOpenModal("due")}>
 						Set due date
 					</Menu.Item>
 					<Menu.Item
+						leftSection={<SpreadDueDatesIcon size={16} />}
+						onClick={() => onOpenModal("spreadDue")}>
+						Spread due dates
+					</Menu.Item>
+					<Menu.Item
 						leftSection={<StudyProfilePropertyIcon size={16} />}
 						onClick={() => onOpenModal("profile")}>
 						Set study profile
+					</Menu.Item>
+					<Menu.Item
+						leftSection={<ResetIcon size={16} />}
+						onClick={() => onOpenModal("reset")}>
+						Reset card repetitions
 					</Menu.Item>
 				</Menu.Sub.Dropdown>
 			</Menu.Sub>
@@ -118,6 +114,11 @@ export default function BulkActionMenuItems({
 				leftSection={<BibliographicalSourcePropertyIcon size={16} />}
 				onClick={() => onOpenModal("source")}>
 				Set source
+			</Menu.Item>
+			<Menu.Item
+				leftSection={<MoveToFolderIcon size={16} />}
+				onClick={() => onOpenModal("move")}>
+				Move to folder
 			</Menu.Item>
 			<Menu.Item
 				color="red"

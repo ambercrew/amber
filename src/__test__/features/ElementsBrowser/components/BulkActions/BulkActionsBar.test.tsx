@@ -9,7 +9,12 @@ import {
 	setElementPriorities,
 } from "../../../../../api/elements/api/elementsApi";
 import { PRIORITY_CHANGED } from "../../../../../types/events/priorityChangedEvent";
-import { setElementsStatus } from "../../../../../api/study/api/studyApi";
+import {
+	previewDueSpread,
+	setElementsStatus,
+	spreadDueDates,
+	undoDueSpread,
+} from "../../../../../api/study/api/studyApi";
 import { StudyProfileDto } from "../../../../../api/study/dto/studyProfileDto";
 import { BibliographicalSourceResponseDto } from "../../../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { SearchElementResultDto } from "../../../../../api/search/dto/searchElementResultDto";
@@ -18,6 +23,7 @@ import { renderWithProviders } from "../../../../test-utils/renderWithProviders"
 
 vi.mock(import("../../../../../api/study/api/studyApi"));
 vi.mock(import("../../../../../api/elements/api/elementsApi"));
+vi.mock(import("../../../../../api/trash/api/trashApi"));
 
 const ELEMENT_ID: ElementId = { type: "learningAsset", id: "asset-1" };
 
@@ -114,6 +120,8 @@ async function openSubmenu(name: string) {
 describe("BulkActionsBar", () => {
 	beforeEach(() => {
 		vi.mocked(setElementsStatus).mockResolvedValue(1);
+		// They outlive a test, and only so many show at once.
+		notifications.clean();
 	});
 
 	it("Should say to select rows and open no menu when nothing is selected", async () => {
@@ -157,7 +165,7 @@ describe("BulkActionsBar", () => {
 		expect(screen.getByRole("status")).toHaveTextContent("1 of 3 selected");
 	});
 
-	it("Should open the reset repetitions modal when Reset repetitions is clicked", async () => {
+	it("Should open the reset repetitions modal when Reset card repetitions is clicked", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -167,8 +175,7 @@ describe("BulkActionsBar", () => {
 
 		await openActionsMenu(user);
 		await openSubmenu("Reschedule");
-		await openSubmenu("Cards");
-		fireEvent.click(await screen.findByText("Reset repetitions"));
+		fireEvent.click(await screen.findByText("Reset card repetitions"));
 
 		// Assert
 
@@ -291,6 +298,23 @@ describe("BulkActionsBar", () => {
 		).toBeInTheDocument();
 	});
 
+	it("Should clear the selection when the elements are deleted", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onClearSelection } = render();
+		await openActionsMenu(user);
+		await user.click(await screen.findByText("Delete elements"));
+
+		// Act
+
+		await user.click(await screen.findByRole("button", { name: "Delete" }));
+
+		// Assert
+
+		await waitFor(() => expect(onClearSelection).toHaveBeenCalledOnce());
+	});
+
 	it("Should say how many elements were skipped when Finished doesn't apply to all of them", async () => {
 		// Arrange
 
@@ -326,7 +350,7 @@ describe("BulkActionsBar", () => {
 		["Suspended", "suspended"],
 		["Finished", "finished"],
 	])(
-		"Should set the status and clear the selection when %s is clicked",
+		"Should set the status and keep the selection when %s is clicked",
 		async (label, status) => {
 			// Arrange
 
@@ -348,10 +372,46 @@ describe("BulkActionsBar", () => {
 					status,
 				),
 			);
-			await waitFor(() => expect(onClearSelection).toHaveBeenCalled());
-			expect(onActionComplete).toHaveBeenCalled();
+			await waitFor(() => expect(onActionComplete).toHaveBeenCalled());
+			expect(onClearSelection).not.toHaveBeenCalled();
 		},
 	);
+
+	it("Should put the old due dates back when a spread is undone", async () => {
+		// Arrange
+
+		const spreadDues = [
+			{
+				elementId: ELEMENT_ID,
+				previous: "2026-01-01T00:00:00.000Z",
+				spread: "2026-01-08T00:00:00.000Z",
+			},
+		];
+		vi.mocked(previewDueSpread).mockResolvedValue({
+			count: 1,
+			skipped: 0,
+			leastPerDay: 0,
+			mostPerDay: 1,
+		});
+		vi.mocked(spreadDueDates).mockResolvedValue(spreadDues);
+		vi.mocked(undoDueSpread).mockResolvedValue(undefined);
+		const user = userEvent.setup();
+		render();
+		await openActionsMenu(user);
+		await openSubmenu("Reschedule");
+		fireEvent.click(await screen.findByText("Spread due dates"));
+		const spread = await screen.findByRole("button", { name: "Spread" });
+		await waitFor(() => expect(spread).toBeEnabled());
+
+		// Act
+
+		await user.click(spread);
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+		// Assert
+
+		expect(undoDueSpread).toHaveBeenCalledExactlyOnceWith(spreadDues);
+	});
 
 	it("Should save the new priorities and put the old ones back when undone", async () => {
 		// Arrange
@@ -400,7 +460,7 @@ describe("BulkActionsBar", () => {
 		expect(setElementPriorities).toHaveBeenCalledExactlyOnceWith({
 			placements: [{ elementId: ELEMENT_ID, position: 82 }],
 		});
-		expect(onClearSelection).toHaveBeenCalledOnce();
+		expect(onClearSelection).not.toHaveBeenCalled();
 		await waitFor(() => expect(onPriorityChanged).toHaveBeenCalledTimes(2));
 		window.removeEventListener(PRIORITY_CHANGED, onPriorityChanged);
 	});

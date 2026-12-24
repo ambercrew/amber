@@ -44,7 +44,7 @@ export default function ResultsContextMenu({
 		elements: target.elements,
 		profiles,
 		sources,
-		onDone: () => {
+		onDeleted: () => {
 			if (target.isSelection) onClearSelection();
 		},
 		onActionComplete,

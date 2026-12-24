@@ -438,6 +438,33 @@ impl MetaRepository for SqliteMetaRepository {
             .collect())
     }
 
+    async fn filter_active_by_priority(
+        &self,
+        ids: &[ElementId],
+    ) -> Result<Vec<ElementId>, RepositoryError> {
+        let ids = ids_json(ids.iter().map(|id| id.id()));
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+        let rows = sqlx::query!(
+            r#"SELECT m.element_id as "element_id: uuid::fmt::Hyphenated", m.element_type
+               FROM meta m
+               LEFT JOIN learning_asset_reviews lar ON lar.element_id = m.element_id
+               WHERE m.element_id IN (SELECT value FROM json_each($1))
+                 AND m.trashed_at IS NULL
+                 AND m.suspended = 0
+                 AND m.element_type != 'folder'
+                 AND lar.finished_at IS NULL
+               ORDER BY m.priority"#,
+            ids
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.element_id.into_uuid(), row.element_type).into_element_id())
+            .collect())
+    }
+
     async fn unsuspend_finished(&self) -> Result<u64, RepositoryError> {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();

@@ -37,7 +37,8 @@ import { PRIORITY_CHANGED } from "../../../types/events/priorityChangedEvent";
 import { useChromeSpace } from "../../../hooks/useChromeSpace";
 import { SearchResultColumn } from "../../../components/SearchResultsTable/searchResultColumns";
 import { useTableFillsPage } from "../hooks/useTableFillsPage";
-import { useClearSelectionHotkey } from "../hooks/useClearSelectionHotkey";
+import { useSelectionHotkeys } from "../hooks/useSelectionHotkeys";
+import { useElementChangesRefresh } from "../hooks/useElementChangesRefresh";
 import { useBrowserScroll } from "../hooks/useBrowserScroll";
 import StudyResultsMenuItem from "./StudyResultsMenuItem";
 import BulkActionsBar from "./BulkActions/BulkActionsBar";
@@ -109,6 +110,7 @@ export default function ElementsBrowser() {
 	// Exactly what the main content leaves, so only the table scrolls.
 	const pageHeight = `calc(100dvh - ${chromeSpace.header} - ${chromeSpace.footer} - 2 * var(--app-shell-padding))`;
 	useWindowEvent(PRIORITY_CHANGED, () => void runSearch());
+	useElementChangesRefresh(() => void runSearch());
 
 	useEffect(() => {
 		saveBrowserSearch({ filters, sort, columns, loadedSavedQueryId });
@@ -135,12 +137,27 @@ export default function ElementsBrowser() {
 	const selectedIds = storedSelectedIds.filter(id =>
 		resultKeys.has(elementKey(id)),
 	);
+	// Really deselected, or they'd come back ticked on matching again.
+	const forgetDroppedRows = useEffectEvent(() => {
+		if (loaded && selectedIds.length < storedSelectedIds.length)
+			dispatch(browserSelectionChanged(selectedIds));
+	});
+	useEffect(() => forgetDroppedRows(), [loaded, results]);
 	const selectedKeys = new Set(selectedIds.map(elementKey));
 	const selectedResults = results.filter(r =>
 		selectedKeys.has(elementKey(r)),
 	);
 	const browserRef = useRef<HTMLDivElement>(null);
-	useClearSelectionHotkey(browserRef, selectedIds.length > 0, clearSelection);
+	useSelectionHotkeys(browserRef, {
+		hasSelection: selectedIds.length > 0,
+		onClear: clearSelection,
+		onSelectAll: () =>
+			dispatch(
+				browserSelectionChanged(
+					results.map(({ type, id }) => ({ type, id })),
+				),
+			),
+	});
 	const profileNames = new Map(profiles.map(({ id, name }) => [id, name]));
 	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
 

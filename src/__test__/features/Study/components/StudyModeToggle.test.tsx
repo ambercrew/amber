@@ -93,9 +93,11 @@ describe("StudyModeToggle", () => {
 
 		// Assert
 
-		expect(
-			await screen.findByTestId(LOCATION_DISPLAY_TEST_ID),
-		).toHaveTextContent("/card/card-1");
+		await vi.waitFor(() =>
+			expect(
+				screen.getByTestId(LOCATION_DISPLAY_TEST_ID),
+			).toHaveTextContent("/card/card-1"),
+		);
 		expect(screen.getByRole("switch")).toBeChecked();
 	});
 

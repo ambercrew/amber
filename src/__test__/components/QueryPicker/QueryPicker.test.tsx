@@ -68,7 +68,7 @@ describe("QueryPicker", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Set filters" }));
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
 
 		// Assert
 
@@ -90,7 +90,7 @@ describe("QueryPicker", () => {
 			type: "savedQuery",
 			savedQueryId: RUST.id,
 		});
-		await user.click(screen.getByRole("button", { name: "Set filters" }));
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
 		const dialog = await screen.findByRole("dialog", { name: /^Query/ });
 		await waitFor(() =>
 			expect(
@@ -120,7 +120,7 @@ describe("QueryPicker", () => {
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: "Set filters" }),
+			screen.getByRole("button", { name: "Edit query" }),
 		).toBeInTheDocument();
 	});
 });

@@ -44,6 +44,9 @@ impl SearchRepository for SqliteSearchRepository {
         let mut query_builder = filtered_query(filters, &content_matches, sort_join(sort.column));
 
         query_builder.push(" ORDER BY ");
+        if sort.column == SearchSortColumn::NameMatch {
+            push_name_match_rank(&mut query_builder, filters);
+        }
         query_builder.push(order_by_clause(sort));
 
         // The priority filter runs in memory below, so a SQL LIMIT would cut
@@ -339,6 +342,8 @@ fn order_by_clause(sort: SearchSort) -> String {
         SortDirection::Desc => "DESC",
     };
     match sort.column {
+        // Best matches come first through `push_name_match_rank`, whatever the direction.
+        SearchSortColumn::NameMatch => "m.priority".into(),
         SearchSortColumn::Priority => format!("m.priority {direction}"),
         SearchSortColumn::Name => format!("m.name COLLATE NOCASE {direction}, m.priority"),
         // Alphabetical by the label the UI shows: Card, Extract, Folder, Learning Asset.
@@ -358,6 +363,25 @@ fn order_by_clause(sort: SearchSort) -> String {
         SearchSortColumn::StudyProfile => nulls_last("sorted.name COLLATE NOCASE", direction),
         SearchSortColumn::Source => nulls_last("sorted.title COLLATE NOCASE", direction),
     }
+}
+
+/// Puts names equal to the searched text first, then those starting with it.
+fn push_name_match_rank(query_builder: &mut QueryBuilder<Sqlite>, filters: &[ElementFilter]) {
+    let searched = filters.iter().find_map(|filter| match filter {
+        ElementFilter::Name {
+            operator: StringFilterOperator::Contains,
+            value,
+            ..
+        } if !value.is_empty() => Some(escape_like(value)),
+        _ => None,
+    });
+    let Some(searched) = searched else { return };
+
+    query_builder.push("CASE WHEN LOWER(m.name) LIKE LOWER(");
+    query_builder.push_bind(searched.clone());
+    query_builder.push(") ESCAPE '\\' THEN 0 WHEN LOWER(m.name) LIKE LOWER(");
+    query_builder.push_bind(format!("{searched}%"));
+    query_builder.push(") ESCAPE '\\' THEN 1 ELSE 2 END, ");
 }
 
 /// Elements without a value go last in either direction.
@@ -3004,6 +3028,74 @@ mod tests {
 
         assert_eq!(vec!["apple", "Banana", "Cherry"], names(&ascending));
         assert_eq!(vec!["Cherry", "Banana", "apple"], names(&descending));
+    }
+
+    #[tokio::test]
+    async fn search_sort_by_name_match_puts_exact_then_prefix_matches_before_the_limit() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        let by_priority = ["My notes", "Old notes", "Notes on Rust", "Notes", "Other"];
+        for (name, priority) in by_priority.into_iter().zip(ascending_priorities(5)) {
+            folder_repository
+                .create(make_folder(name, priority))
+                .await
+                .unwrap();
+        }
+        let filters = vec![ElementFilter::Name {
+            id: Uuid::new_v4(),
+            operator: StringFilterOperator::Contains,
+            value: "notes".into(),
+        }];
+
+        // Act
+
+        let results = search_repository
+            .search(
+                &filters,
+                sort(SearchSortColumn::NameMatch, SortDirection::Asc),
+                Some(3),
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["Notes", "Notes on Rust", "My notes"], names(&results));
+    }
+
+    #[tokio::test]
+    async fn search_sort_by_name_match_without_a_name_orders_by_priority() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        for (name, priority) in ["B", "A"].into_iter().zip(ascending_priorities(2)) {
+            folder_repository
+                .create(make_folder(name, priority))
+                .await
+                .unwrap();
+        }
+
+        // Act
+
+        let results = search_repository
+            .search(
+                &[],
+                sort(SearchSortColumn::NameMatch, SortDirection::Asc),
+                None,
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["B", "A"], names(&results));
     }
 
     #[tokio::test]

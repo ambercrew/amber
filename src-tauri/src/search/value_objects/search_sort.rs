@@ -15,6 +15,8 @@ pub enum SearchSortColumn {
     Lapses,
     StudyProfile,
     Source,
+    /// How well the name matches the search's "name contains" filter, then priority, for pickers.
+    NameMatch,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -47,6 +49,7 @@ impl SearchSortColumn {
             SearchSortColumn::Lapses => "lapses",
             SearchSortColumn::StudyProfile => "studyProfile",
             SearchSortColumn::Source => "source",
+            SearchSortColumn::NameMatch => "nameMatch",
         }
     }
 
@@ -63,6 +66,7 @@ impl SearchSortColumn {
             "lapses" => Some(SearchSortColumn::Lapses),
             "studyProfile" => Some(SearchSortColumn::StudyProfile),
             "source" => Some(SearchSortColumn::Source),
+            "nameMatch" => Some(SearchSortColumn::NameMatch),
             _ => None,
         }
     }

@@ -1,11 +1,14 @@
+use std::collections::{HashMap, HashSet};
+use std::iter::successors;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use fractional_index::FractionalIndex;
 use injector_derive::ScopeInjectable;
+use uuid::Uuid;
 
 use crate::elements::dto::move_element_dto::{
-    DropPosition, MoveElementRequestDto, MoveElementResponseDto,
+    DropPosition, MoveElementRequestDto, MoveElementResponseDto, MoveElementsBulkResponseDto,
 };
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::services::element_index_service::ElementIndexService;
@@ -39,6 +42,70 @@ impl ElementMoveService for DefaultElementMoveService {
             other => other,
         }
     }
+
+    async fn move_many(
+        &self,
+        element_ids: &[ElementId],
+        target: Option<ElementId>,
+    ) -> Result<MoveElementsBulkResponseDto, ElementMoveError> {
+        let parents: HashMap<Uuid, Option<Uuid>> = self
+            .meta_repository
+            .get_tree_entries()
+            .await?
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.element_id.id(),
+                    entry.parent.map(|parent| parent.id()),
+                )
+            })
+            .collect();
+        let target_uuid = target.map(|target| target.id());
+        if target_uuid.is_some_and(|id| !parents.contains_key(&id)) {
+            return Err(ElementMoveError::TargetMissing);
+        }
+
+        let holding_target: HashSet<Uuid> = target_uuid
+            .into_iter()
+            .chain(
+                target_uuid
+                    .into_iter()
+                    .flat_map(|id| ancestors(&parents, id)),
+            )
+            .collect();
+        let mut selected = HashSet::new();
+        let (refused, movable): (Vec<ElementId>, Vec<ElementId>) = element_ids
+            .iter()
+            .filter(|id| parents.contains_key(&id.id()) && selected.insert(id.id()))
+            .partition(|id| holding_target.contains(&id.id()));
+
+        let mut position = self.index_service.get_new_last_index(target).await?;
+        let mut moved = 0;
+        for id in movable {
+            let uuid = id.id();
+            // Also inside a refused one, which would otherwise be emptied into the target.
+            let inside_another =
+                ancestors(&parents, uuid).any(|ancestor| selected.contains(&ancestor));
+            if inside_another || parents[&uuid] == target_uuid {
+                continue;
+            }
+            self.meta_repository
+                .move_to(id, target, position.clone())
+                .await?;
+            position = FractionalIndex::new_after(&position);
+            moved += 1;
+        }
+        Ok(MoveElementsBulkResponseDto {
+            moved,
+            refused: refused.len(),
+        })
+    }
+}
+
+/// The parent of `id`, its parent and so on, ending even if a sync left a loop.
+fn ancestors(parents: &HashMap<Uuid, Option<Uuid>>, id: Uuid) -> impl Iterator<Item = Uuid> {
+    let parent_of = |id: &Uuid| parents.get(id).copied().flatten();
+    successors(parent_of(&id), parent_of).take(parents.len())
 }
 
 impl DefaultElementMoveService {
@@ -101,7 +168,6 @@ mod tests {
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
-    use uuid::Uuid;
 
     use crate::{
         elements::{
@@ -513,5 +579,157 @@ mod tests {
         let second_meta = meta_repo.get_by_id(second_id.id()).await.unwrap();
         assert_eq!(None, third_meta.parent);
         assert!(third_meta.position < second_meta.position);
+    }
+
+    /// A folder per name, each at the top level or in the folder at that index.
+    async fn create_folders(
+        scope: &injector::injector_scope::InjectorScope<'_>,
+        parents: &[Option<usize>],
+    ) -> Vec<ElementId> {
+        let repository = scope.resolve::<dyn FolderRepository>().await;
+        let mut position = FractionalIndex::default();
+        let mut ids: Vec<ElementId> = Vec::new();
+        for parent in parents {
+            let folder = make_folder(parent.map(|index| ids[index]), position.clone());
+            ids.push(folder.meta.element_id);
+            repository.create(folder).await.unwrap();
+            position = FractionalIndex::new_after(&position);
+        }
+        ids
+    }
+
+    #[tokio::test]
+    async fn move_many_nested_selection_keeps_inner_elements_where_they_are() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let ids = create_folders(&scope, &[None, None, Some(1), None]).await;
+        let [target, outer, inner, other] = ids[..] else {
+            unreachable!()
+        };
+        let service = scope.resolve::<dyn ElementMoveService>().await;
+
+        // Act
+
+        let actual = service
+            .move_many(&[other, inner, outer], Some(target))
+            .await
+            .unwrap();
+
+        // Assert
+
+        let repository = scope.resolve::<dyn MetaRepository>().await;
+        let children = repository.get_children_ordered(Some(target)).await.unwrap();
+        let children: Vec<ElementId> = children.iter().map(|meta| meta.element_id).collect();
+        assert_eq!(vec![other, outer], children);
+        let inner = repository.get_by_id(inner.id()).await.unwrap();
+        assert_eq!(Some(outer), inner.parent);
+        let expected = MoveElementsBulkResponseDto {
+            moved: 2,
+            refused: 0,
+        };
+        assert_eq!(expected, actual);
+    }
+
+    #[tokio::test]
+    async fn move_many_into_itself_or_a_descendant_is_refused() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let ids = create_folders(&scope, &[None, Some(0), None]).await;
+        let [outer, target, other] = ids[..] else {
+            unreachable!()
+        };
+        let service = scope.resolve::<dyn ElementMoveService>().await;
+
+        // Act
+
+        let actual = service
+            .move_many(&[outer, target, other], Some(target))
+            .await
+            .unwrap();
+
+        // Assert
+
+        let repository = scope.resolve::<dyn MetaRepository>().await;
+        let outer = repository.get_by_id(outer.id()).await.unwrap();
+        assert_eq!(None, outer.parent);
+        let expected = MoveElementsBulkResponseDto {
+            moved: 1,
+            refused: 2,
+        };
+        assert_eq!(expected, actual);
+    }
+
+    #[tokio::test]
+    async fn move_many_inside_a_refused_element_keeps_its_parent() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let ids = create_folders(&scope, &[None, Some(0), Some(0), Some(2)]).await;
+        let [outer, target, sibling, nested] = ids[..] else {
+            unreachable!()
+        };
+        let service = scope.resolve::<dyn ElementMoveService>().await;
+
+        // Act
+
+        let actual = service.move_many(&ids, Some(target)).await.unwrap();
+
+        // Assert
+
+        let repository = scope.resolve::<dyn MetaRepository>().await;
+        let sibling_meta = repository.get_by_id(sibling.id()).await.unwrap();
+        assert_eq!(Some(outer), sibling_meta.parent);
+        let nested_meta = repository.get_by_id(nested.id()).await.unwrap();
+        assert_eq!(Some(sibling), nested_meta.parent);
+        let expected = MoveElementsBulkResponseDto {
+            moved: 0,
+            refused: 2,
+        };
+        assert_eq!(expected, actual);
+    }
+
+    #[tokio::test]
+    async fn move_many_to_the_top_level_moves_only_those_not_there_yet() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let ids = create_folders(&scope, &[None, Some(0)]).await;
+        let service = scope.resolve::<dyn ElementMoveService>().await;
+
+        // Act
+
+        let actual = service.move_many(&ids, None).await.unwrap();
+        let inner_alone = service.move_many(&ids[1..], None).await.unwrap();
+
+        // Assert
+
+        assert_eq!(0, actual.moved);
+        assert_eq!(1, inner_alone.moved);
+    }
+
+    #[tokio::test]
+    async fn move_many_missing_target_returns_an_error() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let ids = create_folders(&scope, &[None]).await;
+        let service = scope.resolve::<dyn ElementMoveService>().await;
+
+        // Act
+
+        let actual = service
+            .move_many(&ids, Some(ElementId::Folder(Uuid::new_v4())))
+            .await;
+
+        // Assert
+
+        assert!(matches!(actual, Err(ElementMoveError::TargetMissing)));
     }
 }

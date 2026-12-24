@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as shortcuts from "../../config/shortcuts";
 import {
 	EDITOR_RESERVED_SHORTCUTS,
-	MODAL_REUSED_EDITOR_SHORTCUTS,
+	REUSED_EDITOR_SHORTCUTS,
 } from "../../config/shortcuts";
 
 describe("shortcuts", () => {
@@ -15,7 +15,7 @@ describe("shortcuts", () => {
 		const appShortcuts = Object.values(shortcuts).filter(
 			value =>
 				typeof value === "string" &&
-				!MODAL_REUSED_EDITOR_SHORTCUTS.includes(value),
+				!REUSED_EDITOR_SHORTCUTS.includes(value),
 		);
 
 		// Act

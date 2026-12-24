@@ -7,6 +7,10 @@ import { CreateFolderDto } from "../../../types/elements/createFolderDto";
 import { CreateLearningAssetDto } from "../../../types/elements/createLearningAssetDto";
 import { ElementId } from "../../../types/elements/elementId";
 import { MoveElementResponseDto } from "../dto/moveElementResponseDto";
+import {
+	MoveElementsBulkRequestDto,
+	MoveElementsBulkResponseDto,
+} from "../dto/moveElementsBulkDto";
 import { CardContent } from "../../../types/elements/cardContent";
 import { SetCardTypeDto } from "../../../types/elements/setCardTypeDto";
 import { UpdateCardDto } from "../../../types/elements/updateCardDto";
@@ -231,6 +235,12 @@ export function moveElement(
 	dto: MoveElementDto,
 ): Promise<MoveElementResponseDto> {
 	return invoke("move_element", { dto });
+}
+
+export function moveElementsBulk(
+	dto: MoveElementsBulkRequestDto,
+): Promise<MoveElementsBulkResponseDto> {
+	return invoke("move_elements_bulk", { dto });
 }
 
 export function updateElementTags(

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NumberInput, NumberInputProps } from "@mantine/core";
-import { parseNumberInput } from "../../../utils/parseNumberInput";
+import { parseNumberInput } from "../../utils/parseNumberInput";
 
 interface RequiredNumberInputProps extends Omit<
 	NumberInputProps,

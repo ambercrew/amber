@@ -107,7 +107,7 @@ export function matchesShortcut(shortcut: string, event: KeyboardEvent) {
 export const ModalHotkeysContext = createContext(false);
 
 // Modals' focus traps don't stop document listeners, so hotkeys behind one must skip themselves.
-function isModalOpen() {
+export function isModalOpen() {
 	return document.querySelector('[aria-modal="true"]') !== null;
 }
 

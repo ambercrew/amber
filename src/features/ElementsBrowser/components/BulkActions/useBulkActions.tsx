@@ -6,7 +6,12 @@ import {
 } from "../../../../api/elements/api/elementsApi";
 import { PriorityChangeDto } from "../../../../api/elements/dto/changeElementPrioritiesDto";
 import { PriorityPlacementDto } from "../../../../api/elements/dto/setElementPrioritiesRequestDto";
-import { setElementsStatus } from "../../../../api/study/api/studyApi";
+import {
+	setElementsStatus,
+	spreadDueDates,
+	undoDueSpread,
+} from "../../../../api/study/api/studyApi";
+import { SpreadDueDatesRequestDto } from "../../../../api/study/dto/dueSpreadDto";
 import { StudyProfileDto } from "../../../../api/study/dto/studyProfileDto";
 import { BibliographicalSourceResponseDto } from "../../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { SearchElementResultDto } from "../../../../api/search/dto/searchElementResultDto";
@@ -17,6 +22,8 @@ import { ElementStatus } from "../../../../types/study/elementStatus";
 import { BulkCallApi } from "./bulkCallApi";
 import ResetRepetitionsConfirmModal from "./modals/ResetRepetitionsConfirmModal";
 import SetDueDateModal from "./modals/SetDueDateModal";
+import SpreadDueDatesModal from "./modals/SpreadDueDatesModal";
+import MoveElementsModal from "./modals/MoveElementsModal";
 import SetPriorityModal from "./modals/SetPriorityModal";
 import SetStudyProfileModal from "./modals/SetStudyProfileModal";
 import AddTagModal from "./modals/AddTagModal";
@@ -25,16 +32,19 @@ import SetSourceModal from "./modals/SetSourceModal";
 import DeleteElementsConfirmModal from "./modals/DeleteElementsConfirmModal";
 import errorToString from "../../../../utils/errorToString";
 import { PRIORITY_CHANGED } from "../../../../types/events/priorityChangedEvent";
+import { showDueUndoNotification } from "./dueUndoNotification";
 import { showPriorityUndoNotification } from "./priorityUndoNotification";
 
 export type BulkActionModal =
 	| "reset"
 	| "due"
+	| "spreadDue"
 	| "profile"
 	| "priority"
 	| "addTag"
 	| "removeTag"
 	| "source"
+	| "move"
 	| "delete";
 
 function statusMessage(
@@ -53,13 +63,17 @@ function statusMessage(
 	return `${message} for ${applied} of ${total}; ${skipped} skipped (${reason})`;
 }
 
+function showError(error: unknown) {
+	notifications.show({ message: errorToString(error), color: "red" });
+}
+
 interface BulkActionsOptions {
 	elements: SearchElementResultDto[];
 	profiles: StudyProfileDto[];
 	sources: BibliographicalSourceResponseDto[];
-	/** Called once an action has gone through. */
-	onDone: () => void;
-	/** Called after `onDone` when the results need searching again; a priority change announces itself. */
+	/** Called once `elements` are deleted; other actions leave them selected, for the next one. */
+	onDeleted: () => void;
+	/** Called when the results need searching again; a priority change announces itself. */
 	onActionComplete: () => void;
 }
 
@@ -68,7 +82,7 @@ export function useBulkActions({
 	elements,
 	profiles,
 	sources,
-	onDone,
+	onDeleted,
 	onActionComplete,
 }: BulkActionsOptions) {
 	const elementIds = elements.map(({ type, id }) => ({ type, id }));
@@ -101,7 +115,6 @@ export function useBulkActions({
 	function handleSuccess(message: string) {
 		notifications.show({ message });
 		closeModal();
-		onDone();
 		onActionComplete();
 	}
 
@@ -111,6 +124,16 @@ export function useBulkActions({
 			handleSuccess(
 				statusMessage(status, label, applied, elementIds.length),
 			);
+		});
+	}
+
+	function handleSpreadDue(request: SpreadDueDatesRequestDto) {
+		void callApi(async () => {
+			const spreadDues = await spreadDueDates(request);
+			// The Browser searches again on its own, as the due dates changed.
+			showDueUndoNotification(spreadDues.length, () => {
+				undoDueSpread(spreadDues).catch(showError);
+			});
 		});
 	}
 
@@ -128,15 +151,9 @@ export function useBulkActions({
 			window.dispatchEvent(new Event(PRIORITY_CHANGED));
 			showPriorityUndoNotification(previous.length, () => {
 				// Shown directly, as the Browser may be closed by the time Undo is pressed.
-				undoPriorities(previous).catch(error =>
-					notifications.show({
-						message: errorToString(error),
-						color: "red",
-					}),
-				);
+				undoPriorities(previous).catch(showError);
 			});
 			closeModal();
-			onDone();
 		});
 	}
 
@@ -156,6 +173,12 @@ export function useBulkActions({
 				callApi={bulkCallApi}
 				onClose={closeModal}
 				onSuccess={() => handleSuccess("Due date updated")}
+			/>
+			<SpreadDueDatesModal
+				opened={openModal === "spreadDue"}
+				elementIds={elementIds}
+				onSpread={handleSpreadDue}
+				onClose={closeModal}
 			/>
 			<SetStudyProfileModal
 				opened={openModal === "profile"}
@@ -195,12 +218,22 @@ export function useBulkActions({
 				onClose={closeModal}
 				onSuccess={() => handleSuccess("Source updated")}
 			/>
+			<MoveElementsModal
+				opened={openModal === "move"}
+				elementIds={elementIds}
+				callApi={bulkCallApi}
+				onClose={closeModal}
+				onSuccess={handleSuccess}
+			/>
 			<DeleteElementsConfirmModal
 				opened={openModal === "delete"}
 				elementIds={elementIds}
 				callApi={bulkCallApi}
 				onClose={closeModal}
-				onSuccess={() => handleSuccess("Elements deleted")}
+				onSuccess={() => {
+					onDeleted();
+					handleSuccess("Elements deleted");
+				}}
 			/>
 		</Fragment>
 	);

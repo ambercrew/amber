@@ -187,7 +187,9 @@ use crate::elements::services::implementations::missing_content_post_sync_task::
 use crate::trash::services::implementations::trashed_subtree_post_sync_task::TrashedSubtreePostSyncTask;
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
 use crate::study::services::learning_asset_scheduling_service::LearningAssetSchedulingService;
+use crate::study::services::due_spreading_service::DueSpreadingService;
 use crate::study::services::element_status_service::ElementStatusService;
+use crate::study::services::implementations::default_due_spreading_service::DefaultDueSpreadingService;
 use crate::study::services::implementations::default_leech_service::DefaultLeechService;
 use crate::study::services::leech_service::LeechService;
 use crate::study::services::implementations::default_element_status_service::DefaultElementStatusService;
@@ -457,6 +459,11 @@ pub async fn create_injector<R: tauri::Runtime>(
         injector,
         dyn LearningAssetSchedulingService,
         DefaultLearningAssetSchedulingService
+    );
+    register_scope!(
+        injector,
+        dyn DueSpreadingService,
+        DefaultDueSpreadingService
     );
     register_scope!(
         injector,

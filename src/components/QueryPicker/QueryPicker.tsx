@@ -18,7 +18,7 @@ import QueryBuilderModal from "./QueryBuilderModal";
 import QuerySelect from "./QuerySelect";
 
 /**
- * A query dropdown with a button to set the filters yourself, starting from the current query, a
+ * A query dropdown with a button to edit the query yourself, starting from the current query, a
  * saved query included: the builder can save over it, as the Browser does.
  */
 export default function QueryPicker({
@@ -101,11 +101,11 @@ export default function QueryPicker({
 					flex={1}
 					miw={0}
 				/>
-				<AppTooltip label="Set filters">
+				<AppTooltip label="Edit query">
 					<ActionIcon
 						size="input-sm"
 						variant="default"
-						aria-label="Set filters"
+						aria-label="Edit query"
 						disabled={disabled}
 						onClick={handleOpen}>
 						<FilterIcon size={16} />

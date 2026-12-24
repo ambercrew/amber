@@ -6,7 +6,7 @@ import {
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import { parseNumberInput } from "../../../utils/parseNumberInput";
 import FilterOperatorSelect from "./FilterOperatorSelect";
-import RequiredNumberInput from "./RequiredNumberInput";
+import RequiredNumberInput from "../../RequiredNumberInput/RequiredNumberInput";
 import { rangeOperatorOptions } from "./rangeOperatorOptions";
 
 export default function LapsesFilterEditor({

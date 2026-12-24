@@ -218,4 +218,50 @@ describe("useElementSearch", () => {
 
 		expect(searchElements).toHaveBeenCalledTimes(searches + 1);
 	});
+
+	it("Should drop the error when a later search succeeds", async () => {
+		// Arrange
+
+		vi.mocked(searchElements).mockRejectedValue(new Error("Failed"));
+		const { result } = renderHook(() =>
+			useElementSearch(NO_FILTERS, DEFAULT_SEARCH_SORT, DEFAULT_COLUMNS),
+		);
+		await advance(50);
+		const failed = result.current.errorMessage;
+		vi.mocked(searchElements).mockResolvedValue([]);
+
+		// Act
+
+		await act(() => result.current.rerun());
+
+		// Assert
+
+		expect(failed).toContain("Failed");
+		expect(result.current.errorMessage).toBeNull();
+	});
+
+	it("Should show no error when an outdated search fails after a newer one succeeded", async () => {
+		// Arrange
+
+		const { result } = renderSearch(10);
+		await advance(50);
+		vi.mocked(searchElements).mockImplementationOnce(
+			() =>
+				new Promise((_, reject) =>
+					setTimeout(() => reject(new Error("Failed")), 100),
+				),
+		);
+
+		// Act
+
+		act(() => {
+			void result.current.rerun();
+			void result.current.rerun();
+		});
+		await advance(200);
+
+		// Assert
+
+		expect(result.current.errorMessage).toBeNull();
+	});
 });

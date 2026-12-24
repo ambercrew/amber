@@ -153,6 +153,16 @@ const CONTEXT_SECTIONS: ContextSection[] = [
 				description: "Go to mark",
 				join: "range",
 			},
+			{
+				shortcuts: [keys.SELECT_ALL_RESULTS_SHORTCUT],
+				description: "Select all results in the Browser",
+				outsideTextFields: true,
+			},
+			{
+				shortcuts: [keys.CLEAR_SELECTION_SHORTCUT],
+				description: "Clear the selection in the Browser",
+				outsideTextFields: true,
+			},
 		],
 	},
 	{

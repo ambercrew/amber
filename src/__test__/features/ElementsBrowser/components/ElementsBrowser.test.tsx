@@ -3,6 +3,9 @@ import { ElementsBrowserState } from "../../../../stores/elementsBrowser/element
 import { SEARCH_RESULT_DEFAULTS } from "../../../test-utils/searchResultDefaults";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
+import { listen } from "@tauri-apps/api/event";
+import { ELEMENTS_TRASHED_EVENT } from "../../../../api/trash/events/elementsTrashedEvent";
+import { setTree } from "../../../../stores/elements/elementsReducer";
 import userEvent from "@testing-library/user-event";
 import ElementsBrowser from "../../../../features/ElementsBrowser/components/ElementsBrowser";
 import { TagsFilter } from "../../../../api/savedQueries/dto/elementFilter";
@@ -304,6 +307,105 @@ describe("ElementsBrowser", () => {
 		// Assert
 
 		expect(checkbox).toBeChecked();
+	});
+
+	it("Should select every result when mod+A is pressed after ticking a row", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { store } = render();
+		await user.click(
+			await screen.findByLabelText("Select Intro to calculus"),
+		);
+
+		// Act
+
+		await user.keyboard("{Control>}a{/Control}");
+
+		// Assert
+
+		expect(store.getState().elementsBrowser.selectedIds).toEqual(
+			RESULTS.map(({ type, id }) => ({ type, id })),
+		);
+	});
+
+	it("Should leave mod+A to a text field when it is focused", async () => {
+		// Arrange
+
+		const { store } = render();
+		await screen.findByText("Intro to calculus");
+		const field = screen.getByRole("combobox", { name: "Saved query" });
+
+		// Act
+
+		const notPrevented = fireEvent.keyDown(field, {
+			key: "a",
+			ctrlKey: true,
+		});
+
+		// Assert
+
+		expect(notPrevented).toBe(true);
+		expect(store.getState().elementsBrowser.selectedIds).toEqual([]);
+	});
+
+	it.each(["the tree changes", "elements are trashed"])(
+		"Should search again when %s outside the Browser",
+		async change => {
+			// Arrange
+
+			const { store } = render();
+			await screen.findByText("Intro to calculus");
+			vi.mocked(searchElements).mockResolvedValue(RESULTS.slice(1));
+			const subscriptions = vi
+				.mocked(listen)
+				.mock.calls.filter(
+					([event]) => event === ELEMENTS_TRASHED_EVENT,
+				);
+			const [, notify] = subscriptions[subscriptions.length - 1];
+
+			// Act
+
+			act(() => {
+				if (change === "the tree changes") store.dispatch(setTree([]));
+				else
+					notify({
+						event: ELEMENTS_TRASHED_EVENT,
+						id: 1,
+						payload: { elementIds: [] },
+					});
+			});
+
+			// Assert
+
+			await waitFor(() =>
+				expect(
+					screen.queryByText("Intro to calculus"),
+				).not.toBeInTheDocument(),
+			);
+		},
+	);
+
+	it("Should deselect a row for good when it no longer matches", async () => {
+		// Arrange
+
+		const { store } = render({
+			selectedIds: RESULTS.map(({ type, id }) => ({ type, id })),
+		});
+		await screen.findByText("Intro to calculus");
+		vi.mocked(searchElements).mockResolvedValue(RESULTS.slice(1));
+
+		// Act
+
+		act(() => void store.dispatch(setTree([])));
+
+		// Assert
+
+		await waitFor(() =>
+			expect(store.getState().elementsBrowser.selectedIds).toEqual(
+				RESULTS.slice(1).map(({ type, id }) => ({ type, id })),
+			),
+		);
 	});
 
 	it("Should restore filters and selected rows from the store when mounted", async () => {

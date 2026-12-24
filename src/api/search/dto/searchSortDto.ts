@@ -18,3 +18,9 @@ export interface SearchSortDto {
 	column: SearchSortColumn;
 	direction: "asc" | "desc";
 }
+
+/** For pickers: names equal to the searched text, then those starting with it, then by priority. */
+export interface NameMatchSortDto {
+	column: "nameMatch";
+	direction: "asc";
+}

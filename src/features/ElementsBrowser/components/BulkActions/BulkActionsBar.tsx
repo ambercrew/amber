@@ -45,7 +45,7 @@ export default function BulkActionsBar({
 		elements: selectedResults,
 		profiles,
 		sources,
-		onDone: onClearSelection,
+		onDeleted: onClearSelection,
 		onActionComplete,
 	});
 	const hasSelection = selectedResults.length > 0;

@@ -1,6 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ResultsContextMenu from "../../../../../features/ElementsBrowser/components/BulkActions/ResultsContextMenu";
+import { trashElementsBulk } from "../../../../../api/trash/api/trashApi";
 import { setElementsStatus } from "../../../../../api/study/api/studyApi";
 import { useIsCoarsePointer } from "../../../../../hooks/useIsCoarsePointer";
 import { SearchElementResultDto } from "../../../../../api/search/dto/searchElementResultDto";
@@ -9,6 +10,7 @@ import { renderWithProviders } from "../../../../test-utils/renderWithProviders"
 
 vi.mock(import("../../../../../hooks/useIsCoarsePointer"));
 vi.mock(import("../../../../../api/study/api/studyApi"));
+vi.mock(import("../../../../../api/trash/api/trashApi"));
 vi.mock(import("../../../../../api/elements/api/elementsApi"));
 
 const RESULTS: SearchElementResultDto[] = ["One", "Two", "Three"].map(
@@ -61,12 +63,13 @@ describe("ResultsContextMenu", () => {
 	beforeEach(() => {
 		vi.mocked(useIsCoarsePointer).mockReturnValue(false);
 		vi.mocked(setElementsStatus).mockReset().mockResolvedValue(1);
+		vi.mocked(trashElementsBulk).mockReset().mockResolvedValue(undefined);
 	});
 
-	it("Should act on that row alone and keep the selection when the row isn't selected", async () => {
+	it("Should act on that row alone when the row isn't selected", async () => {
 		// Arrange
 
-		const { onClearSelection } = render([RESULTS[0], RESULTS[1]]);
+		render([RESULTS[0], RESULTS[1]]);
 		fireEvent.contextMenu(screen.getByText("Row Three"));
 
 		// Act
@@ -81,13 +84,12 @@ describe("ResultsContextMenu", () => {
 				"finished",
 			),
 		);
-		expect(onClearSelection).not.toHaveBeenCalled();
 	});
 
 	it("Should act on the whole selection when the row is part of it", async () => {
 		// Arrange
 
-		const { onClearSelection } = render([RESULTS[0], RESULTS[1]]);
+		render([RESULTS[0], RESULTS[1]]);
 		fireEvent.contextMenu(screen.getByText("Row Two"));
 		await screen.findByText("2 selected elements");
 
@@ -97,15 +99,48 @@ describe("ResultsContextMenu", () => {
 
 		// Assert
 
-		await vi.waitFor(() => expect(onClearSelection).toHaveBeenCalled());
-		expect(setElementsStatus).toHaveBeenCalledWith(
-			[
-				{ type: "extract", id: "extract-0" },
-				{ type: "extract", id: "extract-1" },
-			],
-			"finished",
+		await vi.waitFor(() =>
+			expect(setElementsStatus).toHaveBeenCalledWith(
+				[
+					{ type: "extract", id: "extract-0" },
+					{ type: "extract", id: "extract-1" },
+				],
+				"finished",
+			),
 		);
 	});
+
+	it.each([
+		["Row Two", true],
+		["Row Three", false],
+	])(
+		"Should clear the selection only when the deleted row is part of it (%s)",
+		async (row, cleared) => {
+			// Arrange
+
+			const { onClearSelection } = render([RESULTS[0], RESULTS[1]]);
+			fireEvent.contextMenu(screen.getByText(row));
+			fireEvent.click(await screen.findByText("Delete elements"));
+
+			// Act
+
+			await userEvent.click(
+				await screen.findByRole("button", { name: "Delete" }),
+			);
+
+			// Assert
+
+			await vi.waitFor(() =>
+				expect(trashElementsBulk).toHaveBeenCalled(),
+			);
+			await vi.waitFor(() =>
+				expect(
+					screen.queryByRole("button", { name: "Delete" }),
+				).not.toBeInTheDocument(),
+			);
+			expect(onClearSelection).toHaveBeenCalledTimes(cleared ? 1 : 0);
+		},
+	);
 
 	it("Should link to the element when a single row is right-clicked", async () => {
 		// Arrange

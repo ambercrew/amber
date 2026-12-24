@@ -41,7 +41,7 @@ export function useElementSearch(
 	} = {},
 ) {
 	const includeStudyProfile = columns.includes("studyProfile");
-	const { callApi, errorMessage } = useApi();
+	const { callApi, errorMessage, clearErrorMessage } = useApi();
 	const filledIn = allFilters.filter(filter => !isBlankFilter(filter));
 	const [keptFilters, setKeptFilters] = useState(filledIn);
 	// The same array while they say the same, so adding or removing a blank one doesn't search again.
@@ -70,22 +70,35 @@ export function useElementSearch(
 	const rerun = useCallback(() => {
 		if (!enabled) return Promise.resolve();
 		const searchId = ++latestSearchId.current;
-		return callApi(() => {
+		return callApi(async () => {
 			setSearching(true);
-			return searchElements({
-				filters: debouncedFilters,
-				sort,
-				...(includeStudyProfile && { includeStudyProfile }),
-			});
+			try {
+				return await searchElements({
+					filters: debouncedFilters,
+					sort,
+					...(includeStudyProfile && { includeStudyProfile }),
+				});
+			} catch (error) {
+				// A newer search's outcome is the one to show.
+				if (searchId === latestSearchId.current) throw error;
+			}
 		}).then(found => {
 			if (searchId !== latestSearchId.current) return;
 			setSearching(false);
 			setSearched({ filters: debouncedFilters, sort });
 			if (!found) return;
+			clearErrorMessage();
 			setResults(found);
 			setLoaded(true);
 		});
-	}, [enabled, callApi, debouncedFilters, sort, includeStudyProfile]);
+	}, [
+		enabled,
+		callApi,
+		clearErrorMessage,
+		debouncedFilters,
+		sort,
+		includeStudyProfile,
+	]);
 
 	useEffect(() => {
 		void rerun();

@@ -5,6 +5,7 @@ import {
 	ArrowLeftIcon,
 	ArrowLineUpIcon,
 	ArrowRightIcon,
+	ArrowSquareInIcon,
 	ArrowSquareOutIcon,
 	ArrowUUpLeftIcon,
 	ArrowUpIcon,
@@ -25,6 +26,7 @@ import {
 	BracketsSquareIcon,
 	BugIcon,
 	CalendarBlankIcon,
+	CalendarDotsIcon,
 	CalendarIcon,
 	CardsIcon,
 	CaretDownIcon,
@@ -215,6 +217,7 @@ export const RedoIcon = ArrowClockwiseIcon;
 export const ReloadIcon = ArrowClockwiseIcon;
 export const MoreActionsIcon = DotsThreeVerticalIcon;
 export const OpenIcon = ArrowSquareOutIcon;
+export const MoveToFolderIcon = ArrowSquareInIcon;
 export const ProceedIcon = ArrowRightIcon;
 export const SearchIcon = MagnifyingGlassIcon;
 export const MatchCaseIcon = TextAaIcon;
@@ -307,6 +310,7 @@ export const SetAsDefaultIcon = StarIcon;
 export const OptimizeIcon = MagicWandIcon;
 export const SetPriorityIcon = ArrowsDownUpIcon;
 export const SetDueDateIcon = CalendarBlankIcon;
+export const SpreadDueDatesIcon = CalendarDotsIcon;
 export const RescheduleIcon = CalendarIcon;
 export const StudyTimeIcon = TimerIcon;
 export const CardFrontIcon = QuestionIcon;

@@ -3,7 +3,7 @@ import { DateInput, DatePickerInput } from "@mantine/dates";
 import { DateFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
-import RequiredNumberInput from "./RequiredNumberInput";
+import RequiredNumberInput from "../../RequiredNumberInput/RequiredNumberInput";
 
 const todayOption = { value: "today", label: "today" };
 const operatorOptions = [

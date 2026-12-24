@@ -4,6 +4,12 @@ import { ElementId } from "../../../types/elements/elementId";
 import { Rating } from "../../../types/study/rating";
 import { CardReviewDto } from "../dto/cardReviewDto";
 import { CardSchedulingDto } from "../dto/cardSchedulingDto";
+import {
+	DueSpreadPlanResponseDto,
+	PreviewDueSpreadRequestDto,
+	SpreadDueDatesRequestDto,
+	SpreadDueDto,
+} from "../dto/dueSpreadDto";
 import { DueElementDto } from "../dto/dueElementDto";
 import { LearningAssetReviewDto } from "../dto/learningAssetReviewDto";
 import { RegisteredCardReviewDto } from "../dto/registeredCardReviewDto";
@@ -91,6 +97,24 @@ export function setElementDueBulk(
 	due: string,
 ): Promise<void> {
 	return invoke("set_element_due_bulk", { elementIds, due });
+}
+
+export function previewDueSpread(
+	dto: PreviewDueSpreadRequestDto,
+): Promise<DueSpreadPlanResponseDto> {
+	return invoke("preview_due_spread", { dto });
+}
+
+/** Returns what it changed, for `undoDueSpread`. */
+export function spreadDueDates(
+	dto: SpreadDueDatesRequestDto,
+): Promise<SpreadDueDto[]> {
+	return invoke("spread_due_dates", { dto });
+}
+
+/** Leaves alone the elements finished, graded or made due another day since the spread. */
+export function undoDueSpread(spreadDues: SpreadDueDto[]): Promise<void> {
+	return invoke("undo_due_spread", { dto: { spreadDues } });
 }
 
 export function getFuzzFactor(): Promise<number> {
