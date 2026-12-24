@@ -7,10 +7,10 @@ import {
 	type SerializedTextNode,
 	TextNode,
 } from "lexical";
-import { isEmptyHint } from "./clozeSyntax";
+import { ClozeTokenNode } from "./ClozeTokenNode";
 import styles from "./ClozeSyntax.module.css";
 
-/** What a run of a cloze's `{{answer::hint}}` text is: `open` is `{{` with any Anki number, and `escape` a `\\`
+/** What a run of a cloze's `{{answer::hint}}` text is: `open` is `{{`, `separator` a `::` or an Anki number, and `escape` a `\\`
  * making the `{`, `}`, `:` or `\\` after it text, in a cloze or not. */
 export type ClozePart =
 	"open" | "answer" | "separator" | "hint" | "close" | "escape";
@@ -80,45 +80,26 @@ export function $isClozePartNode(
 
 interface SerializedChild {
 	type: string;
-	text?: string;
 	part?: ClozePart;
 	children?: SerializedChild[];
+	/** A token's. */
+	answer?: SerializedChild[];
+	hint?: SerializedChild[];
 }
 
-const isPart = (node: SerializedChild | undefined, part: ClozePart) =>
-	node?.type === ClozePartNode.getType() && node.part === part;
-
-/** `children` without the `::...` the editor gave each cloze written without a hint. */
-function withoutEmptyHints(children: SerializedChild[]): SerializedChild[] {
-	const kept: SerializedChild[] = [];
-	for (let index = 0; index < children.length; index++) {
-		if (isPart(children[index], "separator")) {
-			let next = index + 1;
-			let hint = "";
-			while (isPart(children[next], "hint"))
-				hint += children[next++].text ?? "";
-			if (isEmptyHint(hint) && isPart(children[next], "close")) {
-				index = next - 1;
-				continue;
-			}
-		}
-		kept.push(children[index]);
-	}
-	return kept;
-}
-
-function toPlain(node: SerializedChild): SerializedChild {
-	if (node.children)
-		node.children = withoutEmptyHints(node.children).map(toPlain);
+function toPlain(node: SerializedChild): SerializedChild[] {
+	if (node.type === ClozeTokenNode.getType())
+		return [...(node.answer ?? []), ...(node.hint ?? [])].flatMap(toPlain);
+	if (node.children) node.children = node.children.flatMap(toPlain);
 	if (node.type === ClozePartNode.getType()) {
 		node.type = "text";
 		delete node.part;
 	}
-	return node;
+	return [node];
 }
 
-/** A cloze text's Lexical JSON as the plain syntax it is: its marked runs as text, and a hint not written
- * yet left out, as `{{answer}}` says the same. */
+/** A cloze text's Lexical JSON as the plain syntax it is: its marked runs, and its tokens while it's asked, as
+ * the text they stand for. */
 export function toPlainSyntax(json: string): string {
 	const state = JSON.parse(json) as { root: SerializedChild };
 	toPlain(state.root);

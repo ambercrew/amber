@@ -1,4 +1,5 @@
 import {
+	$copyNode,
 	$createTextNode,
 	$getSelection,
 	$isLineBreakNode,
@@ -16,14 +17,17 @@ import {
 	type ClozePart,
 } from "./ClozePartNode";
 import {
+	$createClozeTokenNode,
+	$isSelectionIn,
+	$serializeTree,
+} from "./ClozeTokenNode";
+import {
 	CLOSE,
 	type ClozeMatch,
-	EMPTY_HINT,
 	findClozes,
 	findEscapes,
-	HINT_SEPARATOR,
-	isEmptyHint,
 	OPAQUE,
+	OPEN,
 } from "./clozeSyntax";
 
 /** One child of a block, and where its text sits in the block's text. */
@@ -83,10 +87,18 @@ export function $blockText(block: ElementNode): { text: string; runs: Run[] } {
 
 /** The parts of a cloze, in order. */
 export function clozeSpans(match: ClozeMatch): PartSpan[] {
+	const openEnd = match.start + OPEN.length;
 	const spans: PartSpan[] = [
-		{ start: match.start, end: match.answerStart, part: "open" },
+		{ start: match.start, end: openEnd, part: "open" },
 		{ start: match.answerStart, end: match.answerEnd, part: "answer" },
 	];
+	// An Anki number shows only where the cloze is edited, as its `::` does.
+	if (openEnd < match.answerStart)
+		spans.push({
+			start: openEnd,
+			end: match.answerStart,
+			part: "separator",
+		});
 	if (match.hint)
 		spans.push(
 			{
@@ -108,7 +120,7 @@ export function clozeSpans(match: ClozeMatch): PartSpan[] {
 function $forEachPiece<S extends Span>(
 	block: ElementNode,
 	spans: S[],
-	fn: (node: TextNode, span: S | undefined) => void,
+	fn?: (node: TextNode, span: S | undefined) => void,
 ) {
 	const boundaries = spans.flatMap(span => [span.start, span.end]);
 	for (const run of $blockText(block).runs) {
@@ -122,7 +134,7 @@ function $forEachPiece<S extends Span>(
 			? node.splitText(...inside)
 			: [node]) {
 			const end = start + piece.getTextContentSize();
-			fn(
+			fn?.(
 				piece,
 				spans.find(span => start >= span.start && end <= span.end),
 			);
@@ -170,42 +182,8 @@ function $mark(node: TextNode, part: ClozePart | null) {
 	$replaceKeepingSelection(node, replacement);
 }
 
-/** Writes `text` at `offset` in the block's text, moving a caret after it along. */
-function $insertInBlock(block: ElementNode, offset: number, text: string) {
-	const run = $blockText(block).runs.find(
-		run => run.readable && run.start <= offset && offset < run.end,
-	);
-	if (!run) return;
-	const node = run.node as TextNode;
-	const at = offset - run.start;
-	const moved = $pointsOn(node).filter(point => point.offset > at);
-	const offsets = moved.map(point => point.offset + text.length);
-	node.spliceText(at, 0, text, false);
-	moved.forEach((point, index) =>
-		point.set(node.getKey(), offsets[index], "text"),
-	);
-}
-
-/** Gives each cloze written without a hint, or whose hint was cleared, the `...` to type one over, as only a
- * hint can be typed in while the card is asked. */
-function $fillHints(block: ElementNode) {
-	const matches = findClozes($blockText(block).text).reverse();
-	for (const match of matches) {
-		if (!match.hint)
-			$insertInBlock(
-				block,
-				match.end - CLOSE.length,
-				HINT_SEPARATOR + EMPTY_HINT,
-			);
-		else if (match.hint.start === match.hint.end)
-			$insertInBlock(block, match.hint.end, EMPTY_HINT);
-	}
-}
-
-/** Marks each run of the block's syntax as its part of a cloze, and all else as plain text; with `fillHints`,
- * first gives every cloze a hint to type in. */
-export function $markClozes(block: ElementNode, fillHints = false) {
-	if (fillHints) $fillHints(block);
+/** Marks each run of the block's syntax as its part of a cloze, and all else as plain text. */
+export function $markClozes(block: ElementNode) {
 	const { text } = $blockText(block);
 	// Escapes first, as one in a cloze is also in its part's span.
 	const escapes = findEscapes(text).map((start): PartSpan => ({
@@ -219,18 +197,77 @@ export function $markClozes(block: ElementNode, fillHints = false) {
 	);
 }
 
-/** Takes out the `::...` of each cloze whose hint is still empty, as giving it one wasn't the user's edit. */
-export function $dropEmptyHints(block: ElementNode) {
-	const { text } = $blockText(block);
-	const dropped = findClozes(text).flatMap(match =>
-		match.hint && isEmptyHint(text.slice(match.hint.start, match.hint.end))
-			? [{ start: match.answerEnd, end: match.hint.end }]
-			: [],
+/** Splits `node`'s ancestors up to `container` so it starts one of its children, which it returns. */
+function $startChildAt(node: LexicalNode, container: ElementNode): LexicalNode {
+	let current = node;
+	for (
+		let parent = current.getParentOrThrow();
+		!parent.is(container);
+		parent = current.getParentOrThrow()
+	) {
+		if (!current.getPreviousSibling()) {
+			current = parent;
+			continue;
+		}
+		const rest = $copyNode(parent);
+		parent.insertAfter(rest);
+		rest.append(current, ...current.getNextSiblings());
+		current = rest;
+	}
+	return current;
+}
+
+/** Replaces a cloze with a token holding it, keeping a caret in it after it. */
+function $tokenize(block: ElementNode, match: ClozeMatch) {
+	$forEachPiece(block, [
+		{ start: match.start, end: match.answerEnd },
+		{ start: match.answerEnd, end: match.end },
+	]);
+	const { runs } = $blockText(block);
+	const inside = runs.filter(
+		run => run.start >= match.start && run.end <= match.end,
 	);
-	if (dropped.length > 0)
-		$forEachPiece(block, dropped, (node, span) => {
-			if (span) node.remove();
-		});
+	const first = inside[0].node;
+	const hint = inside.find(run => run.start === match.answerEnd)!.node;
+	const next = runs[runs.indexOf(inside[inside.length - 1]) + 1]?.node;
+
+	// A highlight may start or end in the cloze, and is then split there.
+	const parent = first.getParentOrThrow();
+	const container = inside.every(run => parent.is(run.node.getParent()))
+		? parent
+		: block;
+	const after =
+		next && container.isParentOf(next)
+			? $startChildAt(next, container)
+			: null;
+	const hintStart = $startChildAt(hint, container);
+	const nodes = [$startChildAt(first, container)];
+	for (
+		let node = nodes[0].getNextSibling();
+		node && !node.is(after);
+		node = node.getNextSibling()
+	)
+		nodes.push(node);
+
+	const hintIndex = nodes.findIndex(node => node.is(hintStart));
+	const token = $createClozeTokenNode(
+		nodes.slice(0, hintIndex).map($serializeTree),
+		nodes.slice(hintIndex).map($serializeTree),
+	);
+	const hadCaret = $isSelectionIn(nodes);
+	nodes[0].insertBefore(token);
+	nodes.forEach(node => node.remove());
+	if (hadCaret) token.selectNext(0, 0);
+}
+
+/** Turns each of the block's clozes into a token. */
+export function $tokenizeClozes(block: ElementNode) {
+	// One at a time, as each moves the ones after it.
+	for (;;) {
+		const matches = findClozes($blockText(block).text);
+		if (matches.length === 0) return;
+		$tokenize(block, matches[0]);
+	}
 }
 
 /** Where `point` is in its block's text. */

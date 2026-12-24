@@ -51,47 +51,58 @@
 	display: none;
 }
 
-[data-answer-hidden] [data-cloze-part-hidden]:not(.cloze-open, .cloze-close) {
-	display: none;
+/* Folded, each pair of braces shows as the [ or ] drawn over it. They stay full-size text, only see-through and
+   pulled together, as the caret beside them is drawn at their height. The bracket isn't positioned, or it would
+   cover the caret. */
+:is(.cloze-open, .cloze-close)[data-cloze-folded] {
+	letter-spacing: -0.15em;
+	-webkit-text-fill-color: transparent;
 }
 
-@property --cloze-font-size {
-	syntax: "<length>";
-	inherits: true;
-	initial-value: 16px;
+.cloze-close[data-cloze-folded] {
+	padding-right: 0;
 }
 
-/* Resolved on the line, so the brackets standing in for the braces match its text. */
-:is(p, li, h1, h2, h3, h4, h5, h6, blockquote):has(.cloze-open) {
-	--cloze-font-size: 1em;
+:is(.cloze-open, .cloze-close)[data-cloze-folded]::before {
+	margin-inline-end: -0.3em;
+	letter-spacing: normal;
+	-webkit-text-fill-color: var(--cloze-color);
 }
 
-/* Asked or folded, the braces shrink to nothing, and their tint and rounded ends move to the [ ] drawn instead. */
-:is(.cloze-open, .cloze-close):is([data-cloze-folded], [data-answer-hidden] *) {
-	font-size: 0;
-	padding: 0;
-	background-color: transparent;
+/* The alt text after the slash tells a screen reader it's a cloze, which the brackets alone don't. */
+.cloze-open[data-cloze-folded]::before {
+	content: "[" / "cloze: ";
 }
 
-.cloze-open:is([data-cloze-folded], [data-answer-hidden] *)::before,
-.cloze-close:is([data-cloze-folded], [data-answer-hidden] *)::after {
+.cloze-close[data-cloze-folded]::before {
+	content: "]" / ", end of cloze";
+}
+
+/* A cloze while asked: [hint], one unit of the text, the hint edited in place. */
+.cloze-token {
+	padding: 0 0.2em;
+	border-radius: var(--mantine-radius-sm);
 	background-color: var(--cloze-bg);
-	font-size: var(--cloze-font-size);
+	color: var(--cloze-color);
+	font-weight: 700;
+	cursor: text;
 }
 
-[data-answer-hidden] .cloze-open::before {
+.cloze-token::before {
 	content: "[" / "hidden answer, hint: ";
 }
 
-/* The alt text after the slash tells a screen reader it's a gap, which the brackets alone don't. */
-.cloze-open:is([data-cloze-folded], [data-answer-hidden] *)::before {
-	content: "[" / "cloze: ";
-	padding-left: 0.2em;
-	border-radius: var(--mantine-radius-sm) 0 0 var(--mantine-radius-sm);
+.cloze-token::after {
+	content: "]" / ", end of cloze";
 }
 
-.cloze-close:is([data-cloze-folded], [data-answer-hidden] *)::after {
-	content: "]" / ", end of cloze";
-	padding-right: 0.2em;
-	border-radius: 0 var(--mantine-radius-sm) var(--mantine-radius-sm) 0;
+/* Inline-block, so a caret has a place in an empty one. */
+.cloze-token-hint {
+	display: inline-block;
+	max-width: 100%;
+	outline: none;
+}
+
+.cloze-token-hint:empty::before {
+	content: attr(data-placeholder);
 }

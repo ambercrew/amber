@@ -1,14 +1,15 @@
 import { Box } from "@mantine/core";
 import { ClozeSyntaxPlugin } from "../../../components/Editor/plugins/ClozePlugin/ClozeSyntaxPlugin";
 import { toPlainSyntax } from "../../../components/Editor/plugins/ClozePlugin/ClozePartNode";
+import { ANSWER_HIDDEN_ATTRIBUTE } from "../../../components/Editor/plugins/ClozePlugin/ClozeTokenNode";
 import { ClozeIcon } from "../../../config/icons";
 import { ClozeContent } from "../../../types/elements/cardContent";
 import { CardSideEditor } from "../components/CardSide";
 import { CardViewProps } from "./cardViewProps";
 import InPlaceCardView from "./InPlaceCardView";
 
-/** One text written with `{{answer::hint}}`, asked with its clozes showing their hints, only those editable,
- * and answered by showing them in place. */
+/** One text written with `{{answer::hint}}`, asked with each cloze a unit showing its hint, and
+ * answered by showing them in place. */
 export default function ClozeCardView(props: CardViewProps<ClozeContent>) {
 	const { content, onChange, answerHidden, ...editorProps } = props;
 
@@ -16,7 +17,11 @@ export default function ClozeCardView(props: CardViewProps<ClozeContent>) {
 		<InPlaceCardView {...props} icon={ClozeIcon}>
 			{findInPage => (
 				<>
-					<Box data-answer-hidden={answerHidden || undefined}>
+					<Box
+						{...{
+							[ANSWER_HIDDEN_ATTRIBUTE]:
+								answerHidden || undefined,
+						}}>
 						<CardSideEditor
 							{...editorProps}
 							editor="main"
