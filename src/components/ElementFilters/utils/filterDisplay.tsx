@@ -77,6 +77,18 @@ function describeDate(filter: DateFilter): FilterDisplay {
 			valueLabel: "",
 		};
 	}
+	if (filter.operator === "overdue") {
+		return { fieldLabel: "Overdue", operatorLabel: "", valueLabel: "" };
+	}
+	if (filter.operator === "todayOrOverdue") {
+		return { operatorLabel: "today or overdue", valueLabel: "" };
+	}
+	if (filter.operator === "moreThanDaysAgo") {
+		return {
+			operatorLabel: "more than",
+			valueLabel: `${filter.days ?? 0}d ago`,
+		};
+	}
 	if (filter.operator === "withinDays") {
 		return { operatorLabel: "within", valueLabel: `${filter.days ?? 0}d` };
 	}
@@ -115,7 +127,8 @@ export function describeFilter(
 	},
 ): FilterDisplay {
 	switch (filter.field) {
-		case "name": {
+		case "name":
+		case "content": {
 			return {
 				operatorLabel: stringOperatorLabels[filter.operator],
 				valueLabel: filter.value || "…",

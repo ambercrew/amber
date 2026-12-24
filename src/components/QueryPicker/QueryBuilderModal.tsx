@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { Alert, Button, Stack } from "@mantine/core";
+import { Alert, Button, Group, Stack } from "@mantine/core";
 import AppModal from "../AppModal/AppModal";
 import ModalActions from "../AppModal/ModalActions";
+import { COMPACT_SPACING } from "../FloatingMenuBar/floatingMenuBarItems";
 import ElementFilters from "../ElementFilters/ElementFilters";
 import SavedQuerySelector from "../SavedQuerySelector/SavedQuerySelector";
 import SearchResultsPanel from "../SearchResultsTable/SearchResultsPanel";
 import SearchResultsTable from "../SearchResultsTable/SearchResultsTable";
-import ResultCount from "../SearchResultsTable/ResultCount";
+import SecondaryText from "../SecondaryText/SecondaryText";
+import { resultCountText } from "../../utils/resultCountLabel";
+import ResultsLoader from "../SearchResultsTable/ResultsLoader";
 import ColumnsMenu from "../SearchResultsTable/ColumnsMenu";
 import { SearchResultColumn } from "../SearchResultsTable/searchResultColumns";
 import useAppSelector from "../../hooks/useAppSelector";
@@ -17,9 +20,8 @@ import { ElementScopeDto } from "../../api/savedQueries/dto/elementScopeDto";
 import { useElementSearch } from "../../hooks/useElementSearch";
 import { useFilterOptions } from "../../hooks/useFilterOptions";
 import { useSavedQueryList } from "../../hooks/useSavedQueryList";
-import { isSavedQueryEdited } from "../../utils/isSavedQueryEdited";
+import { queryScope } from "../../utils/queryScope";
 import { DEFAULT_SEARCH_SORT } from "../../utils/searchSort";
-import { resultCountLabel } from "../../utils/resultCountLabel";
 import { useRecentCustomQueries } from "./useRecentCustomQueries";
 
 /** In a window too short for this and the rest, the modal scrolls. */
@@ -77,18 +79,9 @@ export default function QueryBuilderModal({
 	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
 
 	function handleUse() {
-		// A saved query with unedited filters is used as itself (sort and columns don't affect a scope).
-		if (
-			loadedSavedQueryId &&
-			loadedFilters &&
-			!isSavedQueryEdited(filters, loadedFilters)
-		) {
-			onUse({ type: "savedQuery", savedQueryId: loadedSavedQueryId });
-		} else {
-			remember(filters);
-			// A query without filters matches everything.
-			onUse(filters.length > 0 ? { type: "custom", filters } : null);
-		}
+		const scope = queryScope(filters, loadedSavedQueryId, loadedFilters);
+		if (scope?.type === "custom") remember(scope.filters);
+		onUse(scope);
 		onClose();
 	}
 
@@ -96,7 +89,17 @@ export default function QueryBuilderModal({
 		<AppModal
 			opened={opened}
 			onClose={onClose}
-			title="Query"
+			title={
+				<Group component="span" gap={COMPACT_SPACING} wrap="nowrap">
+					Query
+					{loaded && (
+						<SecondaryText
+							{...resultCountText(results.length)}
+							loading={slow}
+						/>
+					)}
+				</Group>
+			}
 			size="80%"
 			fullHeight
 			fullScreenOnSmallScreen>
@@ -114,26 +117,24 @@ export default function QueryBuilderModal({
 				<SearchResultsPanel
 					flex={1}
 					mih={RESULTS_MIN_HEIGHT}
+					query={
+						<SavedQuerySelector
+							filters={filters}
+							onFiltersChange={setFilters}
+							sort={sort}
+							onSortChange={setSort}
+							columns={columns}
+							onColumnsChange={setColumns}
+							loadedSavedQueryId={loadedSavedQueryId}
+							onLoadedSavedQueryIdChange={setLoadedSavedQueryId}
+							loadedFilters={loadedFilters}
+							onLoadedFiltersChange={setLoadedFilters}
+							savedQueries={savedQueries}
+							onSavedQueriesChange={setSavedQueries}
+						/>
+					}
 					filters={
 						<ElementFilters
-							leading={
-								<SavedQuerySelector
-									filters={filters}
-									onFiltersChange={setFilters}
-									sort={sort}
-									onSortChange={setSort}
-									columns={columns}
-									onColumnsChange={setColumns}
-									loadedSavedQueryId={loadedSavedQueryId}
-									onLoadedSavedQueryIdChange={
-										setLoadedSavedQueryId
-									}
-									loadedFilters={loadedFilters}
-									onLoadedFiltersChange={setLoadedFilters}
-									savedQueries={savedQueries}
-									onSavedQueriesChange={setSavedQueries}
-								/>
-							}
 							filters={filters}
 							onChange={setFilters}
 							sources={sources}
@@ -141,17 +142,9 @@ export default function QueryBuilderModal({
 						/>
 					}
 					actions={
-						<>
-							<ResultCount
-								label={resultCountLabel(results.length)}
-								searching={slow}
-							/>
-							<ColumnsMenu
-								columns={columns}
-								onChange={setColumns}
-							/>
-						</>
+						<ColumnsMenu columns={columns} onChange={setColumns} />
 					}>
+					{!loaded && slow && <ResultsLoader />}
 					{loaded && (
 						<SearchResultsTable
 							results={results}

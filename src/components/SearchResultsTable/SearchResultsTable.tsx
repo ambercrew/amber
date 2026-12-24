@@ -130,7 +130,8 @@ export default function SearchResultsTable({
 	selection,
 }: SearchResultsTableProps) {
 	const selectedIds = selection?.selectedIds ?? NO_SELECTION;
-	const lastClickedIndexRef = useRef<number | null>(null);
+	// By key, as sorting or searching again moves the row.
+	const lastClickedKeyRef = useRef<string | null>(null);
 
 	if (results.length === 0) {
 		return (
@@ -172,8 +173,14 @@ export default function SearchResultsTable({
 		const key = elementKey(result);
 		const isSelected = selectedKeys.has(key);
 
-		if (shiftKey && lastClickedIndexRef.current !== null) {
-			const [start, end] = [lastClickedIndexRef.current, index].sort(
+		const lastClickedIndex = shiftKey
+			? results.findIndex(
+					r => elementKey(r) === lastClickedKeyRef.current,
+				)
+			: -1;
+
+		if (lastClickedIndex !== -1) {
+			const [start, end] = [lastClickedIndex, index].sort(
 				(a, b) => a - b,
 			);
 			const rangeKeys = new Set(
@@ -199,7 +206,7 @@ export default function SearchResultsTable({
 			]);
 		}
 
-		lastClickedIndexRef.current = index;
+		lastClickedKeyRef.current = key;
 	}
 
 	return (

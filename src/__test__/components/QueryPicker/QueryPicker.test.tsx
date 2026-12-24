@@ -72,7 +72,7 @@ describe("QueryPicker", () => {
 
 		// Assert
 
-		await screen.findByRole("dialog", { name: "Query" });
+		await screen.findByRole("dialog", { name: /^Query/ });
 		expect(getSavedQueryFilters).toHaveBeenCalledWith(RUST.id);
 		await waitFor(() =>
 			expect(searchElements).toHaveBeenCalledWith({
@@ -91,7 +91,7 @@ describe("QueryPicker", () => {
 			savedQueryId: RUST.id,
 		});
 		await user.click(screen.getByRole("button", { name: "Set filters" }));
-		const dialog = await screen.findByRole("dialog", { name: "Query" });
+		const dialog = await screen.findByRole("dialog", { name: /^Query/ });
 		await waitFor(() =>
 			expect(
 				within(dialog).getByRole("combobox", { name: "Saved query" }),

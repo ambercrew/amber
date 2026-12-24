@@ -73,6 +73,9 @@ export const selectChromeInsets = createSelector(
 		chromeInsets(headerShown, footerShown, SAFE_AREA_TOP, SAFE_AREA_BOTTOM),
 );
 
+export const selectHeaderSecondaryText = (state: RootState) =>
+	state.app.headerSecondaryText;
+
 export const selectReadPointSource = (state: RootState) =>
 	state.app.readPointSource?.source ?? null;
 

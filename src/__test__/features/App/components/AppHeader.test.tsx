@@ -4,6 +4,9 @@ import AppHeader from "../../../../features/App/components/AppHeader";
 import CommandPalette from "../../../../commands/CommandPalette";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import { AnyElementDto } from "../../../../api/elements/dto/anyElementDto";
+import { paths } from "../../../../paths";
+import { headerSecondaryTextChanged } from "../../../../stores/app/appReducer";
+import { setupStore } from "../../../../stores/store";
 import { getDueElements } from "../../../../api/study/api/studyApi";
 
 vi.mock(import("../../../../api/study/api/studyApi.ts"));
@@ -223,5 +226,27 @@ describe("AppHeader", () => {
 		expect(
 			screen.getByRole("button", { name: "Quick settings" }),
 		).toBeInTheDocument();
+	});
+
+	it("Should show the page's secondary text after its title when it has one", () => {
+		// Arrange
+
+		const store = setupStore(BASE_STATE);
+		store.dispatch(headerSecondaryTextChanged({ text: "725 results" }));
+
+		// Act
+
+		renderWithProviders(
+			<AppHeader onToggleSidebar={vi.fn()} onToggleAside={vi.fn()} />,
+			{
+				store,
+				memoryRouterProps: { initialEntries: [paths.browser()] },
+			},
+		);
+
+		// Assert
+
+		expect(screen.getByText("Browser")).toBeInTheDocument();
+		expect(screen.getByText("725 results")).toBeInTheDocument();
 	});
 });

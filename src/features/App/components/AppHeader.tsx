@@ -8,6 +8,8 @@ import {
 	TOGGLE_LEFT_SIDEBAR_SHORTCUT,
 	TOGGLE_RIGHT_SIDEBAR_SHORTCUT,
 } from "../../../config/shortcuts";
+import { selectHeaderSecondaryText } from "../../../stores/app/appSelectors";
+import SecondaryText from "../../../components/SecondaryText/SecondaryText";
 import StudyModeToggle from "../../Study/components/StudyModeToggle";
 import QuickSettings from "./QuickSettings";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
@@ -30,6 +32,7 @@ function AppHeader({ onToggleSidebar, onToggleAside }: AppHeaderProps) {
 	// from it to Home or the Browser.
 	let icon: ReactNode = null;
 	let name: string | null = null;
+	const secondaryText = useAppSelector(selectHeaderSecondaryText);
 
 	if (location.pathname === paths.browser()) {
 		icon = <BrowserIcon size={ICON_SIZE} />;
@@ -75,6 +78,7 @@ function AppHeader({ onToggleSidebar, onToggleAside }: AppHeaderProps) {
 							{icon}
 						</Box>
 						<Text truncate="end">{name}</Text>
+						{secondaryText && <SecondaryText {...secondaryText} />}
 					</Group>
 				)}
 			</Group>

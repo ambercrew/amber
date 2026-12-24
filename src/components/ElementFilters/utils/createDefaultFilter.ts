@@ -8,6 +8,7 @@ export function createDefaultFilter(field: ElementFilterField): ElementFilter {
 
 	switch (field) {
 		case "name":
+		case "content":
 			return { id, field, operator: "contains", value: "" };
 		case "tags":
 			return { id, field, operator: "isAnyOf", tags: [] };

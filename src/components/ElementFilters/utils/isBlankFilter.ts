@@ -1,9 +1,10 @@
 import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
 
-/** Whether a filter still lacks the value it needs, so it narrows nothing down. */
+/** Whether a filter still lacks the value it needs, so it narrows nothing down; in step with `ElementFilter::is_blank`. */
 export function isBlankFilter(filter: ElementFilter): boolean {
 	switch (filter.field) {
 		case "name":
+		case "content":
 			return filter.value.trim() === "";
 		case "tags":
 			return filter.tags.length === 0;

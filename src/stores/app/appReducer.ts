@@ -4,6 +4,7 @@ import { PriorityNeighborsResponseDto } from "../../api/elements/dto/priorityNei
 import { ReadPointSource } from "../../types/elements/readPointSource";
 import { MarkSlot } from "../../types/elements/learningAssetMark";
 import { ElementId } from "../../types/elements/elementId";
+import { SecondaryTextProps } from "../../components/SecondaryText/SecondaryText";
 
 /** A link for the Import modal to stage, and where to import it (`null` for the top level). */
 export interface ImportLinkRequest {
@@ -54,6 +55,8 @@ export interface AppState {
 		learningAssetId: string;
 		source: ReadPointSource;
 	} | null;
+	/** A detail the open page shows after its title in the header (`useHeaderSecondaryText`). */
+	headerSecondaryText: SecondaryTextProps | null;
 	/** Whether the main scroll area's headroom shows the header (and footer, while studying). */
 	mainScrollPinned: boolean;
 	/** Set by a view that scrolls its own container (the PDF view) to drive the header instead; null hands it back. */
@@ -88,6 +91,7 @@ const initialState: AppState = {
 	pendingFocus: null,
 	readPointSource: null,
 	openMarks: null,
+	headerSecondaryText: null,
 	mainScrollPinned: true,
 	headroomOverride: null,
 	pendingTreeReveal: null,
@@ -228,6 +232,12 @@ const appSlice = createSlice({
 			if (state.openMarks?.learningAssetId === action.payload)
 				state.openMarks = null;
 		},
+		headerSecondaryTextChanged: (
+			state,
+			action: PayloadAction<AppState["headerSecondaryText"]>,
+		) => {
+			state.headerSecondaryText = action.payload;
+		},
 		mainScrollPinnedChanged: (state, action: PayloadAction<boolean>) => {
 			state.mainScrollPinned = action.payload;
 		},
@@ -287,6 +297,7 @@ export const {
 	openMarksChanged,
 	openMarksCleared,
 	requestTreeReveal,
+	headerSecondaryTextChanged,
 	mainScrollPinnedChanged,
 	headroomOverrideSet,
 	treeRevealed,

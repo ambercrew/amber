@@ -2,6 +2,7 @@ import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
 import NameFilterEditor from "./editors/NameFilterEditor";
+import ContentFilterEditor from "./editors/ContentFilterEditor";
 import TagsFilterEditor from "./editors/TagsFilterEditor";
 import DateFilterEditor from "./editors/DateFilterEditor";
 import BibliographicalSourceFilterEditor from "./editors/BibliographicalSourceFilterEditor";
@@ -27,6 +28,8 @@ export default function FilterEditor({
 	switch (filter.field) {
 		case "name":
 			return <NameFilterEditor filter={filter} onChange={onChange} />;
+		case "content":
+			return <ContentFilterEditor filter={filter} onChange={onChange} />;
 		case "tags":
 			return <TagsFilterEditor filter={filter} onChange={onChange} />;
 		case "dueDate":

@@ -1,4 +1,4 @@
-import { KeyboardEvent, useRef, useState } from "react";
+import { KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Box, Group, Pill, Popover, Text } from "@mantine/core";
 import { useDidUpdate } from "@mantine/hooks";
 import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
@@ -10,8 +10,8 @@ import FilterEditor from "./FilterEditor";
 import { isBlankFilter } from "./utils/isBlankFilter";
 import useElementName from "../../hooks/useElementName";
 
-/** Long values are cut off, so one filter doesn't fill a row; its editor shows them whole. */
-const CHIP_MAX_WIDTH = "22rem";
+/** Long values are cut off, so one filter doesn't fill the line; its editor shows them whole. */
+const CHIP_MAX_WIDTH = "min(22rem, 60vw)";
 
 export default function FilterChip({
 	filter,
@@ -19,6 +19,7 @@ export default function FilterChip({
 	profiles,
 	defaultOpened,
 	onChange,
+	onAdded,
 	onRemove,
 }: {
 	filter: ElementFilter;
@@ -26,10 +27,13 @@ export default function FilterChip({
 	profiles: StudyProfileDto[];
 	defaultOpened?: boolean;
 	onChange: (filter: ElementFilter) => void;
+	/** Called when a chip that was `defaultOpened` is closed with its value set. */
+	onAdded: () => void;
 	onRemove: () => void;
 }) {
 	const [opened, setOpened] = useState(defaultOpened ?? false);
 	const editorRef = useRef<HTMLDivElement>(null);
+	const chipRef = useRef<HTMLDivElement>(null);
 	const meta = getFilterFieldMeta(filter.field);
 	const ancestor = useElementName(
 		filter.field === "descendantOf" ? filter.ancestor : null,
@@ -40,6 +44,15 @@ export default function FilterChip({
 		profiles,
 		ancestor,
 	);
+
+	// A new chip can be past the end of the line, where its editor would have nothing to open from.
+	useLayoutEffect(() => {
+		if (defaultOpened)
+			chipRef.current?.scrollIntoView({
+				block: "nearest",
+				inline: "nearest",
+			});
+	}, [defaultOpened]);
 
 	function changeOpened(next: boolean) {
 		const focused = document.activeElement;
@@ -57,7 +70,9 @@ export default function FilterChip({
 	// A filter closed without a value goes, as it would look active and do nothing. Checked once
 	// closed, with what the blur above added.
 	useDidUpdate(() => {
-		if (!opened && isBlankFilter(filter)) onRemove();
+		if (opened) return;
+		if (isBlankFilter(filter)) onRemove();
+		else if (defaultOpened) onAdded();
 	}, [opened]);
 
 	function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -78,8 +93,10 @@ export default function FilterChip({
 			!(event.target instanceof HTMLInputElement) ||
 			event.target.hasAttribute("aria-haspopup") ||
 			(filter.field !== "name" &&
+				filter.field !== "content" &&
 				filter.field !== "lapses" &&
-				filter.operator !== "withinDays")
+				filter.operator !== "withinDays" &&
+				filter.operator !== "moreThanDaysAgo")
 		)
 			return;
 		event.preventDefault();
@@ -98,6 +115,7 @@ export default function FilterChip({
 			withinPortal>
 			<Popover.Target>
 				<Pill
+					ref={chipRef}
 					role="button"
 					tabIndex={0}
 					aria-label={`Edit ${meta.label} filter`}
@@ -112,7 +130,7 @@ export default function FilterChip({
 						"aria-hidden": false,
 						"aria-label": `Remove ${meta.label} filter`,
 					}}
-					maw={`min(${CHIP_MAX_WIDTH}, 100%)`}
+					maw={CHIP_MAX_WIDTH}
 					styles={{
 						label: {
 							display: "flex",

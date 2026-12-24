@@ -157,6 +157,7 @@ export const ImageOcclusionIcon = BoundingBoxIcon;
 
 // Element properties, e.g. the fields a search can be filtered by.
 export const NamePropertyIcon = TextAaIcon;
+export const ContentPropertyIcon = TextAlignLeftIcon;
 export const TagsPropertyIcon = TagIcon;
 export const CreatedPropertyIcon = ClockCounterClockwiseIcon;
 export const ModifiedPropertyIcon = PencilLineIcon;

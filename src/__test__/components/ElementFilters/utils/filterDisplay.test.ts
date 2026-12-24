@@ -609,3 +609,34 @@ describe("describeFilter", () => {
 		expect(actual).toBe(expected);
 	});
 });
+
+describe("describeFilter with relative dates", () => {
+	it.each<[Partial<DateFilter>, string]>([
+		[{ operator: "overdue" }, "Overdue"],
+		[{ operator: "todayOrOverdue" }, "Due today or overdue"],
+		[{ operator: "moreThanDaysAgo", days: 90 }, "Due more than 90d ago"],
+	])(
+		"Should read as a sentence when the filter is %o",
+		(changes, expected) => {
+			// Arrange
+
+			const filter: DateFilter = {
+				id: "1",
+				field: "dueDate",
+				operator: "today",
+				days: null,
+				from: null,
+				to: null,
+				...changes,
+			};
+
+			// Act
+
+			const actual = formatFilter(filter, "Due", sources, profiles);
+
+			// Assert
+
+			expect(actual).toBe(expected);
+		},
+	);
+});

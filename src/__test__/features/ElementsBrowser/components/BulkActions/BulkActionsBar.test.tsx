@@ -80,13 +80,9 @@ const SOURCE: BibliographicalSourceResponseDto = {
 
 interface RenderProps {
 	selectedResults?: SearchElementResultDto[];
-	resultCount?: number;
 }
 
-function render({
-	selectedResults = [SELECTED_RESULT],
-	resultCount = 3,
-}: RenderProps = {}) {
+function render({ selectedResults = [SELECTED_RESULT] }: RenderProps = {}) {
 	const onClearSelection = vi.fn();
 	const onActionComplete = vi.fn();
 
@@ -95,8 +91,7 @@ function render({
 			<Notifications />
 			<BulkActionsBar
 				selectedResults={selectedResults}
-				resultCount={resultCount}
-				searching={false}
+				resultCount={3}
 				profiles={[PROFILE]}
 				sources={[SOURCE]}
 				onClearSelection={onClearSelection}
@@ -109,7 +104,7 @@ function render({
 }
 
 async function openActionsMenu(user: ReturnType<typeof userEvent.setup>) {
-	await user.click(screen.getByRole("button", { name: "Actions" }));
+	await user.click(screen.getByRole("button", { name: /^Actions/ }));
 }
 
 async function openSubmenu(name: string) {
@@ -121,55 +116,45 @@ describe("BulkActionsBar", () => {
 		vi.mocked(setElementsStatus).mockResolvedValue(1);
 	});
 
-	it("Should disable the Actions button when no elements are selected", () => {
-		// Arrange, Act
+	it("Should say to select rows and open no menu when nothing is selected", async () => {
+		// Arrange
 
+		const user = userEvent.setup();
 		render({ selectedResults: [] });
+		const button = screen.getByRole("button", { name: "Actions" });
+
+		// Act
+
+		await user.hover(button);
+		const tooltip = await screen.findByRole("tooltip");
+		await user.click(button);
 
 		// Assert
 
-		expect(screen.getByRole("button", { name: "Actions" })).toBeDisabled();
-		expect(screen.getByText("3 results")).toBeInTheDocument();
+		expect(tooltip).toHaveTextContent("Select one or more rows first");
+		expect(button).toHaveAttribute("aria-disabled", "true");
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 	});
 
-	it("Should enable the Actions button and show the selection count when elements are selected", () => {
-		// Arrange, Act
+	it("Should enable Actions and say how many are selected when elements are selected", async () => {
+		// Arrange
 
+		const user = userEvent.setup();
 		render();
+
+		// Act
+
+		await user.hover(screen.getByRole("button", { name: "Actions (1)" }));
 
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: "Actions" }),
-		).not.toBeDisabled();
-		expect(screen.getByText("1 of 3 selected")).toBeInTheDocument();
-	});
-
-	it("Should use the singular label when there is one result and nothing is selected", () => {
-		// Arrange, Act
-
-		render({ selectedResults: [], resultCount: 1 });
-
-		// Assert
-
-		expect(screen.getByText("1 result")).toBeInTheDocument();
-	});
-
-	it("Should show the total with All when every result is selected", () => {
-		// Arrange
-
-		const selectedResults: SearchElementResultDto[] = [
-			SELECTED_RESULT,
-			{ ...SELECTED_RESULT, type: "extract", id: "extract-1" },
-		];
-
-		// Act
-
-		render({ selectedResults, resultCount: 2 });
-
-		// Assert
-
-		expect(screen.getByText("All 2 selected")).toBeInTheDocument();
+			screen.getByRole("button", { name: "Actions (1)" }),
+		).toBeEnabled();
+		expect(await screen.findByRole("tooltip")).toHaveTextContent(
+			"Actions (1)",
+		);
+		expect(screen.getByRole("status")).toHaveTextContent("1 of 3 selected");
 	});
 
 	it("Should open the reset repetitions modal when Reset repetitions is clicked", async () => {

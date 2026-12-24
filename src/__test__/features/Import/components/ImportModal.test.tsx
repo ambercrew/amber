@@ -120,6 +120,7 @@ async function renderOpenedModal(currentElement: AnyElementDto | null = null) {
 				headroomOverride: null,
 				pendingTreeReveal: null,
 				lastPriorityPreview: null,
+				headerSecondaryText: null,
 			},
 		},
 	});

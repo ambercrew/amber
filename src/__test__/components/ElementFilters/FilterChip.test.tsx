@@ -56,6 +56,7 @@ function render(
 			profiles={profiles}
 			defaultOpened={defaultOpened}
 			onChange={onChange}
+			onAdded={vi.fn()}
 			onRemove={onRemove}
 		/>,
 	);
@@ -174,6 +175,7 @@ describe("FilterChip", () => {
 					profiles={[]}
 					defaultOpened
 					onChange={onChange}
+					onAdded={vi.fn()}
 					onRemove={onRemove}
 				/>
 			</MantineProvider>,
@@ -420,6 +422,7 @@ describe("FilterChip", () => {
 						profiles={[]}
 						defaultOpened
 						onChange={setFilter}
+						onAdded={vi.fn()}
 						onRemove={onRemove}
 					/>
 				</>

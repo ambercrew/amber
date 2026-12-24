@@ -14,9 +14,13 @@ import { useElementSearch } from "../../../hooks/useElementSearch";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { elementKey } from "../../../utils/elementKey";
+import { resultCountText } from "../../../utils/resultCountLabel";
+import { useHeaderSecondaryText } from "../../../hooks/useHeaderSecondaryText";
+import { queryScope } from "../../../utils/queryScope";
 import ElementFilters from "../../../components/ElementFilters/ElementFilters";
 import SavedQuerySelector from "../../../components/SavedQuerySelector/SavedQuerySelector";
 import SearchResultsPanel from "../../../components/SearchResultsTable/SearchResultsPanel";
+import ResultsLoader from "../../../components/SearchResultsTable/ResultsLoader";
 import SearchResultsTable from "../../../components/SearchResultsTable/SearchResultsTable";
 import {
 	browserColumnsChanged,
@@ -35,11 +39,12 @@ import { SearchResultColumn } from "../../../components/SearchResultsTable/searc
 import { useTableFillsPage } from "../hooks/useTableFillsPage";
 import { useClearSelectionHotkey } from "../hooks/useClearSelectionHotkey";
 import { useBrowserScroll } from "../hooks/useBrowserScroll";
+import StudyResultsMenuItem from "./StudyResultsMenuItem";
 import BulkActionsBar from "./BulkActions/BulkActionsBar";
 import ResultsContextMenu from "./BulkActions/ResultsContextMenu";
 import ColumnsMenu from "../../../components/SearchResultsTable/ColumnsMenu";
 
-/** On a small screen, where the page scrolls too: the table's horizontal scrollbar still fits in view. */
+/** In a short window, where the page scrolls too: the table's horizontal scrollbar still fits in view. */
 const RESULTS_MAX_HEIGHT = "60dvh";
 
 export default function ElementsBrowser() {
@@ -92,6 +97,9 @@ export default function ElementsBrowser() {
 			);
 	});
 	useLayoutEffect(() => () => keepResults(), []);
+	useHeaderSecondaryText(
+		loaded ? { ...resultCountText(results.length), loading: slow } : {},
+	);
 	const [tableScroller, setTableScroller] = useState<HTMLElement | null>(
 		null,
 	);
@@ -158,26 +166,36 @@ export default function ElementsBrowser() {
 					</Alert>
 				)}
 				<SearchResultsPanel
-					filters={
-						<ElementFilters
-							leading={
-								<SavedQuerySelector
-									filters={filters}
-									onFiltersChange={updateFilters}
-									sort={sort}
-									onSortChange={next =>
-										dispatch(browserSortChanged(next))
-									}
-									columns={columns}
-									onColumnsChange={updateColumns}
-									loadedSavedQueryId={loadedSavedQueryId}
-									onLoadedSavedQueryIdChange={loadSavedQuery}
-									loadedFilters={loadedFilters}
-									onLoadedFiltersChange={setLoadedFilters}
-									savedQueries={savedQueries}
-									onSavedQueriesChange={setSavedQueries}
+					query={
+						<SavedQuerySelector
+							filters={filters}
+							onFiltersChange={updateFilters}
+							sort={sort}
+							onSortChange={next =>
+								dispatch(browserSortChanged(next))
+							}
+							columns={columns}
+							onColumnsChange={updateColumns}
+							loadedSavedQueryId={loadedSavedQueryId}
+							onLoadedSavedQueryIdChange={loadSavedQuery}
+							loadedFilters={loadedFilters}
+							onLoadedFiltersChange={setLoadedFilters}
+							savedQueries={savedQueries}
+							onSavedQueriesChange={setSavedQueries}
+							queryActions={
+								<StudyResultsMenuItem
+									scope={queryScope(
+										filters,
+										loadedSavedQueryId,
+										loadedFilters,
+									)}
+									hasResults={results.length > 0}
 								/>
 							}
+						/>
+					}
+					filters={
+						<ElementFilters
 							filters={filters}
 							onChange={updateFilters}
 							sources={sources}
@@ -187,9 +205,8 @@ export default function ElementsBrowser() {
 					actions={
 						<>
 							<BulkActionsBar
-								selectedResults={selectedResults}
 								resultCount={results.length}
-								searching={slow}
+								selectedResults={selectedResults}
 								profiles={profiles}
 								sources={sources}
 								onClearSelection={clearSelection}
@@ -201,6 +218,7 @@ export default function ElementsBrowser() {
 							/>
 						</>
 					}>
+					{!loaded && slow && <ResultsLoader />}
 					{loaded && (
 						<ResultsContextMenu
 							results={results}

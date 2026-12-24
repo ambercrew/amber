@@ -1,6 +1,7 @@
 import {
 	BibliographicalSourcePropertyIcon,
 	CardElementIcon,
+	ContentPropertyIcon,
 	CreatedPropertyIcon,
 	DescendantOfPropertyIcon,
 	DuePropertyIcon,
@@ -37,6 +38,11 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				field: "name",
 				label: "Name",
 				icon: size => <NamePropertyIcon size={size} />,
+			},
+			{
+				field: "content",
+				label: "Content",
+				icon: size => <ContentPropertyIcon size={size} />,
 			},
 			{
 				field: "tags",

@@ -11,9 +11,11 @@ import {
 import { listStudyProfiles } from "../../../api/study/api/studyProfileApi";
 import { listBibliographicalSources } from "../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { searchElements } from "../../../api/search/api/searchApi";
-import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
+import {
+	ElementFilter,
+	TagsFilter,
+} from "../../../api/savedQueries/dto/elementFilter";
 import { SavedQueryResponseDto } from "../../../api/savedQueries/dto/savedQueryResponseDto";
-import { createDefaultFilter } from "../../../components/ElementFilters/utils/createDefaultFilter";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../api/savedQueries/api/savedQueriesApi"));
@@ -24,6 +26,13 @@ vi.mock(
 );
 
 const SAVED_QUERY_ID = "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10";
+
+const TAGS_FILTER: TagsFilter = {
+	id: "filter-1",
+	field: "tags",
+	operator: "isAnyOf",
+	tags: ["math"],
+};
 
 const SAVED_QUERY: SavedQueryResponseDto = {
 	id: SAVED_QUERY_ID,
@@ -70,7 +79,7 @@ describe("QueryBuilderModal", () => {
 
 		vi.mocked(listSavedQueries).mockResolvedValue([]);
 		const user = userEvent.setup();
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		const { onUse, onClose } = render([filter]);
 		vi.mocked(getSavedQueryFilters).mockResolvedValue([
 			{ index: 0, filter },
@@ -116,7 +125,7 @@ describe("QueryBuilderModal", () => {
 	it("Should save over the loaded saved query when its edited query is saved", async () => {
 		// Arrange
 
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		vi.mocked(getSavedQueryFilters).mockResolvedValue([
 			{ index: 0, filter },
 		]);
@@ -165,7 +174,7 @@ describe("QueryBuilderModal", () => {
 	it("Should use a custom query when the loaded saved query was edited", async () => {
 		// Arrange
 
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		const user = userEvent.setup();
 		const { onUse } = render([filter], SAVED_QUERY_ID);
 		await screen.findByRole("button", { name: /unsaved changes/ });
@@ -212,7 +221,7 @@ describe("QueryBuilderModal", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		const { onUse, onClose } = render([filter]);
 
 		// Act
@@ -235,7 +244,7 @@ describe("QueryBuilderModal", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		render([filter]);
 
 		// Act

@@ -130,4 +130,44 @@ describe("DateFilterEditor", () => {
 			days: 3,
 		});
 	});
+
+	it("Should start at one day when switched to more than", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onChange } = render(TODAY_FILTER);
+
+		// Act
+
+		await user.click(screen.getByRole("combobox"));
+		await user.click(
+			await screen.findByRole("option", { name: "more than" }),
+		);
+
+		// Assert
+
+		expect(onChange).toHaveBeenCalledWith({
+			...TODAY_FILTER,
+			operator: "moreThanDaysAgo",
+			days: 1,
+		});
+	});
+
+	it("Should not offer overdue when the date isn't the due date", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render({ ...TODAY_FILTER, field: "createdDate" });
+
+		// Act
+
+		await user.click(screen.getByRole("combobox"));
+		await screen.findByRole("option", { name: "within" });
+
+		// Assert
+
+		expect(
+			screen.queryByRole("option", { name: "overdue" }),
+		).not.toBeInTheDocument();
+	});
 });

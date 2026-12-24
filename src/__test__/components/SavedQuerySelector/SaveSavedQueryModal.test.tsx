@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SaveSavedQueryModal from "../../../components/SavedQuerySelector/SaveSavedQueryModal";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
@@ -74,5 +74,51 @@ describe("SaveSavedQueryModal", () => {
 		// Assert
 
 		expect(onClose).toHaveBeenCalled();
+	});
+
+	it("Should stay open with the error when confirming fails", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onClose, onConfirm } = render();
+		onConfirm.mockRejectedValue(new Error("Disk full"));
+
+		// Act
+
+		await user.type(screen.getByRole("textbox"), "New query");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Assert
+
+		expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("Should stay open until the request ends when closed meanwhile", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { onClose, onConfirm } = render();
+		let fail: (error: Error) => void = () => {};
+		onConfirm.mockReturnValue(
+			new Promise<void>((_, reject) => {
+				fail = reject;
+			}),
+		);
+		await user.type(screen.getByRole("textbox"), "New query");
+		await user.click(screen.getByRole("button", { name: "Save" }));
+
+		// Act
+
+		await user.keyboard("{Escape}");
+		await user.click(screen.getByRole("button", { name: "Close" }));
+		const closedMeanwhile = onClose.mock.calls.length > 0;
+		await act(async () => fail(new Error("Disk full")));
+
+		// Assert
+
+		expect(closedMeanwhile).toBe(false);
+		expect(screen.getByText(/Disk full/)).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
 	});
 });

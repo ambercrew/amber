@@ -1,3 +1,4 @@
+import { ReactNode } from "react";
 import { ActionIcon, Indicator, Menu } from "@mantine/core";
 import {
 	AddIcon,
@@ -11,6 +12,8 @@ import {
 import AppTooltip from "../AppTooltip/AppTooltip";
 
 interface SavedQueryActionsMenuProps {
+	/** Items shown first, apart from the ones about saving. */
+	queryActions?: ReactNode;
 	/** Whether a saved query is loaded, to act on. */
 	loaded: boolean;
 	/** Whether the loaded one has unsaved changes, which a dot marks. */
@@ -27,6 +30,7 @@ interface SavedQueryActionsMenuProps {
 
 /** What can be done with the current query: saving it, and managing the saved one it was loaded from. */
 export default function SavedQueryActionsMenu({
+	queryActions,
 	loaded,
 	edited,
 	modalOpened,
@@ -59,6 +63,12 @@ export default function SavedQueryActionsMenu({
 					</AppTooltip>
 				</Menu.Target>
 				<Menu.Dropdown>
+					{queryActions && (
+						<>
+							{queryActions}
+							<Menu.Divider />
+						</>
+					)}
 					{edited && (
 						<>
 							<Menu.Item

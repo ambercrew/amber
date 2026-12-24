@@ -23,6 +23,12 @@ pub enum ElementFilter {
         operator: StringFilterOperator,
         value: String,
     },
+    /// What an element's text says, as opposed to its name.
+    Content {
+        id: Uuid,
+        operator: ContentFilterOperator,
+        value: String,
+    },
     Tags {
         id: Uuid,
         operator: TagsFilterOperator,
@@ -101,6 +107,43 @@ pub enum ElementFilter {
     },
 }
 
+impl ElementFilter {
+    /// Whether it still lacks the value it needs, so it narrows nothing down; in step with `isBlankFilter.ts`.
+    pub fn is_blank(&self) -> bool {
+        match self {
+            Self::Name { value, .. } | Self::Content { value, .. } => value.trim().is_empty(),
+            Self::Tags { tags, .. } => tags.is_empty(),
+            Self::BibliographicalSource { source_ids, .. } => source_ids.is_empty(),
+            Self::ElementType { types, .. } => types.is_empty(),
+            Self::CardType { types, .. } => types.is_empty(),
+            Self::StudyProfile { profile_ids, .. } => profile_ids.is_empty(),
+            Self::Status { statuses, .. } => statuses.is_empty(),
+            Self::DescendantOf { ancestor, .. } => ancestor.is_none(),
+            Self::DueDate {
+                operator, from, to, ..
+            }
+            | Self::CreatedDate {
+                operator, from, to, ..
+            }
+            | Self::ModifiedDate {
+                operator, from, to, ..
+            }
+            | Self::LastReviewedDate {
+                operator, from, to, ..
+            } => {
+                let missing =
+                    |date: &Option<String>| date.as_deref().unwrap_or_default().is_empty();
+                match operator {
+                    DateFilterOperator::Before | DateFilterOperator::After => missing(from),
+                    DateFilterOperator::Between => missing(from) || missing(to),
+                    _ => false,
+                }
+            }
+            Self::Priority { .. } | Self::Lapses { .. } => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum StringFilterOperator {
@@ -110,6 +153,13 @@ pub enum StringFilterOperator {
     EndsWith,
     DoesNotContain,
     DoesNotEqual,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ContentFilterOperator {
+    Contains,
+    DoesNotContain,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -125,7 +175,11 @@ pub enum TagsFilterOperator {
 #[serde(rename_all = "camelCase")]
 pub enum DateFilterOperator {
     Today,
+    /// Before today.
+    Overdue,
+    TodayOrOverdue,
     WithinDays,
+    MoreThanDaysAgo,
     Before,
     After,
     Between,

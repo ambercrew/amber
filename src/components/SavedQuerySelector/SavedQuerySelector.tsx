@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Group } from "@mantine/core";
 import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { ElementScopeDto } from "../../api/savedQueries/dto/elementScopeDto";
@@ -24,6 +24,8 @@ import {
 	fromSavedQueryFilterDtos,
 	toSavedQueryFilterDtos,
 } from "../../utils/savedQueryFilterDto";
+import useApi from "../../hooks/useApi";
+import { COMPACT_SPACING } from "../FloatingMenuBar/floatingMenuBarItems";
 import QuerySelect from "../QueryPicker/QuerySelect";
 import SavedQueryActionsMenu from "./SavedQueryActionsMenu";
 import { SAVED_QUERIES_CHANGED } from "../../types/events/savedQueriesChangedEvent";
@@ -45,6 +47,8 @@ interface SavedQuerySelectorProps {
 	onLoadedFiltersChange: (filters: ElementFilter[] | null) => void;
 	savedQueries: SavedQueryResponseDto[];
 	onSavedQueriesChange: (savedQueries: SavedQueryResponseDto[]) => void;
+	/** Menu items for what else can be done with the query, first in its menu. */
+	queryActions?: ReactNode;
 }
 
 /** Picks the saved query or recent query the filters start from, beside a menu to save and manage it. */
@@ -61,7 +65,11 @@ export default function SavedQuerySelector({
 	onLoadedFiltersChange: setLoadedFilters,
 	savedQueries,
 	onSavedQueriesChange,
+	queryActions,
 }: SavedQuerySelectorProps) {
+	const { callApi, errorMessage, clearErrorMessage } = useApi();
+	// Saved queries can load out of order; only the latest one picked may show.
+	const latestPick = useRef(0);
 	const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
 	// Kept as they were when the modal opened, as the loaded one can change meanwhile.
 	const [renamingQuery, setRenamingQuery] =
@@ -83,14 +91,29 @@ export default function SavedQuerySelector({
 
 	useEffect(() => {
 		if (!loadedSavedQueryId) return;
-		void getSavedQueryFilters(loadedSavedQueryId).then(filterDtos => {
-			setLoadedFilters(fromSavedQueryFilterDtos(filterDtos));
-		});
-	}, [loadedSavedQueryId, setLoadedFilters]);
+		let outdated = false;
+		void callApi(() => getSavedQueryFilters(loadedSavedQueryId)).then(
+			filterDtos => {
+				if (filterDtos && !outdated)
+					setLoadedFilters(fromSavedQueryFilterDtos(filterDtos));
+			},
+		);
+		return () => {
+			outdated = true;
+		};
+	}, [callApi, loadedSavedQueryId, setLoadedFilters]);
 
+	/** Runs one action, showing its error under the picker. */
+	function run(action: () => Promise<void>) {
+		clearErrorMessage();
+		void callApi(action);
+	}
+
+	/** Never rejects, as the change before it did go through. */
 	async function refresh(): Promise<void> {
-		const list = await listSavedQueries();
-		onSavedQueriesChange(list);
+		window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
+		const list = await callApi(listSavedQueries);
+		if (list) onSavedQueriesChange(list);
 	}
 
 	const scope: ElementScopeDto | null =
@@ -105,9 +128,11 @@ export default function SavedQuerySelector({
 			const savedQuery = savedQueries.find(
 				query => query.id === picked.savedQueryId,
 			);
-			if (savedQuery) void handleSelect(savedQuery);
+			if (savedQuery) run(() => handleSelect(savedQuery));
 			return;
 		}
+		latestPick.current++;
+		clearErrorMessage();
 		// The sort and columns came from the saved query, so they go with it.
 		if (loadedSavedQueryId !== null) {
 			onSortChange(DEFAULT_SEARCH_SORT);
@@ -118,7 +143,9 @@ export default function SavedQuerySelector({
 	}
 
 	async function handleSelect(savedQuery: SavedQueryResponseDto) {
+		const pick = ++latestPick.current;
 		const filterDtos = await getSavedQueryFilters(savedQuery.id);
+		if (pick !== latestPick.current) return;
 		const loaded = fromSavedQueryFilterDtos(filterDtos);
 		onLoadedSavedQueryIdChange(savedQuery.id);
 		onFiltersChange(loaded);
@@ -128,13 +155,13 @@ export default function SavedQuerySelector({
 	}
 
 	async function handleCreateNew(name: string) {
+		clearErrorMessage();
 		const created = await createSavedQuery({
 			name,
 			filters: toSavedQueryFilterDtos(filters),
 			sort,
 			columns,
 		});
-		window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
 		await refresh();
 		onLoadedSavedQueryIdChange(created.id);
 		setLoadedFilters(filters);
@@ -147,12 +174,12 @@ export default function SavedQuerySelector({
 			sort,
 			columns,
 		});
-		window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
 		await refresh();
 		setLoadedFilters(filters);
 	}
 
 	function handleRevert() {
+		clearErrorMessage();
 		if (loadedFilters) onFiltersChange(loadedFilters);
 		if (!loadedSavedQuery) return;
 		onSortChange(savedQuerySort(loadedSavedQuery));
@@ -168,27 +195,19 @@ export default function SavedQuerySelector({
 		savedQuery: SavedQueryResponseDto,
 		name: string,
 	) {
+		clearErrorMessage();
 		await renameSavedQuery(savedQuery.id, { name });
-		window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
 		await refresh();
 	}
 
 	async function handleDuplicate(savedQuery: SavedQueryResponseDto) {
 		const duplicated = await duplicateSavedQuery(savedQuery.id);
-		window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
-		const filterDtos = await getSavedQueryFilters(duplicated.id);
-		const loaded = fromSavedQueryFilterDtos(filterDtos);
 		await refresh();
-		onLoadedSavedQueryIdChange(duplicated.id);
-		onFiltersChange(loaded);
-		onSortChange(savedQuerySort(duplicated));
-		onColumnsChange(knownColumns(duplicated.columns));
-		setLoadedFilters(loaded);
+		await handleSelect(duplicated);
 	}
 
 	async function handleDelete(savedQuery: SavedQueryResponseDto) {
 		await deleteSavedQuery(savedQuery.id);
-		window.dispatchEvent(new Event(SAVED_QUERIES_CHANGED));
 		await refresh();
 		if (loadedSavedQueryId === savedQuery.id) {
 			handleUnload();
@@ -197,16 +216,20 @@ export default function SavedQuerySelector({
 
 	return (
 		<>
-			<Group gap={4} wrap="nowrap">
+			<Group gap={COMPACT_SPACING} wrap="nowrap" align="flex-start">
 				<QuerySelect
 					size="xs"
+					flex={1}
+					miw={0}
 					aria-label="Saved query"
 					value={scope}
 					onChange={handlePick}
 					savedQueries={savedQueries}
 					customLabel="Unsaved query"
+					error={errorMessage}
 				/>
 				<SavedQueryActionsMenu
+					queryActions={queryActions}
 					loaded={loadedSavedQuery !== null}
 					edited={edited}
 					modalOpened={
@@ -214,13 +237,13 @@ export default function SavedQuerySelector({
 						renamingQuery !== null ||
 						deletingQuery !== null
 					}
-					onSave={() => void handleSaveExisting()}
+					onSave={() => run(handleSaveExisting)}
 					onSaveAsNew={() => setIsSaveModalOpen(true)}
 					onRevert={handleRevert}
 					onRename={() => setRenamingQuery(loadedSavedQuery)}
 					onDuplicate={() => {
 						if (loadedSavedQuery)
-							void handleDuplicate(loadedSavedQuery);
+							run(() => handleDuplicate(loadedSavedQuery));
 					}}
 					onDelete={() => setDeletingQuery(loadedSavedQuery)}
 				/>
@@ -229,7 +252,7 @@ export default function SavedQuerySelector({
 			<SaveSavedQueryModal
 				opened={isSaveModalOpen}
 				onClose={() => setIsSaveModalOpen(false)}
-				onConfirm={name => void handleCreateNew(name)}
+				onConfirm={handleCreateNew}
 			/>
 			{renamingQuery && (
 				<RenameSavedQueryModal
@@ -237,7 +260,7 @@ export default function SavedQuerySelector({
 					opened
 					initialName={renamingQuery.name}
 					onClose={() => setRenamingQuery(null)}
-					onConfirm={name => void handleRename(renamingQuery, name)}
+					onConfirm={name => handleRename(renamingQuery, name)}
 				/>
 			)}
 			{deletingQuery && (
@@ -246,7 +269,7 @@ export default function SavedQuerySelector({
 					opened
 					savedQueryName={deletingQuery.name}
 					onClose={() => setDeletingQuery(null)}
-					onConfirm={() => void handleDelete(deletingQuery)}
+					onConfirm={() => run(() => handleDelete(deletingQuery))}
 				/>
 			)}
 		</>

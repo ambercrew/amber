@@ -5,6 +5,7 @@ import studyReducer, {
 	cardGraded,
 	elementRequeued,
 	newlyDueElementsAdded,
+	queueLoaded,
 	learningAssetAdvanced,
 	learningAssetFinished,
 	sessionAdvanced,
@@ -63,6 +64,33 @@ describe("studyReducer", () => {
 		});
 		expect(actual.summary).toBeNull();
 	});
+
+	it.each([
+		["editing", "preview"],
+		["studying", "session"],
+	] as const)(
+		"Should take a loaded preview only outside a session when the status is %s",
+		(status, expectedId) => {
+			// Arrange
+
+			const state: StudyState = {
+				...BASE_STATE,
+				status,
+				queue: [queueItem("card", "session")],
+			};
+
+			// Act
+
+			const actual = studyReducer(
+				state,
+				queueLoaded([queueItem("card", "preview")]),
+			);
+
+			// Assert
+
+			expect(actual.queue).toEqual([queueItem("card", expectedId)]);
+		},
+	);
 
 	it("Should reset counts and summary when starting a session while one already has progress", () => {
 		// Arrange

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import SavedQuerySelector from "../../../components/SavedQuerySelector/SavedQuerySelector";
@@ -777,5 +777,87 @@ describe("SavedQuerySelector", () => {
 		// Assert
 
 		expect(onColumnsChange).toHaveBeenCalledWith(["due"]);
+	});
+
+	it("Should show the error when a picked saved query fails to load", async () => {
+		// Arrange
+
+		vi.mocked(getSavedQueryFilters).mockRejectedValue(
+			new Error("Disk full"),
+		);
+		const user = userEvent.setup();
+		const { onFiltersChange } = render({ savedQueries: [SAVED_QUERY] });
+
+		// Act
+
+		await pick(user, SAVED_QUERY.name);
+
+		// Assert
+
+		expect(await screen.findByText(/Disk full/)).toBeInTheDocument();
+		expect(onFiltersChange).not.toHaveBeenCalled();
+	});
+
+	it("Should load only the last picked query when an earlier one loads slower", async () => {
+		// Arrange
+
+		let finishSlow: (filters: SavedQueryFilterDto[]) => void = () => {};
+		const slow = new Promise<SavedQueryFilterDto[]>(resolve => {
+			finishSlow = resolve;
+		});
+		const other = { ...SAVED_QUERY, id: "query-2", name: "Other" };
+		vi.mocked(getSavedQueryFilters).mockImplementation(id =>
+			id === SAVED_QUERY.id
+				? slow
+				: Promise.resolve(filterDtos([TAGS_FILTER])),
+		);
+		const user = userEvent.setup();
+		const { onLoadedSavedQueryIdChange } = render({
+			savedQueries: [SAVED_QUERY, other],
+		});
+
+		// Act
+
+		await pick(user, SAVED_QUERY.name);
+		await pick(user, other.name);
+		await act(async () => finishSlow([]));
+
+		// Assert
+
+		expect(onLoadedSavedQueryIdChange).toHaveBeenCalledExactlyOnceWith(
+			other.id,
+		);
+	});
+
+	it("Should clear an earlier error when the saved query is renamed", async () => {
+		// Arrange
+
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([]);
+		vi.mocked(duplicateSavedQuery).mockRejectedValue(
+			new Error("Disk full"),
+		);
+		vi.mocked(listSavedQueries).mockResolvedValue([SAVED_QUERY]);
+		const user = userEvent.setup();
+		render({
+			loadedSavedQueryId: SAVED_QUERY.id,
+			savedQueries: [SAVED_QUERY],
+		});
+		await clickMenuItem(user, "Duplicate");
+		await screen.findByText(/Disk full/);
+
+		// Act
+
+		await clickMenuItem(user, "Rename");
+		const dialog = await screen.findByRole("dialog");
+		await user.type(within(dialog).getByRole("textbox"), " 2");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Rename" }),
+		);
+
+		// Assert
+
+		await waitFor(() =>
+			expect(screen.queryByText(/Disk full/)).not.toBeInTheDocument(),
+		);
 	});
 });

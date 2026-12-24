@@ -86,7 +86,7 @@ function render(
 
 async function addTagsFilter(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(screen.getByRole("button", { name: "Filter" }));
-	await user.click(await screen.findByRole("menuitem", { name: "Tags" }));
+	await user.click(await screen.findByRole("option", { name: "Tags" }));
 }
 
 describe("ElementsBrowser", () => {
@@ -131,17 +131,28 @@ describe("ElementsBrowser", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Should show the number of results in the selection row when nothing is selected", async () => {
-		// Arrange, Act
+	it("Should show the number of results in the header only while it's open when they load", async () => {
+		// Arrange
 
-		render();
+		const { store, unmount } = render();
+		await screen.findByText("Intro to calculus");
+
+		// Act
+
+		const whileOpen = store.getState().app.headerSecondaryText;
+		unmount();
 
 		// Assert
 
-		expect(await screen.findByText("3 results")).toBeInTheDocument();
+		expect(whileOpen).toEqual({
+			text: "3 results",
+			shortText: "3",
+			loading: false,
+		});
+		expect(store.getState().app.headerSecondaryText).toBeNull();
 	});
 
-	it("Should add a filter chip and re-run search when a filter is added", async () => {
+	it("Should add a filter chip but keep the results when a filter is added without a value", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -158,12 +169,8 @@ describe("ElementsBrowser", () => {
 		expect(
 			await screen.findByLabelText("Remove Tags filter"),
 		).toBeInTheDocument();
-		await waitFor(() =>
-			expect(searchElements).toHaveBeenCalledWith({
-				filters: [expect.objectContaining({ field: "tags" })],
-				sort: DEFAULT_SEARCH_SORT,
-			}),
-		);
+		expect(screen.getByText("Intro to calculus")).toBeInTheDocument();
+		expect(searchElements).not.toHaveBeenCalled();
 	});
 
 	it("Should remove a filter chip and re-run search when the filter is removed", async () => {
@@ -267,7 +274,7 @@ describe("ElementsBrowser", () => {
 		const checkbox = await screen.findByLabelText(
 			"Select Intro to calculus",
 		);
-		await user.click(screen.getByRole("button", { name: "Actions" }));
+		await user.click(screen.getByRole("button", { name: /^Actions/ }));
 		const menuItem = await screen.findByText("Set priority");
 
 		// Act
@@ -502,5 +509,27 @@ describe("ElementsBrowser", () => {
 				includeStudyProfile: true,
 			}),
 		);
+	});
+
+	it("Should offer to study the results when the query's menu is opened", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		render();
+		await screen.findByText("Intro to calculus");
+
+		// Act
+
+		await user.click(
+			screen.getByRole("button", { name: "Saved query actions" }),
+		);
+
+		// Assert
+
+		expect(
+			await screen.findByRole("menuitem", {
+				name: "Study these results",
+			}),
+		).toBeEnabled();
 	});
 });

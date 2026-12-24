@@ -15,13 +15,15 @@ use crate::infrastructure::repositories::sqlite::escape_like::escape_like;
 use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
 use crate::infrastructure::repositories::sqlite::json_rows::parse_json_rows;
 use crate::infrastructure::repositories::sqlite::sqlite_rows::search_row::SearchRow;
+use crate::infrastructure::repositories::sqlite::text_prefilter::TextPrefilter;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::saved_queries::entities::saved_query_filter::{
-    DateFilterOperator, DescendantFilterOperator, ElementFilter, ElementNodeType,
-    RangeFilterOperator, SelectFilterOperator, StringFilterOperator,
+    ContentFilterOperator, DateFilterOperator, DescendantFilterOperator, ElementFilter,
+    ElementNodeType, RangeFilterOperator, SelectFilterOperator, StringFilterOperator,
 };
 use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::repositories::search_repository::SearchRepository;
+use crate::search::utils::text_matches::find_matches;
 use crate::search::value_objects::search_sort::{SearchSort, SearchSortColumn, SortDirection};
 
 #[derive(ScopeInjectable)]
@@ -38,7 +40,8 @@ impl SearchRepository for SqliteSearchRepository {
         sort: SearchSort,
         limit: Option<u32>,
     ) -> Result<Vec<ElementSearchResult>, RepositoryError> {
-        let mut query_builder = filtered_query(filters, sort_join(sort.column));
+        let content_matches = self.content_matches(filters).await?;
+        let mut query_builder = filtered_query(filters, &content_matches, sort_join(sort.column));
 
         query_builder.push(" ORDER BY ");
         query_builder.push(order_by_clause(sort));
@@ -123,9 +126,10 @@ impl SearchRepository for SqliteSearchRepository {
         &self,
         filters: &[ElementFilter],
     ) -> Result<HashSet<ElementId>, RepositoryError> {
+        let content_matches = self.content_matches(filters).await?;
         let rows: Vec<SearchRow> = {
             let mut tx = self.tx.lock().await;
-            fetch_rows(tx.as_mut(), filtered_query(filters, None)).await?
+            fetch_rows(tx.as_mut(), filtered_query(filters, &content_matches, None)).await?
         };
         let element_ids: Vec<ElementId> = rows
             .into_iter()
@@ -148,7 +152,32 @@ impl SearchRepository for SqliteSearchRepository {
     }
 }
 
+/// The ids of the elements whose text holds each content filter's value, by that value, as `ids_json`.
+type ContentMatches = HashMap<String, String>;
+
 impl SqliteSearchRepository {
+    /// Looked up before the search, as SQLite alone can't match text the way the global search does.
+    async fn content_matches(
+        &self,
+        filters: &[ElementFilter],
+    ) -> Result<ContentMatches, RepositoryError> {
+        let mut matches = ContentMatches::new();
+        for filter in filters {
+            let ElementFilter::Content { value, .. } = filter else {
+                continue;
+            };
+            if value.trim().is_empty() || matches.contains_key(value) {
+                continue;
+            }
+            let ids = {
+                let mut tx = self.tx.lock().await;
+                ids_with_text(tx.as_mut(), value).await?
+            };
+            matches.insert(value.clone(), ids_json(ids));
+        }
+        Ok(matches)
+    }
+
     async fn priority_info_batch(
         &self,
         element_ids: &[ElementId],
@@ -165,6 +194,52 @@ impl SqliteSearchRepository {
     }
 }
 
+/// Elements whose text holds `value`, ignoring case as `find_matches` does.
+async fn ids_with_text(
+    conn: &mut sqlx::SqliteConnection,
+    value: &str,
+) -> Result<HashSet<Uuid>, RepositoryError> {
+    let prefilter = TextPrefilter::new(value, false);
+    let pattern = format!("%{}%", escape_like(value));
+    let mut query_builder: QueryBuilder<Sqlite> =
+        QueryBuilder::new("SELECT json_group_array(json_array(id, unsure)) FROM (");
+    for (index, (table, id_column, column)) in [
+        ("learning_asset_splits", "learning_asset_id", "content_text"),
+        ("extracts", "id", "content_text"),
+        ("cards", "id", "front_text"),
+        ("cards", "id", "back_text"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index > 0 {
+            query_builder.push(" UNION ALL ");
+        }
+        // Only a text `LIKE` can't settle, for its non-ASCII letters, is read to match it exactly.
+        query_builder.push(format!(
+            "SELECT {id_column} AS id, CASE WHEN {column} LIKE "
+        ));
+        query_builder.push_bind(pattern.clone());
+        query_builder.push(format!(
+            " ESCAPE '\\' THEN NULL ELSE {column} END AS unsure FROM {table}"
+        ));
+        prefilter.push(&mut query_builder, column);
+    }
+    query_builder.push(")");
+
+    let rows: String = query_builder.build_query_scalar().fetch_one(conn).await?;
+    let rows: Vec<(Uuid, Option<String>)> = parse_json_rows(&rows)?;
+    Ok(rows
+        .into_iter()
+        .filter(|(_, unsure)| {
+            unsure
+                .as_ref()
+                .is_none_or(|text| !find_matches(text, value, false).is_empty())
+        })
+        .map(|(id, _)| id)
+        .collect())
+}
+
 /// Runs a `filtered_query`, whose subquery this closes; the aggregate keeps the subquery's order.
 async fn fetch_rows(
     conn: &mut sqlx::SqliteConnection,
@@ -177,7 +252,11 @@ async fn fetch_rows(
 
 /// Live elements matching every filter except priority, which needs computed percentiles. Left open for an
 /// ORDER BY and a LIMIT, then run by `fetch_rows`. `sort_join` joins what the ORDER BY needs beyond the row.
-fn filtered_query(filters: &[ElementFilter], sort_join: Option<String>) -> QueryBuilder<Sqlite> {
+fn filtered_query(
+    filters: &[ElementFilter],
+    content_matches: &ContentMatches,
+    sort_join: Option<String>,
+) -> QueryBuilder<Sqlite> {
     let mut query_builder: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
         r#"SELECT json_group_array(json_array(
                 element_id, element_type, name, strftime('%Y-%m-%dT%H:%M:%fZ', due), status,
@@ -204,7 +283,7 @@ fn filtered_query(filters: &[ElementFilter], sort_join: Option<String>) -> Query
 
     for filter in filters {
         query_builder.push(" AND (");
-        push_filter_clause(&mut query_builder, filter);
+        push_filter_clause(&mut query_builder, filter, content_matches);
         query_builder.push(")");
     }
 
@@ -312,7 +391,11 @@ async fn fetch_tag_names(
     Ok(tags_by_element_id)
 }
 
-fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &ElementFilter) {
+fn push_filter_clause(
+    query_builder: &mut QueryBuilder<Sqlite>,
+    filter: &ElementFilter,
+    content_matches: &ContentMatches,
+) {
     match filter {
         ElementFilter::Name {
             operator, value, ..
@@ -343,6 +426,26 @@ fn push_filter_clause(query_builder: &mut QueryBuilder<Sqlite>, filter: &Element
             });
             query_builder.push_bind(pattern);
             query_builder.push(") ESCAPE '\\'");
+        }
+        ElementFilter::Content {
+            operator, value, ..
+        } => {
+            // Not filled in yet.
+            let Some(ids) = content_matches.get(value) else {
+                query_builder.push("1 = 1");
+                return;
+            };
+            query_builder.push(match operator {
+                ContentFilterOperator::Contains => "m.element_id IN (SELECT value FROM json_each(",
+                // Folders and PDFs have no stored text, so nothing is known not to be in it.
+                ContentFilterOperator::DoesNotContain => {
+                    "(m.element_type IN ('extract', 'card') OR EXISTS (\
+                     SELECT 1 FROM learning_asset_splits s WHERE s.learning_asset_id = m.element_id)) \
+                     AND m.element_id NOT IN (SELECT value FROM json_each("
+                }
+            });
+            query_builder.push_bind(ids.clone());
+            query_builder.push("))");
         }
         ElementFilter::Tags { operator, tags, .. } => {
             use crate::saved_queries::entities::saved_query_filter::TagsFilterOperator;
@@ -594,6 +697,25 @@ fn push_date_clause(
         DateFilterOperator::Today => {
             query_builder.push(format!("{} = {TODAY}", local_date(column_expr)));
         }
+        DateFilterOperator::Overdue => {
+            query_builder.push(format!("{} < {TODAY}", local_date(column_expr)));
+        }
+        DateFilterOperator::TodayOrOverdue => {
+            query_builder.push(format!("{} <= {TODAY}", local_date(column_expr)));
+        }
+        DateFilterOperator::MoreThanDaysAgo => match days {
+            Some(days) => {
+                query_builder.push(format!(
+                    "{} < date('now', 'localtime', '-' || ",
+                    local_date(column_expr)
+                ));
+                query_builder.push_bind(*days);
+                query_builder.push(" || ' days')");
+            }
+            None => {
+                query_builder.push("1 = 1");
+            }
+        },
         DateFilterOperator::WithinDays => match days {
             Some(days) => {
                 query_builder.push(format!("{} BETWEEN ", local_date(column_expr)));
@@ -3538,5 +3660,159 @@ mod tests {
         // Assert
 
         assert_eq!(vec!["Unscheduled"], names(&results));
+    }
+
+    fn basic_card(front: &str, back: &str) -> CardContent {
+        let text = |text: &str| {
+            format!(
+                r#"{{"root":{{"children":[{{"type":"paragraph","children":[{{"type":"text","text":"{text}"}}]}}]}}}}"#
+            )
+        };
+        CardContent::basic(text(front), text(back))
+    }
+
+    /// Saves a card with `content`, due `due_in_days` from now.
+    async fn create_card_due_in(
+        scope: &injector::injector_scope::InjectorScope<'_>,
+        name: &str,
+        content: CardContent,
+        due_in_days: i64,
+    ) {
+        let mut card = make_card(name, FractionalIndex::default());
+        card.content = content;
+        let card_id = card.meta.element_id.id();
+        let card_repository = scope.resolve::<dyn CardRepository>().await;
+        card_repository.create(card).await.unwrap();
+        let card_review_repository = scope.resolve::<dyn CardReviewRepository>().await;
+        card_review_repository
+            .upsert(&CardReview {
+                card_id,
+                due: Utc::now() + Duration::days(due_in_days),
+                stability: 1.0,
+                stability_fast: 1.0,
+                difficulty: 1.0,
+                reps: 0,
+                lapses: 0,
+                state: CardState::New,
+                last_reviewed: None,
+                scheduled_days: 0,
+                learning_steps: 0,
+            })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn search_due_filter_past_operators_return_what_was_due_before() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        for (name, due_in_days) in [("A", -10), ("B", -3), ("C", 0), ("D", 3)] {
+            let content = CardContent::basic("front", "back");
+            create_card_due_in(&scope, name, content, due_in_days).await;
+        }
+        let search = |operator, days| {
+            let search_repository = search_repository.clone();
+            let filters = [ElementFilter::DueDate {
+                id: Uuid::new_v4(),
+                operator,
+                days,
+                from: None,
+                to: None,
+            }];
+            async move {
+                search_repository
+                    .search(&filters, SearchSort::default(), None)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        // Act
+
+        let overdue = search(DateFilterOperator::Overdue, None).await;
+        let today_or_overdue = search(DateFilterOperator::TodayOrOverdue, None).await;
+        let days_ago = search(DateFilterOperator::MoreThanDaysAgo, Some(3)).await;
+
+        // Assert
+
+        assert_eq!(vec!["A", "B"], names(&overdue));
+        assert_eq!(vec!["A", "B", "C"], names(&today_or_overdue));
+        assert_eq!(vec!["A"], names(&days_ago));
+    }
+
+    #[tokio::test]
+    async fn search_content_filter_matches_text_on_either_side_ignoring_case() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        for (name, front, back) in [
+            ("A", "100% Élan", "back"),
+            ("B", "front", "an ÉLAN vital"),
+            ("C", "elan", "100 percent"),
+        ] {
+            create_card_due_in(&scope, name, basic_card(front, back), 0).await;
+        }
+        folder_repository
+            .create(make_folder("Folder", FractionalIndex::default()))
+            .await
+            .unwrap();
+        let search = |operator, value: &str| {
+            let search_repository = search_repository.clone();
+            let filters = [ElementFilter::Content {
+                id: Uuid::new_v4(),
+                operator,
+                value: value.into(),
+            }];
+            async move {
+                search_repository
+                    .search(&filters, SearchSort::default(), None)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        // Act
+
+        let non_ascii = search(ContentFilterOperator::Contains, "élan").await;
+        let wildcard = search(ContentFilterOperator::Contains, "100%").await;
+        let excluded = search(ContentFilterOperator::DoesNotContain, "élan").await;
+        let not_filled_in = search(ContentFilterOperator::Contains, " ").await;
+
+        // Assert
+
+        assert_eq!(vec!["A", "B"], names(&non_ascii));
+        assert_eq!(vec!["A"], names(&wildcard));
+        assert_eq!(vec!["C"], names(&excluded));
+        assert_eq!(4, not_filled_in.len());
+    }
+
+    #[tokio::test]
+    async fn matching_ids_content_filter_returns_only_elements_with_the_text() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        create_card_due_in(&scope, "A", basic_card("needle", "back"), 0).await;
+        create_card_due_in(&scope, "B", basic_card("front", "back"), 0).await;
+        let filters = [ElementFilter::Content {
+            id: Uuid::new_v4(),
+            operator: ContentFilterOperator::Contains,
+            value: "Needle".into(),
+        }];
+
+        // Act
+
+        let ids = search_repository.matching_ids(&filters).await.unwrap();
+
+        // Assert
+
+        assert_eq!(1, ids.len());
     }
 }

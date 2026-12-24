@@ -131,6 +131,7 @@ function appStateFor(priorityModalOpened: boolean): AppState {
 		headroomOverride: null,
 		pendingTreeReveal: null,
 		lastPriorityPreview: null,
+		headerSecondaryText: null,
 	};
 }
 

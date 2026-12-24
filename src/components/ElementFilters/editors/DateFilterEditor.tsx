@@ -5,13 +5,27 @@ import { FILTER_EDITOR_WIDTH } from "../constants";
 import FilterOperatorSelect from "./FilterOperatorSelect";
 import RequiredNumberInput from "./RequiredNumberInput";
 
+const todayOption = { value: "today", label: "today" };
 const operatorOptions = [
-	{ value: "today", label: "today" },
 	{ value: "withinDays", label: "within" },
+	{ value: "moreThanDaysAgo", label: "more than" },
 	{ value: "before", label: "before" },
 	{ value: "after", label: "after" },
 	{ value: "between", label: "between" },
 ];
+
+const overdueOptions = [
+	{ value: "todayOrOverdue", label: "today or overdue" },
+	{ value: "overdue", label: "overdue" },
+];
+
+/** The operators that need nothing more than themselves. */
+const valuelessOperators: ReadonlySet<DateFilter["operator"]> = new Set([
+	"today",
+	"overdue",
+	"todayOrOverdue",
+	"never",
+]);
 
 // How a missing date reads, for the dates that can be.
 const missingDateLabels: Partial<Record<DateFilter["field"], string>> = {
@@ -31,34 +45,36 @@ export default function DateFilterEditor({
 	return (
 		<Stack gap="xs" w={FILTER_EDITOR_WIDTH}>
 			<FilterOperatorSelect
-				options={
-					missingLabel
-						? [
-								...operatorOptions,
-								{ value: "never", label: missingLabel },
-							]
-						: operatorOptions
-				}
+				options={[
+					todayOption,
+					...(filter.field === "dueDate" ? overdueOptions : []),
+					...operatorOptions,
+					...(missingLabel
+						? [{ value: "never", label: missingLabel }]
+						: []),
+				]}
 				value={filter.operator}
 				// These have no value field, so the operator is the field to focus.
-				autoFocus={
-					filter.operator === "today" || filter.operator === "never"
-				}
+				autoFocus={valuelessOperators.has(filter.operator)}
 				onChange={operator =>
 					onChange({
 						...filter,
 						operator: operator as DateFilter["operator"],
 						// As shown in its field, since it filters nothing without one.
 						days:
-							operator === "withinDays"
+							operator === "withinDays" ||
+							operator === "moreThanDaysAgo"
 								? (filter.days ?? 1)
 								: filter.days,
 					})
 				}
 			/>
-			{filter.operator === "withinDays" && (
+			{(filter.operator === "withinDays" ||
+				filter.operator === "moreThanDaysAgo") && (
 				<RequiredNumberInput
-					label="Days"
+					label={
+						filter.operator === "withinDays" ? "Days" : "Days ago"
+					}
 					data-autofocus
 					min={1}
 					value={filter.days ?? 1}

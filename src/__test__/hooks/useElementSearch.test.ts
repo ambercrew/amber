@@ -14,6 +14,9 @@ import {
 vi.mock(import("../../api/search/api/searchApi"));
 
 const NO_FILTERS: ElementFilter[] = [];
+const NAME_FILTERS: ElementFilter[] = [
+	{ id: "1", field: "name", operator: "contains", value: "rust" },
+];
 
 async function advance(ms: number) {
 	await act(async () => {
@@ -111,6 +114,30 @@ describe("useElementSearch", () => {
 		).toEqual([nameFilter("r"), nameFilter("rust")]);
 	});
 
+	it("Should keep the results without searching when a filter without a value is added", async () => {
+		// Arrange
+
+		const { result, rerender } = renderSearch(100);
+		await advance(1000);
+		vi.mocked(searchElements).mockClear();
+		const { results } = result.current;
+
+		// Act
+
+		rerender({
+			filters: [
+				{ id: "1", field: "tags", operator: "isAnyOf", tags: [] },
+			],
+			columns: DEFAULT_COLUMNS,
+		});
+		await advance(1000);
+
+		// Assert
+
+		expect(searchElements).not.toHaveBeenCalled();
+		expect(result.current.results).toBe(results);
+	});
+
 	it("Should show new columns only with the new results when the filters change too", async () => {
 		// Arrange
 
@@ -120,7 +147,7 @@ describe("useElementSearch", () => {
 
 		// Act
 
-		rerender({ filters: [], columns });
+		rerender({ filters: NAME_FILTERS, columns });
 		await advance(50);
 		const whileSearching = result.current.shownColumns;
 		await advance(100);
@@ -141,7 +168,7 @@ describe("useElementSearch", () => {
 
 		// Act
 
-		rerender({ filters: [], columns });
+		rerender({ filters: NAME_FILTERS, columns });
 		await advance(50);
 
 		// Assert

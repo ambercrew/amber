@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Group } from "@mantine/core";
 import AppModal from "../AppModal/AppModal";
 import AutosizeTextInput from "../AutosizeTextInput/AutosizeTextInput";
+import useApi from "../../hooks/useApi";
 
 interface RenameSavedQueryModalProps {
 	opened: boolean;
 	initialName: string;
 	onClose: () => void;
-	onConfirm: (newName: string) => void;
+	/** Rejects when it fails, which keeps the modal open with the error. */
+	onConfirm: (newName: string) => Promise<void>;
 }
 
 function RenameSavedQueryModal({
@@ -16,6 +18,8 @@ function RenameSavedQueryModal({
 	onClose,
 	onConfirm,
 }: RenameSavedQueryModalProps) {
+	const { callApi, isSendingRequest, errorMessage, clearErrorMessage } =
+		useApi();
 	const [name, setName] = useState(initialName);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -26,32 +30,51 @@ function RenameSavedQueryModal({
 		return () => clearTimeout(id);
 	}, []);
 
+	// Not while saving, or a failure would go unseen.
+	function handleClose() {
+		if (!isSendingRequest) onClose();
+	}
+
 	function handleConfirm() {
 		const trimmed = name.trim();
-		if (trimmed) onConfirm(trimmed);
-		onClose();
+		if (!trimmed || isSendingRequest) return;
+		clearErrorMessage();
+		void callApi(async () => {
+			await onConfirm(trimmed);
+			onClose();
+		});
 	}
 
 	return (
 		<AppModal
 			opened={opened}
-			onClose={onClose}
+			onClose={handleClose}
 			title="Rename query"
-			onExitTransitionEnd={() => setName(initialName)}>
+			onExitTransitionEnd={() => {
+				setName(initialName);
+				clearErrorMessage();
+			}}>
 			<AutosizeTextInput
 				ref={inputRef}
 				data-autofocus
 				value={name}
+				error={errorMessage}
 				onChange={e => setName(e.currentTarget.value)}
 				onKeyDown={e => {
 					if (e.key === "Enter") handleConfirm();
 				}}
 			/>
 			<Group justify="flex-end" gap="xs" mt="sm">
-				<Button variant="default" onClick={onClose}>
+				<Button
+					variant="default"
+					onClick={handleClose}
+					disabled={isSendingRequest}>
 					Cancel
 				</Button>
-				<Button onClick={handleConfirm} disabled={!name.trim()}>
+				<Button
+					onClick={handleConfirm}
+					disabled={!name.trim()}
+					loading={isSendingRequest}>
 					Rename
 				</Button>
 			</Group>

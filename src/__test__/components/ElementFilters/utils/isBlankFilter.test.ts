@@ -17,6 +17,7 @@ const DUE: DateFilter = {
 describe("isBlankFilter", () => {
 	it.each<[ElementFilterField, boolean]>([
 		["name", true],
+		["content", true],
 		["tags", true],
 		["status", true],
 		["elementType", true],

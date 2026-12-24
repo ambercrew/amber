@@ -257,6 +257,39 @@ describe("SearchResultsTable", () => {
 		]);
 	});
 
+	it("Should select from where the last clicked row is now when the results were reordered", () => {
+		// Arrange
+
+		const onSelectionChange = vi.fn();
+		const table = (results: SearchElementResultDto[]) => (
+			<SearchResultsTable
+				results={results}
+				sort={DEFAULT_SEARCH_SORT}
+				onSortChange={vi.fn()}
+				columns={[]}
+				selection={{ selectedIds: [], onSelectionChange }}
+			/>
+		);
+		const { rerender } = renderWithProviders(
+			table([CARD_RESULT, EXTRACT_RESULT, FOLDER_RESULT]),
+		);
+		fireEvent.click(screen.getByLabelText(`Select ${CARD_RESULT.name}`));
+
+		// Act
+
+		rerender(table([EXTRACT_RESULT, FOLDER_RESULT, CARD_RESULT]));
+		fireEvent.click(screen.getByLabelText(`Select ${FOLDER_RESULT.name}`), {
+			shiftKey: true,
+		});
+
+		// Assert
+
+		expect(onSelectionChange).toHaveBeenLastCalledWith([
+			{ type: FOLDER_RESULT.type, id: FOLDER_RESULT.id },
+			{ type: CARD_RESULT.type, id: CARD_RESULT.id },
+		]);
+	});
+
 	it("Should select the row when it is clicked outside its name", async () => {
 		// Arrange
 

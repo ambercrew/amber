@@ -6,7 +6,15 @@ import { ElementStatus } from "../../../types/study/elementStatus";
 export type SelectFilterOperator = "isAnyOf" | "isNoneOf";
 
 export type DateFilterOperator =
-	"today" | "withinDays" | "before" | "after" | "between" | "never";
+	| "today"
+	| "overdue"
+	| "todayOrOverdue"
+	| "withinDays"
+	| "moreThanDaysAgo"
+	| "before"
+	| "after"
+	| "between"
+	| "never";
 
 export type StringFilterOperator =
 	| "contains"
@@ -16,6 +24,8 @@ export type StringFilterOperator =
 	| "doesNotContain"
 	| "doesNotEqual";
 
+export type ContentFilterOperator = "contains" | "doesNotContain";
+
 export type RangeFilterOperator = "between" | "outside";
 
 export type DescendantFilterOperator = "is" | "isNot" | "isOrSelf";
@@ -24,6 +34,14 @@ export interface NameFilter {
 	id: string;
 	field: "name";
 	operator: StringFilterOperator;
+	value: string;
+}
+
+/** What an element's text says, as opposed to its name. */
+export interface ContentFilter {
+	id: string;
+	field: "content";
+	operator: ContentFilterOperator;
 	value: string;
 }
 
@@ -104,6 +122,7 @@ export interface StatusFilter {
 
 export type ElementFilter =
 	| NameFilter
+	| ContentFilter
 	| TagsFilter
 	| DateFilter
 	| BibliographicalSourceFilter
