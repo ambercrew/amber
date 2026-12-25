@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::ai_integration::entities::message::Message;
 use crate::ai_integration::tools::app_tool::AppTool;
+use crate::ai_integration::tools::approval_field::approval_note;
 use crate::ai_integration::tools::card_images::CardImages;
 use crate::ai_integration::tools::card_tool::{
     CardOutput, CardToolError, card_approval_markdown, card_rewritten_markdown, validate_sides,
@@ -156,8 +157,8 @@ impl CardRewriter {
         };
         let left_out = match self.images.left_out(draft).concat().len() {
             0 => String::new(),
-            1 => "\n\n---\n\nIts other image is kept below.".to_string(),
-            count => format!("\n\n---\n\nIts {count} other images are kept below."),
+            1 => "\n\nIts other image is kept below.".to_string(),
+            count => format!("\n\nIts {count} other images are kept below."),
         };
         format!("Rewrite {card} as:\n\n{content_markdown}{left_out}")
     }
@@ -172,6 +173,9 @@ impl CardRewriter {
         self.approval_markdown(content_markdown, &self.basic(front, back_draft, back))
     }
 }
+
+/// What a cloze's extra is called on the card turning it into a question.
+const KEPT_EXTRA_LABEL: &str = "Extra, kept below the back";
 
 /// Whether an answer already says an extra, both Markdown: its lines are among the answer's, whole and in a row.
 fn repeats_extra(back: &str, extra: &str) -> bool {
@@ -239,10 +243,8 @@ impl AppTool for UpdateCard {
     fn approval_markdown(&self, args: &Self::Args) -> Option<String> {
         let mut content = card_approval_markdown(&args.front, &args.back);
         if let Some(extra) = self.rewriter.extra_to_keep(&args.back) {
-            content.push_str(&format!(
-                "\n\n---\n\n**Extra**, kept below the back\n\n{}",
-                extra.markdown()
-            ));
+            content.push_str("\n\n");
+            content.push_str(&approval_note(KEPT_EXTRA_LABEL, &extra.markdown()));
         }
         Some(
             self.rewriter
@@ -560,9 +562,10 @@ pub(in crate::ai_integration) mod tests {
 
         assert_eq!(
             format!(
-                "Rewrite {} as:\n\n{}\n\n---\n\n**Extra**, kept below the back\n\nA note",
+                "Rewrite {} as:\n\n{}\n\n{}",
                 element_reference(ElementId::Card(card_id)),
-                card_approval_markdown("Q", "A")
+                card_approval_markdown("Q", "A"),
+                approval_note(KEPT_EXTRA_LABEL, "A note")
             ),
             markdown
         );
@@ -583,7 +586,7 @@ pub(in crate::ai_integration) mod tests {
         let actual = ["This is A notebook", "A\n\nA note"].map(|back| {
             tool.approval_markdown(&args(back))
                 .unwrap()
-                .contains("**Extra**")
+                .contains(KEPT_EXTRA_LABEL)
         });
 
         // Assert

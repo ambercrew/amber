@@ -102,8 +102,9 @@ pub(super) fn validate_sides(front: &str, back: &str) -> Result<(), String> {
 
 /// The approval card for a question and an answer: its two sides.
 pub(in crate::ai_integration) fn card_approval_markdown(front: &str, back: &str) -> String {
-    let (front, back) = (approval_field("front", front), approval_field("back", back));
-    format!("**Front**\n\n{front}\n\n---\n\n**Back**\n\n{back}")
+    let front = approval_field("Front", "front", front);
+    let back = approval_field("Back", "back", back);
+    format!("{front}\n\n{back}")
 }
 
 pub(super) fn card_created_markdown(card: &CardOutput) -> String {

@@ -39,7 +39,8 @@ export default function useAiChats() {
 				setSelectedChatId(chatId);
 				activeChatIdRef.current = chatId;
 				const msgs = await getChatMessagesOrdered(chatId);
-				setMessages(msgs);
+				// The user may have opened another chat while this one loaded.
+				if (activeChatIdRef.current === chatId) setMessages(msgs);
 			});
 		},
 		[callApi, setSelectedChatId],
@@ -70,7 +71,8 @@ export default function useAiChats() {
 				setChats(await getAllAiChatsSortedByDateDesc());
 				setSelectedChatId(branch.id);
 				activeChatIdRef.current = branch.id;
-				setMessages(await getChatMessagesOrdered(branch.id));
+				const msgs = await getChatMessagesOrdered(branch.id);
+				if (activeChatIdRef.current === branch.id) setMessages(msgs);
 			});
 		},
 		[callApi, setSelectedChatId],

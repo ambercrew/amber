@@ -881,6 +881,48 @@ describe("useAiStreaming", () => {
 		expect(getAllAiChatsSortedByDateDesc).toHaveBeenCalled();
 	});
 
+	it("Should keep showing the reply when its saved messages are still loading", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockImplementation(channel => {
+			channel.onmessage({ event: "createdChat", data: chat1 });
+			channel.onmessage({
+				event: "inProgress",
+				data: { chatId: "chat-1", text: "Hi" },
+			});
+			return Promise.resolve();
+		});
+		vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+		let finishLoading: (messages: MessageDto[]) => void = noop;
+		vi.mocked(getChatMessagesOrdered).mockImplementation(
+			() =>
+				new Promise(resolve => {
+					finishLoading = resolve;
+				}),
+		);
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(makeStore()),
+		});
+
+		// Act
+
+		await act(async () => {
+			void result.current.sendPrompt("hello");
+			await flushSave();
+		});
+		const whileLoading = result.current.streamingAssistantText;
+		await act(async () => {
+			finishLoading([message1]);
+			await flushSave();
+		});
+
+		// Assert
+
+		expect(whileLoading).toBe("Hi");
+		expect(result.current.streamingAssistantText).toBeNull();
+		expect(result.current.messages).toEqual([message1]);
+	});
+
 	it("Should not fetch messages when the stream finishes without an active chat id", async () => {
 		// Arrange
 

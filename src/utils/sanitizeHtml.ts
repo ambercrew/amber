@@ -87,7 +87,10 @@ export function sanitizeHtml(html: string, extraTags: string[] = []): string {
 }
 
 /** Like `sanitizeHtml` for an already parsed body, whose content it moves into the sanitized body it returns. */
-export function sanitizeBody(body: HTMLElement): HTMLElement {
+export function sanitizeBody(
+	body: HTMLElement,
+	extraTags: string[] = [],
+): HTMLElement {
 	// As a fragment, since DOMPurify can't drop a detached `<body>` it was handed itself. Moved by a range,
 	// not `append(...childNodes)`, as a long PDF's ~100k blocks overflow the call's argument limit.
 	const range = body.ownerDocument.createRange();
@@ -96,7 +99,7 @@ export function sanitizeBody(body: HTMLElement): HTMLElement {
 	// RETURN_DOM yields the `<body>` holding the sanitized content.
 	return DOMPurify.sanitize(fragment, {
 		...CONFIG,
-		ALLOWED_TAGS,
+		ALLOWED_TAGS: [...ALLOWED_TAGS, ...extraTags],
 		RETURN_DOM: true,
 	}) as HTMLElement;
 }

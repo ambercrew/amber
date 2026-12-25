@@ -1,7 +1,4 @@
-import {
-	knownCodeLanguage,
-	PLAIN_TEXT,
-} from "../../../components/Editor/plugins/CodePlugin/codeLanguages";
+import { knownCodeLanguage, PLAIN_TEXT } from "./codeLanguages";
 
 // Read by Lexical's `<pre>` conversion.
 const LANGUAGE_ATTRIBUTE = "data-language";
@@ -20,6 +17,10 @@ export function prepareCodeBlocks(doc: Document): void {
 		for (const code of pre.querySelectorAll("code")) {
 			code.replaceWith(...code.childNodes);
 		}
+		// A browser doesn't show a block's closing line break, but the editor would, as an empty line.
+		const last = pre.lastChild;
+		if (last?.nodeType === Node.TEXT_NODE)
+			last.textContent = last.textContent!.replace(/\n$/, "");
 	}
 }
 

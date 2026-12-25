@@ -23,6 +23,7 @@ import { CodeLanguagePlugin } from "./plugins/CodePlugin/CodeLanguagePlugin";
 import { MarkdownShortcutsExtension } from "./plugins/MarkdownShortcutsExtension";
 import { EquationExtension } from "./plugins/EquationPlugin/EquationExtension";
 import { CodeHighlightExtension } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
+import { codeThemeFor } from "./plugins/CodeHighlightPlugin/codeLoads";
 import {
 	HighlightCreatedListener,
 	HighlightPlugin,
@@ -159,10 +160,7 @@ function EditorContent({
 						escapeWithArrows: true,
 					}),
 					configExtension(CodeHighlightExtension, {
-						theme:
-							colorScheme === "dark"
-								? "gruvbox-dark-medium"
-								: "gruvbox-light-soft",
+						theme: codeThemeFor(colorScheme),
 						lazy: true,
 					}),
 				],

@@ -1,0 +1,55 @@
+/* Typography is made for a page: a side panel takes headings and quotes near the text's own size. */
+.markdown {
+	--mantine-h1-font-size: var(--mantine-font-size-lg);
+	--mantine-h2-font-size: var(--mantine-font-size-md);
+	--mantine-h3-font-size: 1em;
+	--mantine-h4-font-size: 1em;
+	--mantine-h5-font-size: 1em;
+	--mantine-h6-font-size: 1em;
+}
+
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+	margin-top: var(--mantine-spacing-md);
+}
+
+.markdown :is(p, ul, ol, pre, table, blockquote) {
+	margin-bottom: var(--mantine-spacing-sm);
+}
+
+.markdown blockquote {
+	padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+	font-size: inherit;
+}
+
+/* Code looks as in the editor (Editor.module.css): the same surface and padding, and long lines wrap. */
+.markdown :is(pre, code) {
+	background-color: var(--code-bg);
+}
+
+.markdown code {
+	padding: calc(var(--mantine-spacing-xs) / 2);
+}
+
+.markdown pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* !important beats the background Shiki's theme sets inline. */
+.markdown pre code {
+	padding: 0;
+	background-color: transparent !important;
+}
+
+/* Scrolls for a wide table or formula. Its padding holds what sticks out of the text by a few pixels, inline
+   code's own padding and the end of a formula, which would show a scrollbar by itself. */
+.markdown .content {
+	overflow-x: auto;
+	padding: calc(var(--mantine-spacing-xs) / 2);
+	margin: calc(var(--mantine-spacing-xs) / -2);
+}
+
+/* Typography's own reset loses to its margin for lists. */
+.markdown .content > :last-child {
+	margin-bottom: 0;
+}

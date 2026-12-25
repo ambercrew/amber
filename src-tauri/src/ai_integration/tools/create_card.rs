@@ -253,8 +253,8 @@ pub(super) mod tests {
 
         assert_eq!(
             Some(
-                "**Front**\n\n<approval-field data-name=\"front\">Q</approval-field>\n\n---\n\n\
-                 **Back**\n\n<approval-field data-name=\"back\">A</approval-field>"
+                "<approval-field data-label=\"Front\" data-name=\"front\">Q</approval-field>\n\n\
+                 <approval-field data-label=\"Back\" data-name=\"back\">A</approval-field>"
                     .to_string()
             ),
             actual

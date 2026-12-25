@@ -15,6 +15,9 @@ export const selectIsStudyProfileModalOpened = (state: RootState) =>
 export const selectIsSettingsModalOpened = (state: RootState) =>
 	state.app.settingsModalOpened;
 
+export const selectSettingsSection = (state: RootState) =>
+	state.app.settingsSection;
+
 export const selectIsPriorityModalOpened = (state: RootState) =>
 	state.app.priorityModalOpened;
 

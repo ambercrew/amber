@@ -5,9 +5,11 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::ai_integration::entities::message::{
-    Message, MessageContent, ToolApproval, ToolCallContent,
+    Message, MessageContent, ToolApproval, ToolCallContent, ToolResultContent,
 };
-use crate::ai_integration::prompts::{OLD_RESULT_TEXT, approval_result_text};
+use crate::ai_integration::prompts::{
+    INTERRUPTED_RESULT_TEXT, OLD_RESULT_TEXT, approval_result_text,
+};
 
 /// The longest result kept from before the last turn; only searches and reads return more.
 const MAX_OLD_RESULT_BYTES: usize = 500;
@@ -17,7 +19,8 @@ pub fn chat_history(
     messages: Vec<Message>,
     snippets_by_message: &HashMap<Uuid, Vec<String>>,
 ) -> Vec<rig::message::Message> {
-    let messages = with_current_approval_statuses(without_old_results(messages))
+    let messages = without_old_results(with_interrupted_results(messages));
+    let messages = with_current_approval_statuses(messages)
         .into_iter()
         .map(|message| {
             let snippets = snippets_by_message.get(&message.id());
@@ -25,6 +28,38 @@ pub fn chat_history(
         })
         .collect();
     merge_consecutive_assistant_messages(messages)
+}
+
+/// Adds a result to each call saved without one, at the end of its turn, as providers refuse a chat with a call
+/// left unanswered. Goes before `with_current_approval_statuses`, which corrects those awaiting approval.
+fn with_interrupted_results(messages: Vec<Message>) -> Vec<Message> {
+    let mut answered = Vec::with_capacity(messages.len());
+    let mut unanswered: Vec<Message> = Vec::new();
+
+    for message in messages {
+        match message.content() {
+            MessageContent::ToolCall(call) => unanswered.push(Message::new(
+                None,
+                message.chat_id(),
+                MessageContent::ToolResult(ToolResultContent {
+                    id: call.id.clone(),
+                    name: call.name.clone(),
+                    text: INTERRUPTED_RESULT_TEXT.to_string(),
+                }),
+            )),
+            MessageContent::ToolResult(result) => unanswered.retain(|missing| {
+                !matches!(missing.content(), MessageContent::ToolResult(missing) if missing.id == result.id)
+            }),
+            MessageContent::Human(_) | MessageContent::Document(_) => {
+                answered.append(&mut unanswered);
+            }
+            MessageContent::Assistant(_) => {}
+        }
+        answered.push(message);
+    }
+
+    answered.append(&mut unanswered);
+    answered
 }
 
 /// Rewrites the result of each call awaiting approval to where it now stands, so the
@@ -96,7 +131,7 @@ mod tests {
         AssistantContent, AssistantMessage, CallId, Message as RigMessage, ToolName, UserContent,
     };
 
-    use crate::ai_integration::entities::message::{ApprovalStatus, ToolResultContent};
+    use crate::ai_integration::entities::message::ApprovalStatus;
 
     use super::*;
 
@@ -143,6 +178,63 @@ mod tests {
             panic!("Expected a tool result message");
         };
         assert_eq!(approval_result_text(&approved), result.text);
+    }
+
+    #[test]
+    fn chat_history_calls_left_without_results_answered_them_before_the_next_prompt() {
+        // Arrange
+
+        let chat_id = Uuid::new_v4();
+        let call = |id: &str, approval| {
+            MessageContent::ToolCall(ToolCallContent {
+                id: id.to_string(),
+                name: "search_library".to_string(),
+                arguments: serde_json::json!({}),
+                approval,
+                invalid: false,
+            })
+        };
+        let pending = ToolApproval::pending(serde_json::Value::Null);
+        let messages = [
+            MessageContent::Human("First".to_string()),
+            call("answered", None),
+            call("interrupted", None),
+            call("pending", Some(pending.clone())),
+            MessageContent::ToolResult(ToolResultContent {
+                id: "answered".to_string(),
+                name: "search_library".to_string(),
+                text: "Found".to_string(),
+            }),
+            MessageContent::Human("Second".to_string()),
+            call("last", None),
+        ]
+        .map(|content| Message::new(None, chat_id, content))
+        .to_vec();
+
+        // Act
+
+        let actual = chat_history(messages, &HashMap::new());
+
+        // Assert
+
+        let result = |id: &str, text: &str| {
+            RigMessage::tool_result(
+                CallId::from_wire(id),
+                ToolName::new("search_library").unwrap(),
+                text,
+            )
+        };
+        assert_eq!(8, actual.len());
+        assert_eq!(
+            [
+                result("answered", "Found"),
+                result("interrupted", INTERRUPTED_RESULT_TEXT),
+                result("pending", &approval_result_text(&pending)),
+                RigMessage::user("Second"),
+            ],
+            actual[2..6]
+        );
+        assert_eq!(result("last", INTERRUPTED_RESULT_TEXT), actual[7]);
     }
 
     #[test]

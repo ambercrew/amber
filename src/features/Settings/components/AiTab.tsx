@@ -12,41 +12,13 @@ import useAppSelector from "../../../hooks/useAppSelector";
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
 import { saveSettings } from "../../../stores/settings/settingsActions";
 import { buildUpdateSettingsRequest } from "../../../api/settings/dto/updateSettingsRequestDto";
+import { AI_PROVIDERS } from "../../../config/aiProviders";
 import FieldLabel from "../../../components/FieldLabel/FieldLabel";
 import FieldInfoIcon from "../../../components/FieldLabel/FieldInfoIcon";
 import {
 	AiProvider,
 	AiProviderSettings,
 } from "../../../api/settings/dto/settingsDto";
-
-interface ProviderInfo {
-	label: string;
-	modelPlaceholder: string;
-	requiresApiKey: boolean;
-}
-
-const providers: Record<AiProvider, ProviderInfo> = {
-	ollama: {
-		label: "Ollama",
-		modelPlaceholder: "e.g. gemma4",
-		requiresApiKey: false,
-	},
-	openAI: {
-		label: "OpenAI",
-		modelPlaceholder: "e.g. gpt-6.1-terra",
-		requiresApiKey: true,
-	},
-	openRouter: {
-		label: "OpenRouter",
-		modelPlaceholder: "e.g. openai/gpt-6.1-terra",
-		requiresApiKey: true,
-	},
-	gemini: {
-		label: "Gemini",
-		modelPlaceholder: "e.g. gemini-3.8-flash",
-		requiresApiKey: true,
-	},
-};
 
 function AiTab() {
 	const settings = useAppSelector(selectSettings);
@@ -57,7 +29,7 @@ function AiTab() {
 	if (!settings) return null;
 
 	const provider = settings.aiProvider;
-	const providerInfo = providers[provider];
+	const providerInfo = AI_PROVIDERS[provider];
 	const { apiKeyIsSet, ...providerSettings } = settings.aiProviders[provider];
 
 	function handleEnableAiChange(checked: boolean) {
@@ -116,7 +88,7 @@ function AiTab() {
 						<Select
 							value={provider}
 							onChange={handleProviderChange}
-							data={Object.entries(providers).map(
+							data={Object.entries(AI_PROVIDERS).map(
 								([value, { label }]) => ({ label, value }),
 							)}
 							allowDeselect={false}

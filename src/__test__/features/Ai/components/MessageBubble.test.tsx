@@ -191,6 +191,36 @@ describe("MessageBubble", () => {
 
 		// Assert
 
-		expect(screen.getByText(/Didn't run create card/)).toBeInTheDocument();
+		expect(screen.getByText(/Couldn't create a card/)).toBeInTheDocument();
 	});
+
+	it.each([
+		["running", "Searching your library…"],
+		["done", "Searched your library"],
+		["interrupted", "Couldn't search your library"],
+	] as const)(
+		"Should say what the tool does when its call is %s",
+		(callState, expected) => {
+			// Arrange & Act
+
+			renderWithProviders(
+				<MessageBubble
+					id="message-1"
+					content={{
+						type: "toolCall",
+						value: {
+							id: "tc-1",
+							name: "search_library",
+							arguments: {},
+						},
+					}}
+					callState={callState}
+				/>,
+			);
+
+			// Assert
+
+			expect(screen.getByText(expected)).toBeInTheDocument();
+		},
+	);
 });

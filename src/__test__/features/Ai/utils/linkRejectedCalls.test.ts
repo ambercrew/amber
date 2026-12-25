@@ -26,7 +26,7 @@ function rejectedCard(
 			},
 		},
 		contextSnippets: [],
-		approvalMarkdown: `**Front**\n\n<approval-field data-name="front">${front}</approval-field>`,
+		approvalMarkdown: `<approval-field data-label="Front" data-name="front">${front}</approval-field>`,
 	};
 }
 

@@ -1,9 +1,7 @@
 import { ReactNode, use, useMemo, useState } from "react";
 import type { LexicalEditor } from "lexical";
-import { Text } from "@mantine/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { LinkOpenerContext } from "./linkOpenerContext";
-import ConfirmModal from "../../../AppModal/ConfirmModal";
+import OpenLinkModal from "../../../OpenLinkModal/OpenLinkModal";
 import { anchorOfLink, scrollToAnchor } from "../AnchorPlugin/anchorState";
 import { AnchorNavigatorContext } from "../AnchorPlugin/anchorNavigatorContext";
 
@@ -30,16 +28,10 @@ export function LinkOpenerProvider({ children }: { children: ReactNode }) {
 	return (
 		<LinkOpenerContext.Provider value={value}>
 			{children}
-			<ConfirmModal
-				opened={pendingUrl !== null}
-				title="Open link"
-				confirmLabel="Open"
-				onConfirm={() => {
-					if (pendingUrl) void openUrl(pendingUrl);
-				}}
-				onClose={() => setPendingUrl(null)}>
-				<Text style={{ overflowWrap: "break-word" }}>{pendingUrl}</Text>
-			</ConfirmModal>
+			<OpenLinkModal
+				url={pendingUrl}
+				onClose={() => setPendingUrl(null)}
+			/>
 		</LinkOpenerContext.Provider>
 	);
 }

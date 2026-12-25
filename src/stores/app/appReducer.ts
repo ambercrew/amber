@@ -14,6 +14,9 @@ export interface ImportLinkRequest {
 
 export type AuthModalTab = "sign-in" | "sign-up";
 
+/** A section of the settings that something else in the app opens. */
+export type SettingsSection = "ai";
+
 /** What a focus shortcut can focus. */
 /** A set mark as quick settings shows it: its slot, and how far through the learning asset it sits (`null` if unknown). */
 export interface PublishedMark {
@@ -28,6 +31,8 @@ export interface AppState {
 	importModalOpened: boolean;
 	studyProfileModalOpened: boolean;
 	settingsModalOpened: boolean;
+	/** The section the settings were asked to open at; without one, the last shown. */
+	settingsSection?: SettingsSection;
 	priorityModalOpened: boolean;
 	dueDateModalOpened: boolean;
 	splitIntoPartsModalOpened: boolean;
@@ -121,8 +126,12 @@ const appSlice = createSlice({
 		closeStudyProfileModal: state => {
 			state.studyProfileModalOpened = false;
 		},
-		openSettingsModal: state => {
+		openSettingsModal: (
+			state,
+			action: PayloadAction<SettingsSection | undefined>,
+		) => {
 			state.settingsModalOpened = true;
+			state.settingsSection = action.payload;
 		},
 		closeSettingsModal: state => {
 			state.settingsModalOpened = false;

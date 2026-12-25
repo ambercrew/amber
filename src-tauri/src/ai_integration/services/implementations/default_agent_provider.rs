@@ -15,9 +15,11 @@ use crate::ai_integration::services::element_reader::ElementReader;
 use crate::ai_integration::services::tools_provider::ToolsProvider;
 use crate::ai_integration::tools::element_reference::element_reference;
 use crate::ai_integration::utils::open_element_context::{
-    MAX_EXISTING_CARDS, existing_cards_context, open_card_context, unseen_content_context,
+    MAX_EXISTING_CARDS, existing_cards_context, new_cards_context, open_card_context,
+    unseen_content_context,
 };
 use crate::bibliographical_sources::services::bibliographical_source_service::BibliographicalSourceService;
+use crate::common::repository_error::RepositoryError;
 use crate::elements::repositories::card_repository::CardRepository;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
@@ -36,12 +38,12 @@ pub struct DefaultAgentProvider {
 
 impl DefaultAgentProvider {
     /// The preamble's "**Context:**": the open element's name, a card's content or how the model can see
-    /// another element's, and its source's title and authors; snippets travel with their message instead.
+    /// another element's, its source's title and authors, and where new cards go; snippets travel with their message instead.
     async fn build_context(
         &self,
         element_id: Option<ElementId>,
         viewed_blocks: Option<ViewedBlocks>,
-    ) -> Result<Option<String>, AgentProviderError> {
+    ) -> Result<String, AgentProviderError> {
         let mut lines = Vec::new();
 
         if let Some(element_id) = element_id {
@@ -74,6 +76,20 @@ impl DefaultAgentProvider {
                 ElementId::Card(_) => meta.parent,
                 other => Some(other),
             };
+            lines.push(match cards_under {
+                Some(parent) if parent != element_id => {
+                    // A sync can bring a card before its parent, which mustn't stop the chat.
+                    let name = match self.meta_repository.get_name(parent).await {
+                        Ok(name) => Some(name),
+                        Err(RepositoryError::NotFound(_)) => None,
+                        Err(err) => return Err(err.into()),
+                    };
+                    new_cards_context(Some((parent, name.as_deref())))
+                }
+                parent => {
+                    new_cards_context(parent.map(|parent| (parent, Some(meta.name.as_str()))))
+                }
+            });
             // A folder's cards can be about anything, and it has no text to make new ones from.
             if let Some(cards_under) =
                 cards_under.filter(|element| !matches!(element, ElementId::Folder(_)))
@@ -93,15 +109,14 @@ impl DefaultAgentProvider {
                     Some(authors) => format!("\"{}\" by {authors}", source.title),
                     None => format!("\"{}\"", source.title),
                 };
-                lines.push(format!("- It originates from {origin}."));
+                lines.push(format!("- The open element originates from {origin}."));
             }
+        } else {
+            lines.push("- The user has no element open.".to_string());
+            lines.push(new_cards_context(None));
         }
 
-        if lines.is_empty() {
-            return Ok(None);
-        }
-
-        Ok(Some(lines.join("\n")))
+        Ok(lines.join("\n"))
     }
 
     /// The cards already under `ancestor`, but the open one, whose content is shown in full.
@@ -140,7 +155,7 @@ impl AgentProvider for DefaultAgentProvider {
             .agent(&completion_model_name)
             .name("Amber Tutor")
             .default_max_turns(DEFAULT_MAX_TURN)
-            .preamble(preamble(context.as_deref()).as_str());
+            .preamble(preamble(Some(&context)).as_str());
 
         let tools_context = self
             .tools_provider
@@ -605,10 +620,10 @@ pub mod tests {
     }
 
     #[tokio::test]
-    pub async fn get_agent_no_element_id_did_not_add_context_to_preamble() {
+    pub async fn get_agent_no_element_id_said_new_cards_go_at_the_top_level() {
         // Arrange
 
-        let preamble_has_context = Arc::new(AtomicBool::new(true));
+        let preamble_has_context = Arc::new(AtomicBool::new(false));
         let preamble_has_context_clone = preamble_has_context.clone();
 
         let mock_client = MockClient {
@@ -616,7 +631,7 @@ pub mod tests {
                 let has_context = request.chat_history.iter().map(Arc::as_ref).any(|message| {
                     matches!(
                         message,
-                        RigMessage::System { content } if content.contains("**Context:**")
+                        RigMessage::System { content } if content.contains("New cards go at the top level")
                     )
                 });
                 preamble_has_context_clone.store(has_context, Ordering::Relaxed);
@@ -639,7 +654,7 @@ pub mod tests {
 
         // Assert
 
-        assert!(!preamble_has_context.load(Ordering::Relaxed));
+        assert!(preamble_has_context.load(Ordering::Relaxed));
     }
 
     #[tokio::test]
@@ -848,7 +863,44 @@ pub mod tests {
 
         // Assert
 
+        assert!(actual.contains(&format!(
+            "New cards go in the extract named \"My Learning Asset\" ({}).",
+            element_reference(extract)
+        )));
         assert!(actual.contains("<existing_cards>\n- Other → Answer\n</existing_cards>"));
+    }
+
+    #[tokio::test]
+    pub async fn get_agent_open_card_with_missing_parent_left_out_the_parents_name() {
+        // Arrange
+
+        let extract = ElementId::Extract(Uuid::new_v4());
+        let element_id = ElementId::Card(Uuid::new_v4());
+
+        // Act
+
+        let actual = system_text_for(element_id, async |scope| {
+            scope
+                .resolve::<dyn CardRepository>()
+                .await
+                .create(Card {
+                    meta: Meta {
+                        parent: Some(extract),
+                        ..make_meta(element_id, None)
+                    },
+                    content: CardContent::basic(String::new(), String::new()),
+                })
+                .await
+                .unwrap();
+        })
+        .await;
+
+        // Assert
+
+        assert!(actual.contains(&format!(
+            "New cards go in the extract the open card is in ({}).",
+            element_reference(extract)
+        )));
     }
 
     #[tokio::test]

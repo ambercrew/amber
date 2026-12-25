@@ -39,4 +39,11 @@ pub trait ToolApprovalResolver: Send + Sync {
         &self,
         tool_call: &ToolCallContent,
     ) -> Result<ToolCallDescription, ToolApprovalResolverError>;
+
+    /// `describe` for each message of a chat, the default for those that aren't calls. Calls made in the
+    /// same context share its tools, as building them reads the open element.
+    async fn describe_all(
+        &self,
+        messages: &[Message],
+    ) -> Result<Vec<ToolCallDescription>, ToolApprovalResolverError>;
 }

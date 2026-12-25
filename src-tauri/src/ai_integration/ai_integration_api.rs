@@ -157,22 +157,18 @@ pub async fn get_chat_messages_ordered(
     let mut context_snippets_by_message =
         group_snippets_by_message(ai_repository.get_context_snippets_for_chat(id).await?);
 
-    let mut responses = Vec::with_capacity(messages.len());
-    for message in messages {
-        let context_snippets = context_snippets_by_message
-            .remove(&message.id())
-            .unwrap_or_default();
-        let description = match message.content() {
-            MessageContent::ToolCall(tool_call) => resolver.describe(tool_call).await?,
-            _ => ToolCallDescription::default(),
-        };
-        responses.push(MessageResponseDto::new(
-            message,
-            context_snippets,
-            description,
-        ));
-    }
-    Ok(responses)
+    let descriptions = resolver.describe_all(&messages).await?;
+
+    Ok(messages
+        .into_iter()
+        .zip(descriptions)
+        .map(|(message, description)| {
+            let context_snippets = context_snippets_by_message
+                .remove(&message.id())
+                .unwrap_or_default();
+            MessageResponseDto::new(message, context_snippets, description)
+        })
+        .collect())
 }
 
 #[tauri::command]

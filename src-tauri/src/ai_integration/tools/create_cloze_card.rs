@@ -139,6 +139,7 @@ mod tests {
 
         assert_eq!(
             Some(approval_field(
+                "Cloze",
                 "text",
                 "The capital of France is **[Paris]**."
             )),

@@ -1,5 +1,5 @@
 import { extractHtml } from "../../../../features/Import/html/extract";
-import { prepareCodeBlocks } from "../../../../features/Import/normalize/codeBlocks";
+import { prepareCodeBlocks } from "../../../../components/Editor/plugins/CodePlugin/codeBlocks";
 import { convertMath } from "../../../../features/Import/normalize/convertMath";
 import {
 	decodeEquation,

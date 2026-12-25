@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import ToolApprovalCard from "../../../../features/Ai/components/ToolApprovalCard";
 import { resolveToolApproval } from "../../../../api/aiIntegration/api/aiApi";
 import {
@@ -17,7 +17,7 @@ const createCardCall = {
 };
 
 const createCardMarkdown =
-	'Rewrite it as:\n\n**Front**\n\n<approval-field data-name="front">What is the capital of France?</approval-field>\n\n---\n\n**Back**\n\n<approval-field data-name="back">Paris</approval-field>';
+	'Rewrite it as:\n\n<approval-field data-label="Front" data-name="front">What is the capital of France?</approval-field>\n\n<approval-field data-label="Back" data-name="back">Paris</approval-field>\n\n<approval-field data-label="Extra">A note</approval-field>';
 
 function resolvedMessage(status: ApprovalStatus) {
 	return {
@@ -55,6 +55,11 @@ function renderCard(
 	return onResolved;
 }
 
+function openMenuItem(name: string) {
+	fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+	fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
 describe("ToolApprovalCard", () => {
 	beforeEach(() => vi.resetAllMocks());
 
@@ -67,7 +72,7 @@ describe("ToolApprovalCard", () => {
 
 		// Assert
 
-		expect(screen.getByText("Allow create card?")).toBeInTheDocument();
+		expect(screen.getByText("Create a card?")).toBeInTheDocument();
 		expect(
 			screen.getByText("What is the capital of France?"),
 		).toBeInTheDocument();
@@ -112,6 +117,87 @@ describe("ToolApprovalCard", () => {
 		});
 	});
 
+	it("Should offer only to undo when the call was rejected", () => {
+		// Arrange
+
+		// Act
+
+		renderCard("rejected");
+
+		// Assert
+
+		expect(screen.getByText("Rejected")).toBeInTheDocument();
+		expect(
+			screen.getAllByRole("button").map(button => button.ariaLabel),
+		).toEqual(["Undo rejection"]);
+	});
+
+	it("Should offer nothing to press when the call was approved", () => {
+		// Arrange
+
+		// Act
+
+		renderCard("approved");
+
+		// Assert
+
+		expect(screen.getByText("Approved")).toBeInTheDocument();
+		expect(screen.queryByRole("button")).not.toBeInTheDocument();
+	});
+
+	it("Should have the call await approval again when its rejection is undone", async () => {
+		// Arrange
+
+		vi.mocked(resolveToolApproval).mockResolvedValue(
+			resolvedMessage("pending"),
+		);
+		const onResolved = renderCard("rejected");
+
+		// Act
+
+		fireEvent.click(screen.getByRole("button", { name: "Undo rejection" }));
+
+		// Assert
+
+		await waitFor(() =>
+			expect(onResolved).toHaveBeenCalledWith(
+				"m-1",
+				expect.objectContaining({ status: "pending" }),
+			),
+		);
+		expect(resolveToolApproval).toHaveBeenCalledWith({
+			messageId: "m-1",
+			decision: { type: "undoRejection" },
+		});
+	});
+
+	it("Should only grey its buttons out when a decision takes long", async () => {
+		// Arrange
+
+		vi.useFakeTimers();
+		onTestFinished(() => void vi.useRealTimers());
+		vi.mocked(resolveToolApproval).mockReturnValue(
+			new Promise(() => undefined),
+		);
+		renderCard("pending");
+		const more = screen.getByRole("button", { name: "More actions" });
+		const reject = screen.getByRole("button", { name: "Reject" });
+
+		// Act
+
+		fireEvent.click(reject);
+		fireEvent.click(reject);
+		const disabledAtOnce = more.matches(":disabled");
+		await act(() => vi.advanceTimersByTimeAsync(1000));
+
+		// Assert
+
+		expect(disabledAtOnce).toBe(false);
+		expect(more).toBeDisabled();
+		expect(reject).toBeDisabled();
+		expect(resolveToolApproval).toHaveBeenCalledOnce();
+	});
+
 	it("Should approve with the edited arguments when a field was changed", async () => {
 		// Arrange
 
@@ -122,7 +208,7 @@ describe("ToolApprovalCard", () => {
 
 		// Act
 
-		fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+		openMenuItem("Edit");
 		fireEvent.change(screen.getByLabelText("Back"), {
 			target: { value: "Paris, since 987" },
 		});
@@ -151,11 +237,11 @@ describe("ToolApprovalCard", () => {
 
 		// Act
 
-		fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+		openMenuItem("Edit");
 
 		// Assert
 
-		for (const text of ["Rewrite it as:", "Front", "Back"])
+		for (const text of ["Rewrite it as:", "Front", "Back", "A note"])
 			expect(screen.getByText(text)).toBeInTheDocument();
 		expect(screen.getAllByRole("textbox")).toHaveLength(2);
 		expect(screen.getByLabelText("Front")).toHaveValue(
@@ -172,7 +258,7 @@ describe("ToolApprovalCard", () => {
 
 		// Act
 
-		fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+		openMenuItem("Edit");
 		fireEvent.change(screen.getByLabelText("Back"), {
 			target: { value: "" },
 		});
@@ -201,7 +287,7 @@ describe("ToolApprovalCard", () => {
 		// Assert
 
 		expect(
-			screen.queryByRole("button", { name: "Edit" }),
+			screen.queryByRole("button", { name: "More actions" }),
 		).not.toBeInTheDocument();
 	});
 
@@ -226,11 +312,7 @@ describe("ToolApprovalCard", () => {
 
 		// Act
 
-		fireEvent.click(
-			screen.getByRole("button", {
-				name: "Reject and say what to change",
-			}),
-		);
+		openMenuItem("Reject and say what to change");
 		fireEvent.change(screen.getByLabelText("What should change?"), {
 			target: { value: " Make it shorter " },
 		});
@@ -297,7 +379,7 @@ describe("ToolApprovalCard", () => {
 			resolvedMessage("approved"),
 		);
 		renderCard("pending");
-		fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+		openMenuItem("Edit");
 		const back = screen.getByLabelText("Back");
 		fireEvent.change(back, { target: { value: "Lyon" } });
 
@@ -340,11 +422,7 @@ describe("ToolApprovalCard", () => {
 				onAskForChanges={vi.fn()}
 			/>,
 		);
-		fireEvent.click(
-			screen.getByRole("button", {
-				name: "Reject and say what to change",
-			}),
-		);
+		openMenuItem("Reject and say what to change");
 		const reason = screen.getByLabelText("What should change?");
 
 		// Act

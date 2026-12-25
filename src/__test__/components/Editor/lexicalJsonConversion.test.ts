@@ -167,6 +167,24 @@ describe("lexicalJsonConversion", () => {
 		expect(formats).toEqual(expect.arrayContaining([64, 32, 4, 16]));
 	});
 
+	it("Should make one code block in its fence's language, without an empty last line, when given fenced code", () => {
+		// Act
+
+		const actual = JSON.parse(
+			markdownToLexicalJson("```rust\nlet a = 1;\nlet b = 2;\n```"),
+		) as { root: SerializedLexicalNodeTree };
+
+		// Assert
+
+		const [block] = actual.root.children!;
+		expect(block).toMatchObject({ type: "code", language: "rust" });
+		expect(block.children!.map(({ type }) => type)).toEqual([
+			"text",
+			"linebreak",
+			"text",
+		]);
+	});
+
 	it("Should create an empty equation node when given malformed base64", () => {
 		// Arrange
 

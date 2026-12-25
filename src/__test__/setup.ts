@@ -2,7 +2,10 @@
 import "@testing-library/jest-dom";
 import type { TestingLibraryMatchers } from "@testing-library/jest-dom/matchers";
 import { beforeEach, vi } from "vitest";
-import { virtualizerScrollToIndex } from "./test-utils/virtualizerScrollToIndex";
+import {
+	virtualizerScrollToEnd,
+	virtualizerScrollToIndex,
+} from "./test-utils/virtualizerScrollToIndex";
 
 // Vitest 5 no longer merges `jest.Matchers`, and jest-dom's own `vitest` types target the old `Assertion<T>`.
 declare module "vitest" {
@@ -40,10 +43,10 @@ vi.mock("@tanstack/react-virtual", async importOriginal => ({
 	...(await importOriginal<typeof import("@tanstack/react-virtual")>()),
 	useVirtualizer: ({
 		count,
-		getItemKey,
+		getItemKey = index => index,
 	}: {
 		count: number;
-		getItemKey: (index: number) => string;
+		getItemKey?: (index: number) => string | number;
 	}) => ({
 		getVirtualItems: () =>
 			Array.from({ length: count }, (_, index) => ({
@@ -55,6 +58,7 @@ vi.mock("@tanstack/react-virtual", async importOriginal => ({
 		getTotalSize: () => 0,
 		measureElement: () => undefined,
 		scrollToIndex: virtualizerScrollToIndex,
+		scrollToEnd: virtualizerScrollToEnd,
 		takeSnapshot: () => [],
 	}),
 }));

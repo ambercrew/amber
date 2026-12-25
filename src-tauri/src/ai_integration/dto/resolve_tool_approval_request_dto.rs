@@ -9,7 +9,7 @@ pub struct ResolveToolApprovalRequestDto {
     pub decision: ApprovalDecision,
 }
 
-/// What the user decided about a tool call awaiting their approval.
+/// What the user decided about a tool call needing their approval.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum ApprovalDecision {
@@ -23,4 +23,6 @@ pub enum ApprovalDecision {
         #[serde(default)]
         reason: Option<String>,
     },
+    /// Has a rejected call await approval again.
+    UndoRejection,
 }

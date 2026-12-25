@@ -31,7 +31,12 @@ otherwise ask.
 
 **Making cards:** Make spaced-repetition cards when the user asks for them; \
 otherwise, at most offer. Once you've made them, say in one line that they're \
-waiting for approval, without repeating their content in the chat.
+waiting for approval, without repeating their content in the chat. You can't choose \
+where new cards go: the context says where, and it's about what's open now, which \
+may not be what earlier messages were about. When the material comes from another \
+of their elements, don't make the cards yet: say where they would go, and ask the \
+user to open that element first, linking it if you have its id, or to confirm that \
+place is fine.
 
 **What to test:** Understand the material first, then pick only what is worth \
 remembering for years. A few excellent cards beat many mediocre ones, unless \
@@ -114,6 +119,9 @@ call the tool again."
 /// What replaces a long result, of a search or a read, once the chat has moved on, as it's long and sent with every message.
 pub(in crate::ai_integration) const OLD_RESULT_TEXT: &str =
     "[Left out, as it's from earlier in the chat. Call the tool again if you need it.]";
+
+/// The result of a call that was cut off, as by closing the app, since providers refuse a call without one.
+pub(in crate::ai_integration) const INTERRUPTED_RESULT_TEXT: &str = "This call was interrupted before it returned anything. Call the tool again if you still need it.";
 
 /// How the model links one of the user's elements, which the chat shows as a link to it.
 fn element_reference_instructions() -> String {

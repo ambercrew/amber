@@ -1,16 +1,18 @@
 import MessageDto, {
 	ApprovalStatus,
 	MessageContentDto,
-	ToolCallContentDto,
 } from "../../../api/aiIntegration/dto/messageDto";
 import { ElementId } from "../../../types/elements/elementId";
 import { linkRejectedCalls, RejectedCall } from "./linkRejectedCalls";
 
+/** A call is `interrupted` when it was saved without a result, as when the app closed while it ran. */
+export type ToolCallState = "running" | "done" | "interrupted";
+
 export interface DisplayMessage {
 	id: string;
 	content: MessageContentDto;
-	/** Name of the tool a `toolCall`/`toolResult` message belongs to, resolved by matching ids. */
-	toolName?: string;
+	/** How far a `toolCall` got, as its result isn't shown by itself. */
+	callState?: ToolCallState;
 	/** Whether this is the assistant reply currently being streamed in. */
 	isStreaming?: boolean;
 	/** Text snippets the user selected as additional context, for `human` messages. */
@@ -73,13 +75,18 @@ export function buildDisplayMessages(
 	/** Approvals resolved since the messages were loaded, keyed by message id. */
 	resolvedApprovals: Record<string, ResolvedApproval> = {},
 ): DisplayMessage[] {
-	// `toolResult` messages don't carry the tool's name, only the id of the
-	// `toolCall` they answer, so it has to be looked up from that call.
-	const callsById = new Map<string, ToolCallContentDto>();
+	const doneCalls = new Set<string>();
 	for (const { content } of [...persisted, ...streamingToolMessages]) {
-		if (content.type === "toolCall")
-			callsById.set(content.value.id, content.value);
+		if (content.type === "toolResult") doneCalls.add(content.value.id);
 	}
+	const streamedCalls = new Set<string>();
+	for (const { content } of streamingToolMessages) {
+		if (content.type === "toolCall") streamedCalls.add(content.value.id);
+	}
+	const callState = (callId: string): ToolCallState => {
+		if (doneCalls.has(callId)) return "done";
+		return streamedCalls.has(callId) ? "running" : "interrupted";
+	};
 
 	const toDisplayMessage = ({
 		id,
@@ -90,20 +97,18 @@ export function buildDisplayMessages(
 		approvalResultMarkdown,
 		contextSnippets,
 	}: SourceMessage): DisplayMessage[] => {
-		if (content.type !== "toolCall" && content.type !== "toolResult")
+		// The call's own line, which stays in place, says it's done.
+		if (content.type === "toolResult") return [];
+		if (content.type !== "toolCall")
 			return [{ id, content, contextSnippets }];
 
-		const call = callsById.get(content.value.id);
-		// The approval card, or the note that the call was invalid, already says what became of it.
-		if (content.type === "toolResult" && (call?.approval ?? call?.invalid))
-			return [];
-
-		const message = { id, content, toolName: call?.name, toolLocation };
-		if (
-			content.type !== "toolCall" ||
-			!content.value.approval ||
-			messageId === undefined
-		)
+		const message = {
+			id,
+			content,
+			toolLocation,
+			callState: callState(content.value.id),
+		};
+		if (!content.value.approval || messageId === undefined)
 			return [message];
 		const resolved = resolvedApprovals[messageId] as
 			ResolvedApproval | undefined;

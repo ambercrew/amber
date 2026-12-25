@@ -1,6 +1,8 @@
 use crate::ai_integration::services::element_reader::ReadingPlace;
+use crate::ai_integration::tools::element_reference::element_reference;
 use crate::ai_integration::utils::card_text::card_fields;
 use crate::elements::value_objects::card_content::CardContent;
+use crate::elements::value_objects::element_id::ElementId;
 
 /// What the context says of an open element whose content it doesn't hold: how much there is to read, and
 /// what the user sees of it. `place` is `None` when there's nothing to read, as in a PDF.
@@ -22,6 +24,26 @@ pub(in crate::ai_integration) fn unseen_content_context(place: Option<ReadingPla
         "- Its content isn't shown here, so read or search it before answering about it or changing it. It's {blocks} \
 long.{on_screen}"
     )
+}
+
+/// Where a new card goes, as the model can't choose it and has to know when it's the wrong place. A parent
+/// that hasn't synced yet has no name.
+pub(in crate::ai_integration) fn new_cards_context(
+    parent: Option<(ElementId, Option<&str>)>,
+) -> String {
+    match parent {
+        Some((id, None)) => format!(
+            "- New cards go in the {} the open card is in ({}).",
+            id.element_name(),
+            element_reference(id)
+        ),
+        Some((id, Some(name))) => format!(
+            "- New cards go in the {} named \"{name}\" ({}).",
+            id.element_name(),
+            element_reference(id)
+        ),
+        None => "- New cards go at the top level of the user's library, in no element.".to_string(),
+    }
 }
 
 /// The longest open card the context holds, in characters, as it's sent with every message.

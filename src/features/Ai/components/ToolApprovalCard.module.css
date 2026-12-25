@@ -1,0 +1,20 @@
+.card {
+	container-type: inline-size;
+}
+
+.actions > .icon {
+	margin-inline-end: auto;
+}
+
+/* Too narrow for one line: the icon gets its own, and the choices share the next equally. */
+@container (max-width: 12.75rem) {
+	.actions > .icon {
+		margin-inline-end: calc(100% - var(--ai-size));
+	}
+
+	.actions > :not(.icon) {
+		flex: 1 1 0;
+		/* Or a choice would shrink and cut its word off rather than wrap. */
+		min-width: max-content;
+	}
+}

@@ -9,8 +9,6 @@ import {
 import {
 	CodeShikiExtension,
 	isCodeLanguageLoaded,
-	loadCodeLanguage,
-	loadCodeTheme,
 	ShikiTokenizer,
 } from "@lexical/code-shiki";
 import {
@@ -40,6 +38,7 @@ import {
 	TextNode,
 } from "lexical";
 import { ClozeHiddenNode } from "../ClozePlugin/ClozeHiddenNode";
+import { loadLanguageOnce, loadThemeOnce } from "./codeLoads";
 import { trackCodeNearView } from "./trackCodeNearView";
 
 // Upstream's Shiki highlighter swaps a code block's children for flat tokens,
@@ -253,9 +252,6 @@ function $splice(code: CodeNode, current: Leaf[], next: Leaf[]) {
 	}
 }
 
-// In-flight theme and language loads, shared by every editor: each Shiki load recompiles its grammar.
-const loads = new Map<string, Promise<unknown>>();
-
 /** Re-runs the highlighting of the code blocks `keys`, without it counting as an edit or moving the page or the focus. */
 function highlightAgain(editor: LexicalEditor, keys: Iterable<NodeKey>) {
 	const root = editor.getRootElement();
@@ -284,7 +280,7 @@ interface Loading {
 	waiting: Map<string, Set<NodeKey>>;
 }
 
-/** Queues `key` behind the load of `id`, started once by `start`; `false` when it's loaded or can't be. */
+/** Queues `key` behind the load of `id` that `start` starts or joins; `false` when it's loaded or can't be. */
 function awaitLoad(
 	{ editor, waiting }: Loading,
 	id: string,
@@ -296,14 +292,8 @@ function awaitLoad(
 		queued.add(key);
 		return true;
 	}
-	let loading = loads.get(id);
-	if (!loading) {
-		loading = start();
-		if (!loading) return false;
-		const settled = () => loads.delete(id);
-		loading.then(settled, settled);
-		loads.set(id, loading);
-	}
+	const loading = start();
+	if (!loading) return false;
 	const keys = new Set([key]);
 	waiting.set(id, keys);
 	// A failed load leaves its blocks plain, as before.
@@ -342,13 +332,13 @@ function $highlight(
 	const loadingTheme = awaitLoad(
 		loading,
 		`theme:${theme}`,
-		() => loadCodeTheme(theme),
+		() => loadThemeOnce(theme),
 		key,
 	);
 	const loadingLanguage = awaitLoad(
 		loading,
 		`language:${language}`,
-		() => loadCodeLanguage(language),
+		() => loadLanguageOnce(language),
 		key,
 	);
 	if (loadingTheme || loadingLanguage || !supported) return;

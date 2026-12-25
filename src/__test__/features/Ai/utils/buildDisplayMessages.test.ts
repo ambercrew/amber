@@ -186,12 +186,11 @@ describe("buildDisplayMessages", () => {
 		expect(actual.map(m => m.id)).toEqual([
 			"pending-human",
 			"streaming-tool-call-tc-1",
-			"streaming-tool-result-tc-1",
 			"pending-assistant",
 		]);
 	});
 
-	it("Should resolve a streaming toolResult's name from the matching streaming toolCall", () => {
+	it("Should only mark a call as done when its result arrived", () => {
 		// Arrange
 
 		const persisted: MessageDto[] = [];
@@ -217,14 +216,46 @@ describe("buildDisplayMessages", () => {
 					value: { id: "tc-1", text: "Found nothing" },
 				},
 			},
+			{
+				id: "streaming-tool-call-tc-2",
+				content: {
+					type: "toolCall",
+					value: { id: "tc-2", name: "read_element", arguments: {} },
+				},
+			},
 		]);
 
 		// Assert
 
-		expect(actual.map(m => m.toolName)).toEqual([
-			"search_documents",
-			"search_documents",
+		expect(actual.map(m => [m.id, m.callState])).toEqual([
+			["streaming-tool-call-tc-1", "done"],
+			["streaming-tool-call-tc-2", "running"],
 		]);
+	});
+
+	it("Should call a saved tool call interrupted when it has no result", () => {
+		// Arrange
+
+		const persisted: MessageDto[] = [
+			{
+				id: "m-1",
+				createdDate: "date",
+				chatId: "chat-1",
+				content: {
+					type: "toolCall",
+					value: { id: "tc-1", name: "read_element", arguments: {} },
+				},
+				contextSnippets: [],
+			},
+		];
+
+		// Act
+
+		const actual = buildDisplayMessages(persisted, null, null);
+
+		// Assert
+
+		expect(actual[0].callState).toBe("interrupted");
 	});
 
 	it("Should attach the approval and hide its tool result when a call awaiting approval is persisted", () => {

@@ -1,5 +1,6 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { useLocation } from "react-router";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import AiMarkdown from "../../../../features/Ai/components/AiMarkdown";
 import { getElementName } from "../../../../api/elements/api/elementsApi";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../../api/elements/api/elementsApi"));
+vi.mock(import("@tauri-apps/plugin-opener"));
 
 describe("AiMarkdown", () => {
 	beforeEach(() => vi.resetAllMocks());
@@ -34,6 +36,50 @@ describe("AiMarkdown", () => {
 		expect(screen.getByTestId(LOCATION_DISPLAY_TEST_ID)).toHaveTextContent(
 			"/folder/f-1",
 		);
+	});
+
+	it("Should color a code block and keep its text when its language is known", async () => {
+		// Arrange
+
+		const code = 'let a = "<b>";\nlet b = 2;\n';
+
+		// Act
+
+		const { container } = renderWithProviders(
+			<AiMarkdown markdown={`\`\`\`rust\n${code}\`\`\``} />,
+		);
+
+		// Assert
+
+		const block = container.querySelector("pre > code");
+		await waitFor(() =>
+			expect(block?.querySelector("span[style*='color']")).toBeTruthy(),
+		);
+		expect(block).toHaveTextContent(code, { normalizeWhitespace: false });
+	});
+
+	it("Should color the whole of a long block once it stops growing", async () => {
+		// Arrange
+
+		const code = "let a = 1;\n".repeat(300);
+		const markdown = (text: string) => (
+			<AiMarkdown markdown={`\`\`\`rust\n${text}`} />
+		);
+		const { container, rerender } = renderWithProviders(markdown(code));
+		const countColored = () =>
+			container.querySelectorAll("pre span[style*='color']").length;
+		await waitFor(() => expect(countColored()).toBeGreaterThan(0));
+		const before = countColored();
+
+		// Act
+
+		rerender(markdown(`${code}let b = 2;`));
+
+		// Assert
+
+		expect(container.querySelector("pre")).toHaveTextContent(/let b = 2;$/);
+		expect(countColored()).toBe(before);
+		await waitFor(() => expect(countColored()).toBeGreaterThan(before));
 	});
 
 	it.each([
@@ -101,5 +147,48 @@ describe("AiMarkdown", () => {
 
 		expect(screen.queryByRole("link")).not.toBeInTheDocument();
 		expect(getElementName).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["[Site](https://example.com/a)", "https://example.com/a"],
+		["![Site](https://example.com/a.png)", "https://example.com/a.png"],
+		[
+			'<img src="//example.com/a.png" alt="Site">',
+			"https://example.com/a.png",
+		],
+	])(
+		"Should open the link in the browser once confirmed when %s is clicked",
+		(markdown, expected) => {
+			// Arrange
+
+			renderWithProviders(<AiMarkdown markdown={markdown} />);
+
+			// Act
+
+			const wasFollowed = fireEvent.click(screen.getByText("Site"));
+			const openedBefore = vi.mocked(openUrl).mock.calls.length;
+			fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+			// Assert
+
+			expect(wasFollowed).toBe(false);
+			expect(openedBefore).toBe(0);
+			expect(openUrl).toHaveBeenCalledExactlyOnceWith(expected);
+		},
+	);
+
+	it("Should stay on the page when a relative link is clicked", () => {
+		// Arrange
+
+		renderWithProviders(<AiMarkdown markdown="[Site](other/page)" />);
+
+		// Act
+
+		const wasFollowed = fireEvent.click(screen.getByText("Site"));
+
+		// Assert
+
+		expect(wasFollowed).toBe(false);
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	});
 });

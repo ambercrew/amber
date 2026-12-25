@@ -364,9 +364,9 @@ export const PastedTextIcon = TextAlignLeftIcon;
 // AI chat
 export const SendMessageIcon = ArrowUpIcon;
 export const StopGeneratingIcon = StopIcon;
+export const LatestMessagesIcon = ArrowDownIcon;
 export const SnippetIcon = QuotesIcon;
 export const ApproveIcon = CheckIcon;
-export const RejectIcon = XIcon;
 export const AskForChangesIcon = ChatCircleTextIcon;
 export const ApprovalPendingIcon = ShieldIcon;
 export const ApprovedIcon = ShieldCheckIcon;

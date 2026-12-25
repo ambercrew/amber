@@ -217,23 +217,29 @@ export default function useAiStreaming({
 					}
 				},
 				async () => {
-					setStream(null);
-					if (hasFailed && !isPromptSaved) {
-						setFailed({ text: prompt, elementId: ownElementId });
-						setRestoreKey(k => k + 1);
-						if (snippetsToRestore.length > 0) {
-							dispatch(
-								restoreAiContextSnippets(snippetsToRestore),
-							);
+					try {
+						// The open chat, which may not be the one that was sent to.
+						const chatId = activeChatIdRef.current;
+						if (chatId) {
+							const msgs = await getChatMessagesOrdered(chatId);
+							if (activeChatIdRef.current === chatId)
+								setMessages(msgs);
 						}
-					}
-
-					// The open chat, which may not be the one that was sent to.
-					const chatId = activeChatIdRef.current;
-					if (chatId) {
-						const msgs = await getChatMessagesOrdered(chatId);
-						if (activeChatIdRef.current === chatId)
-							setMessages(msgs);
+					} finally {
+						// Only now, in the same render as its saved messages, or the turn would be gone meanwhile.
+						setStream(null);
+						if (hasFailed && !isPromptSaved) {
+							setFailed({
+								text: prompt,
+								elementId: ownElementId,
+							});
+							setRestoreKey(k => k + 1);
+							if (snippetsToRestore.length > 0) {
+								dispatch(
+									restoreAiContextSnippets(snippetsToRestore),
+								);
+							}
+						}
 					}
 					await refreshChats();
 					if (streamedChatId && !hasFailed)

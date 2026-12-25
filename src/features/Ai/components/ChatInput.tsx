@@ -232,7 +232,7 @@ function ChatInput({
 					<SubmitTextarea
 						ref={textareaRef}
 						style={{ flex: 1 }}
-						placeholder="Type / for a saved prompt…"
+						placeholder="Ask, or / for prompts"
 						minRows={1}
 						maxRows={6}
 						value={value}

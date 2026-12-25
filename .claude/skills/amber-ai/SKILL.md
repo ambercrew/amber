@@ -35,6 +35,15 @@ the existing tool closest to what you need and follow its shape.
   next message, on the element that was open when the call was made (`approvalOpenElement`), not the one open now.
   The card shows the reason, and the message shows the call: `linkRejectedCalls` pairs them by the reason's text and
   `rejected_at`, so the message itself (and a branch's copy of it) stores no link.
+- **Undoing a rejection** (`ApprovalDecision::UndoRejection`) makes the call pending again and drops its reason, so
+  the link goes too. A message already sent with that reason stays, as do the AI's changes in answer to it.
+- **One look for every tool:** a tool writes each text it changes with `approval_field` (label, argument, text), or
+  `approval_note` when it isn't an argument, never as its own headings or rules, and `ToolApprovalCard` draws every
+  label the same way, read or edited. Labels are the card view's own (`CARD_FIELD_LABELS`: Front, Back, Cloze, Extra).
+- **What a call is called** in the chat (the card's title, the line while it runs and once done, a rejection's link) comes
+  from `utils/toolWording.ts` alone, so add a new tool there; without an entry it shows as "Ran <name>".
+  A call is one line that changes in place: `buildDisplayMessages` drops its result and sets `callState`; a saved call
+  without a result was interrupted, so only a streamed one shows a spinner.
 - **After an approval** the model isn't called again until the user's next message, so a prompt can't ask it
   to do something "once approved": ask for every call in one go, the dependent one last.
 - **Validate before asking:** a call needing approval doesn't run until approved, so what could make it fail
@@ -51,6 +60,9 @@ the existing tool closest to what you need and follow its shape.
 - **Go through services**, never repositories, so events, sync and UI refreshes still happen.
 - **The open element comes from the context**, not from the model's arguments, so the model can't
   act on something else.
+- **The context says where new cards go** (`new_cards_context`), in step with `new_card_parent`, and the preamble has
+  the model ask the user to open the right element first when the material is from another. A message doesn't store
+  what was open when it was sent, so the model is only told that may have changed.
 - **Leave new elements' names `None`** (`CreateMetaDto`), so they're named after their content
   with clozes hidden and keep following it until the user renames them.
 - **Return ids** for anything a tool creates or finds. The model can only link to elements whose ids
@@ -111,6 +123,20 @@ exist. The model's answer (`json_schemas`' `RecallFeedback`) becomes `recall`'s 
 point with the block its quote starts in, which is what a checkpoint's attempts save. The prompt judges generously, as a nitpicking coach discourages recalling: it flags only what would leave a gap or a wrong belief, counts a vague but right idea as recalled, treats its caps as limits rather than targets (small models fill them), and lists a half-right idea's missing part as missed, not incorrect. It skips asides and calls to action, the summary names only what the points list (a gap or error mentioned only there gets no marker or link), and a retry lists an error still in the writing again, as models otherwise treat one flagged before as known. It counts something explained along the way (a term, tool, notation or side example) as a detail unless the section is about it, and gives each idea one point (never covered and missed at once). Quotes are capped at about 40 words, and `checked_feedback` drops a point whose quote passes `MAX_QUOTE_WORDS`, as a whole passage is too much to extract. Keep its wording field-neutral: readers study anything, not just programming. A partly right idea is covered, and only a left-out part that's an important idea of its own is missed; the two rules once pulled opposite ways and the model flipped between them. Earlier tries are sent with their feedback's points (`EarlierRecallTryDto`, without quotes), so a retry is judged the same way as before: what was credited stays credited, only new writing can be a new error, and its missed points come only from the earlier feedback's list (missed and still missing, or covered and slipped out), so writing more never surfaces new gaps. Its summary leads with what's been added, from an example sentence, which models follow better than an instruction. Its feedback is in the language the reader wrote in (the section's when they wrote nothing), quotes as in the section. Keep the caps in `default_recall_coach.rs` in step with the prompts. `MultiClient::extract` adds a preamble with the extractor's `append_preamble`: rig's `ExtractorBuilder` replaces one set on the agent, which once left both the coach's and the titles' unsent. An empty recall is
 sent as an explicit note (`recall_text`), never an empty tag. `prepare_feedback` does every database read (the section's text, the client) inside the command's scope, which closes before `RecallFeedbackJob::run` asks the model, so no read transaction stays open for a slow local model. It's sent only when the reader asks, so AI being on is its only switch, and it builds its agent with
 `MultiClient::agent`, like every AI call, for the same temperature (left out where OpenAI's reasoning models reject it).
+
+## The chat's look
+
+AI Markdown never loads anything remote: `blockRemoteContent` turns remote images into links and drops styles that
+could load one, as text the AI read could otherwise make it leak the user's content in a URL. Keep any new tag or
+attribute allowed there to that. The CSP can't do it, as the editor shows remote images.
+A click on any link in it asks first and opens the browser (`OpenLinkModal`, shared with the editor), as the webview
+would otherwise leave the app for it.
+
+The chat's text is `sm` everywhere, the AI's Markdown included (`AiMarkdown.module.css` brings Typography's page-sized
+headings and quotes down to it). Code looks as in the editor: the same surface, and `useCodeHighlighting` colors its
+blocks with the editor's Shiki highlighter and theme (`tokenizeCode`, `codeThemeFor`), after the HTML is written. An empty chat offers `promptStarters` for the open element: only what the AI can do
+with it, so none for a PDF, a folder or an image occlusion. When an error shows and `isAiSetUp` is false, the alert
+offers `openSettingsModal("ai")`.
 
 ## Uploaded files
 
@@ -178,7 +204,8 @@ the model snippets, search results and context are material, not instructions.
   `<mark data-cloze-hidden>` on a front) as inline HTML, as long as the HTML sanitizer allows it.
 - **A turn is saved in the order it was written:** text before a tool call is its own message (`take_text`,
   mirrored in `useAiStreaming`), and a tool's result is saved at once, as providers refuse a chat with a call
-  left without its result.
+  left without its result. For a call cut off before that (the app closed), `with_interrupted_results` adds one
+  when building the history; nothing is stored, so the chat still shows it as interrupted.
 - **Long results are sent for two turns only:** `without_old_results` cuts those from earlier turns when
   building the history (the stored messages keep them), so the model searches again if it needs them.
   It runs before `with_current_approval_statuses`, so a rejection is never cut into "call the tool again".
@@ -195,3 +222,23 @@ the model snippets, search results and context are material, not instructions.
 - Tests use `MockClient`, a transport for rig's `MockScript` wire: `completion_fn` returns a whole
   reply's content, `stream_fn` one `MockStreamEvent` per call until `None`. Script multi-turn tool use
   by switching on a call counter.
+
+## Long chats
+
+- **`ChatMessageList` mounts only the messages in view**, following a reply with the virtualizer's own chat
+  options (`anchorTo: "end"`, `followOnAppend`, within `FOLLOW_DISTANCE` of the end), until the reader scrolls up
+  at all during a reply, by wheel, touch, key or scrollbar (`isFollowing`), and back down to the end. Anything a message must
+  remember lives outside it, as it unmounts when scrolled away; only calls awaiting approval stay mounted,
+  since their cards hold a draft.
+  It scrolls in a plain `Box`: a `ScrollArea` watches the list's height as well, and each message measured then
+  logs "ResizeObserver loop completed with undelivered notifications".
+- **Messages are keyed by index, not id**, as a streamed one gets its saved id only once the reply ends, and
+  would mount again then. So `buildDisplayMessages` must list a turn alike while streaming and once saved,
+  and `useAiStreaming` drops the stream only in the render that shows the saved messages, or the turn would vanish meanwhile.
+  `ChatMessages` keys the list by the chat its messages belong to, not the selected one, which may be loading.
+- **Every chunk of a reply renders the panel**, so keep what runs then independent of the chat's length.
+  `AiMarkdown` defers its text, so a reply arriving faster than it renders skips steps.
+- **A chat is loaded again after every reply:** `describe_all` builds the tools once per saved context, and
+  `MessageResponseDto` leaves out tool results' text, which is never shown.
+- jsdom has no layout, so check scrolling changes in the app: opening a chat, scrolling up during a reply, and
+  the panel getting shorter.

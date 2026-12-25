@@ -55,7 +55,7 @@ impl Cloze {
             Some(hint) => format!("**[{answer}]** (hint: {hint})"),
             None => format!("**[{answer}]**"),
         });
-        approval_field("text", &shown)
+        approval_field("Cloze", "text", &shown)
     }
 
     fn render(&self, show: impl Fn(&str, Option<&str>) -> String) -> String {
@@ -95,7 +95,10 @@ mod tests {
         // Assert
 
         let expected = "**[Paris]** (hint: city) is in **[France]**, not **[`std::vector`]**.";
-        assert_eq!(approval_field("text", expected), actual.approval_markdown());
+        assert_eq!(
+            approval_field("Cloze", "text", expected),
+            actual.approval_markdown()
+        );
     }
 
     #[test]
@@ -123,7 +126,7 @@ mod tests {
         // Assert
 
         assert_eq!(
-            approval_field("text", "In Jinja, `{{ x }}` **[prints `}}`]** x"),
+            approval_field("Cloze", "text", "In Jinja, `{{ x }}` **[prints `}}`]** x"),
             actual.approval_markdown()
         );
     }
@@ -137,7 +140,7 @@ mod tests {
         // Assert
 
         assert_eq!(
-            approval_field("text", "For $5 you get **[bread]**"),
+            approval_field("Cloze", "text", "For $5 you get **[bread]**"),
             actual.approval_markdown()
         );
     }
@@ -151,7 +154,11 @@ mod tests {
         // Assert
 
         assert_eq!(
-            approval_field("text", "From $5 in **[1990]** to **[$9]** in **[2020]**"),
+            approval_field(
+                "Cloze",
+                "text",
+                "From $5 in **[1990]** to **[$9]** in **[2020]**"
+            ),
             actual.approval_markdown()
         );
     }

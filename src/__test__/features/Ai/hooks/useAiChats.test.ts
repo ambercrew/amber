@@ -91,6 +91,33 @@ describe("useAiChats", () => {
 		expect(result.current.messages).toEqual([message1]);
 	});
 
+	it("Should keep the open chat's messages when one opened before it loads later", async () => {
+		// Arrange
+
+		const message2 = { ...message1, id: "message-2", chatId: "chat-2" };
+		let resolveFirst: (messages: MessageDto[]) => void = () => undefined;
+		vi.mocked(getChatMessagesOrdered).mockImplementation(chatId =>
+			chatId === "chat-1"
+				? new Promise(resolve => (resolveFirst = resolve))
+				: Promise.resolve([message2]),
+		);
+		const { result } = renderHook(() => useAiChats());
+
+		// Act
+
+		await act(async () => {
+			const first = result.current.openChat("chat-1");
+			await result.current.openChat("chat-2");
+			resolveFirst([message1]);
+			await first;
+		});
+
+		// Assert
+
+		expect(result.current.selectedChatId).toBe("chat-2");
+		expect(result.current.messages).toEqual([message2]);
+	});
+
 	it("Should clear the selected chat and messages when starting a new chat", async () => {
 		// Arrange
 

@@ -34,6 +34,7 @@ export interface ToolApprovalDto {
 
 export interface ToolResultContentDto {
 	id: string;
+	/** Empty in a saved chat's messages, as it's never shown. */
 	text: string;
 }
 

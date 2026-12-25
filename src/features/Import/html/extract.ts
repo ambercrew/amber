@@ -1,6 +1,6 @@
 import Defuddle from "defuddle";
 import { hydrateLazyImages } from "../normalize/hydrateLazyImages";
-import { markCodeLanguages } from "../normalize/codeBlocks";
+import { markCodeLanguages } from "../../../components/Editor/plugins/CodePlugin/codeBlocks";
 import { markMath } from "../normalize/convertMath";
 
 export interface HtmlExtraction {

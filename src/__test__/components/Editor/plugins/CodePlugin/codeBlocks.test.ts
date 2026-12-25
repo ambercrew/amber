@@ -1,4 +1,4 @@
-import { prepareCodeBlocks } from "../../../../features/Import/normalize/codeBlocks";
+import { prepareCodeBlocks } from "../../../../../components/Editor/plugins/CodePlugin/codeBlocks";
 
 function languageAfterSetting(html: string) {
 	const doc = new DOMParser().parseFromString(html, "text/html");
