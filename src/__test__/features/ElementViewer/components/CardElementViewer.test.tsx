@@ -217,6 +217,7 @@ function commitPieces(store: AppStore) {
 	);
 	store.dispatch(
 		collectedPiecesCommitted({
+			elementId: { type: "card", id: "source" },
 			extractId: "extract-1",
 			pieces,
 			pdfHighlights: [],

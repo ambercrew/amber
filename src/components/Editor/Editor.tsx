@@ -29,6 +29,7 @@ import {
 	HighlightPlugin,
 } from "./plugins/HighlightPlugin/HighlightPlugin";
 import { HighlightCreatedPayload } from "./plugins/HighlightPlugin/highlightCommands";
+import { HistoryEffectsExtension } from "./plugins/HistoryPlugin/HistoryEffectsExtension";
 import { ImagePlugin } from "./plugins/ImagePlugin/ImagePlugin";
 import { EquationEditingPlugin } from "./plugins/EquationPlugin/EquationEditingPlugin";
 import {
@@ -133,6 +134,7 @@ function EditorContent({
 				dependencies: [
 					...editorExtensionDependencies,
 					EquationExtension,
+					HistoryEffectsExtension,
 					MarkdownShortcutsExtension,
 					// A URL pasted over selected text links it.
 					configExtension(LinkExtension, { validateUrl: isWebUrl }),

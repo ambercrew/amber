@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { act, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import CollectProvider from "../../../../../../features/ElementViewer/LearningAssetView/plugins/collect/CollectProvider";
 import {
 	ReaderCore,
@@ -10,7 +10,18 @@ import { renderWithProviders } from "../../../../../test-utils/renderWithProvide
 import { setupStore } from "../../../../../../stores/store";
 import CollectSplitPlugin from "../../../../../../features/ElementViewer/LearningAssetView/plugins/collect/CollectSplitPlugin";
 import ElementEditor from "../../../../../../features/ElementViewer/components/ElementEditor";
-import { $createParagraphNode, $createTextNode, $getRoot } from "lexical";
+import {
+	$createParagraphNode,
+	$createTextNode,
+	$getRoot,
+	getNearestEditorFromDOMNode,
+	REDO_COMMAND,
+	UNDO_COMMAND,
+} from "lexical";
+import {
+	restoreElementAction,
+	trashElementAction,
+} from "../../../../../../stores/trash/trashActions";
 import { findLearningAssetHighlights } from "../../../../../../api/elements/api/elementsApi";
 import { $createHighlightNode } from "../../../../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
 import {
@@ -30,6 +41,7 @@ import {
 import { runReadingCommand } from "../../../../../../commands/readingCommands";
 
 vi.mock(import("../../../../../../api/elements/api/elementsApi"));
+vi.mock(import("../../../../../../stores/trash/trashActions"));
 vi.mock("../../../../../../managers/closeRequestedEventManager", () => ({
 	defaultCloseRequestedEventManager: {
 		addHandler: vi.fn(),
@@ -121,16 +133,21 @@ function DistantSplits({
 	onSave,
 	onMounted = () => {},
 	failedSeqs = [],
+	live = [],
 }: {
 	seqs: number[];
 	content?: string;
 	onSave: (seq: number, content: string) => Promise<unknown>;
 	onMounted?: (count: number) => void;
 	failedSeqs?: number[];
+	/** Splits mounted throughout, as those on screen are. */
+	live?: number[];
 }) {
 	const [savedListeners] = useState(
 		() => new Set<Parameters<ReaderCore["onSplitSaved"]>[0]>(),
 	);
+	/** What each split was last saved as, which it remounts with. */
+	const [stored] = useState(() => new Map<number, string>());
 	const [kept, setKept] = useState<readonly number[]>([]);
 	const [core] = useState(
 		() =>
@@ -157,13 +174,14 @@ function DistantSplits({
 	return (
 		<ReaderCoreContext value={core}>
 			<CollectProvider>
-				{kept.map(seq => (
+				{[...new Set([...live, ...kept])].map(seq => (
 					<ElementEditor
 						key={seq}
-						initialContent={content}
+						initialContent={stored.get(seq) ?? content}
 						buttons={[]}
 						onChange={async updated => {
 							await onSave(seq, updated);
+							stored.set(seq, updated);
 							savedListeners.forEach(listener =>
 								listener(seq, updated),
 							);
@@ -176,6 +194,36 @@ function DistantSplits({
 			</CollectProvider>
 		</ReaderCoreContext>
 	);
+}
+
+/** Split 1 on screen and 5 not, with the extract's highlight just removed from the asset. */
+async function renderRemovedOnScreen(
+	onSave: (seq: number, content: string) => Promise<unknown>,
+) {
+	const store = setupStore();
+	const { unmount } = renderWithProviders(
+		<DistantSplits
+			seqs={[1, 5]}
+			live={[1]}
+			content={HIGHLIGHTED_CONTENT}
+			onSave={onSave}
+		/>,
+		{ store },
+	);
+	await act(async () => {});
+	await act(async () => {
+		store.dispatch(
+			runReadingCommand({
+				type: "remove-highlights",
+				highlightIds: ["extract-1"],
+				trashed: [{ type: "extract", id: "extract-1" }],
+			}),
+		);
+	});
+	const editor = getNearestEditorFromDOMNode(
+		screen.getByLabelText("Rich text editor"),
+	)!;
+	return { editor, unmount };
 }
 
 describe("CollectProvider", () => {
@@ -400,6 +448,116 @@ describe("CollectProvider", () => {
 		}
 	});
 
+	it("Should highlight an unmounted split again when the removal is undone in the one on screen", async () => {
+		// Arrange
+
+		vi.mocked(restoreElementAction).mockReturnValue(() =>
+			Promise.resolve(true),
+		);
+		vi.mocked(findLearningAssetHighlights).mockResolvedValue([
+			{ split: 1, block: 0 },
+			{ split: 5, block: 0 },
+		]);
+		const saved = new Map<number, string>();
+		const { editor } = await renderRemovedOnScreen((seq, content) =>
+			Promise.resolve(saved.set(seq, content)),
+		);
+		await waitFor(() => expect(saved.size).toBe(2));
+		const removed = [...saved.values()];
+
+		// Act
+
+		await act(async () => {
+			editor.dispatchCommand(UNDO_COMMAND, undefined);
+		});
+
+		// Assert
+
+		for (const content of removed)
+			expect(content).not.toContain("extract-1");
+		await waitFor(() => expect(saved.get(1)).toContain("extract-1"));
+		await waitFor(() => expect(saved.get(5)).toContain("extract-1"));
+	});
+
+	it("Should leave a split found after the removal was undone highlighted until it's redone", async () => {
+		// Arrange
+
+		vi.mocked(restoreElementAction).mockReturnValue(() =>
+			Promise.resolve(true),
+		);
+		vi.mocked(trashElementAction).mockReturnValue(() =>
+			Promise.resolve(true),
+		);
+		let finishSearch!: (found: { split: number; block: number }[]) => void;
+		vi.mocked(findLearningAssetHighlights).mockReturnValue(
+			new Promise(resolve => (finishSearch = resolve)),
+		);
+		const saved = new Map<number, string>();
+		const { editor } = await renderRemovedOnScreen((seq, content) =>
+			Promise.resolve(saved.set(seq, content)),
+		);
+		await act(async () => {
+			editor.dispatchCommand(UNDO_COMMAND, undefined);
+		});
+		await act(async () => finishSearch([{ split: 5, block: 0 }]));
+		const changedAfterUndo = saved.has(5);
+
+		// Act
+
+		await act(async () => {
+			editor.dispatchCommand(REDO_COMMAND, undefined);
+		});
+
+		// Assert
+
+		expect(changedAfterUndo).toBe(false);
+		await waitFor(() => expect(saved.has(5)).toBe(true));
+		expect(saved.get(5)).not.toContain("extract-1");
+	});
+
+	it("Should keep the highlight on the next visit when its unsaved removal was undone", async () => {
+		// Arrange
+
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		vi.mocked(restoreElementAction).mockReturnValue(() =>
+			Promise.resolve(true),
+		);
+		vi.mocked(findLearningAssetHighlights).mockResolvedValue([]);
+		const { editor, unmount } = await renderRemovedOnScreen(() =>
+			Promise.reject(new Error("busy")),
+		);
+		const pendingBeforeUndo = pendingIds();
+		await act(async () => {
+			editor.dispatchCommand(UNDO_COMMAND, undefined);
+		});
+		unmount();
+		const onSave = vi.fn(() => Promise.resolve());
+
+		// Act
+
+		renderWithProviders(
+			<DistantSplits
+				seqs={[1, 5]}
+				live={[1]}
+				content={HIGHLIGHTED_CONTENT}
+				onSave={onSave}
+			/>,
+		);
+		await act(async () => {});
+
+		// Assert
+
+		expect(pendingBeforeUndo).toHaveLength(1);
+		expect(
+			JSON.stringify(
+				getNearestEditorFromDOMNode(
+					screen.getByLabelText("Rich text editor"),
+				)!.getEditorState(),
+			),
+		).toContain("extract-1");
+		expect(onSave).not.toHaveBeenCalled();
+	});
+
 	it("Should highlight and save distant splits one at a time in reading order when the extract is created", async () => {
 		// Arrange
 
@@ -436,6 +594,7 @@ describe("CollectProvider", () => {
 		await act(async () => {
 			store.dispatch(
 				collectedPiecesCommitted({
+					elementId: { type: "learningAsset", id: "source" },
 					extractId: "extract-1",
 					pieces,
 					pdfHighlights: [],

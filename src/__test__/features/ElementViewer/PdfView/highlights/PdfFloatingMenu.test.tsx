@@ -505,6 +505,7 @@ describe("PdfFloatingMenu", () => {
 		act(() => {
 			store.dispatch(
 				collectedPiecesCommitted({
+					elementId: { type: "learningAsset", id: "source" },
 					extractId: "extract-1",
 					pieces: [],
 					pdfHighlights: [],

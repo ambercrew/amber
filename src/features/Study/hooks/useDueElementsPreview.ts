@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useDebouncedCallback, useWindowEvent } from "@mantine/hooks";
 import { ELEMENT_CREATED_EVENT } from "../../../api/elements/events/elementCreatedEvent";
 import { ELEMENT_DUE_CHANGED_EVENT } from "../../../api/study/events/elementDueChangedEvent";
+import { ELEMENTS_RESTORED_EVENT } from "../../../api/trash/events/elementsRestoredEvent";
 import { ELEMENTS_TRASHED_EVENT } from "../../../api/trash/events/elementsTrashedEvent";
 import { getDueElements } from "../../../api/study/api/studyApi";
 import useApi from "../../../hooks/useApi";
@@ -62,6 +63,12 @@ export function useDueElementsPreview() {
 
 	// A trashed element is no longer due, though its schedule never changed.
 	useTauriEvent(ELEMENTS_TRASHED_EVENT, () => {
+		if (isStudying) return;
+		refresh();
+	});
+
+	// Nor did a restored one's, which may be due again.
+	useTauriEvent(ELEMENTS_RESTORED_EVENT, () => {
 		if (isStudying) return;
 		refresh();
 	});

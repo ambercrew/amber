@@ -12,6 +12,9 @@ use crate::elements::value_objects::element_id::ElementId;
 use crate::trash::events::elements_deleted_event::{
     ELEMENTS_DELETED_EVENT, ElementsDeletedEventDto,
 };
+use crate::trash::events::elements_restored_event::{
+    ELEMENTS_RESTORED_EVENT, ElementsRestoredEventDto,
+};
 use crate::trash::events::elements_trashed_event::{
     ELEMENTS_TRASHED_EVENT, ElementsTrashedEventDto,
 };
@@ -47,7 +50,10 @@ impl TrashService for DefaultTrashService {
 
     async fn restore_element(&self, id: ElementId) -> Result<(), TrashServiceError> {
         let restored_ids = self.trash_repository.restore(id).await?;
-        self.reassign_priorities(restored_ids).await?;
+        if restored_ids.is_empty() {
+            return Err(TrashServiceError::Deleted);
+        }
+        self.reassign_priorities(restored_ids.clone()).await?;
 
         // An ancestor deleted for good or still trashed would leave the element invisible,
         // so it goes back at the root instead.
@@ -56,6 +62,7 @@ impl TrashService for DefaultTrashService {
             self.meta_repository.move_to(id, None, position).await?;
         }
 
+        self.push_restored(restored_ids).await;
         Ok(())
     }
 
@@ -115,6 +122,12 @@ impl DefaultTrashService {
         let body = serde_json::to_value(ElementsTrashedEventDto { element_ids })
             .expect("ElementsTrashedEventDto always serializes");
         self.event_manager.push(ELEMENTS_TRASHED_EVENT, body).await;
+    }
+
+    async fn push_restored(&self, element_ids: Vec<ElementId>) {
+        let body = serde_json::to_value(ElementsRestoredEventDto { element_ids })
+            .expect("ElementsRestoredEventDto always serializes");
+        self.event_manager.push(ELEMENTS_RESTORED_EVENT, body).await;
     }
 
     async fn push_deleted(&self, element_ids: Vec<ElementId>) {
@@ -320,6 +333,65 @@ mod tests {
         assert_eq!(ELEMENTS_DELETED_EVENT, name);
         let actual: Vec<ElementId> = serde_json::from_value(body["elementIds"].clone()).unwrap();
         assert_eq!(vec![folder_id], actual);
+    }
+
+    #[tokio::test]
+    async fn restore_element_trashed_element_pushes_its_id_in_a_restored_event() {
+        // Arrange
+
+        let mut injector = initialize_test_injector().await;
+        let event_manager = Arc::new(RecordingEventManager::default());
+        injector.register_singleton::<dyn EventManager>(event_manager.clone());
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn TrashService>().await;
+        let folder = make_folder("Science", None);
+        let folder_id = folder.meta.element_id;
+        scope
+            .resolve::<dyn FolderRepository>()
+            .await
+            .create(folder)
+            .await
+            .unwrap();
+        service.trash_element(folder_id).await.unwrap();
+
+        // Act
+
+        service.restore_element(folder_id).await.unwrap();
+
+        // Assert
+
+        let events = event_manager.events.lock().unwrap();
+        let (name, body) = events.last().unwrap();
+        assert_eq!(ELEMENTS_RESTORED_EVENT, name);
+        let actual: Vec<ElementId> = serde_json::from_value(body["elementIds"].clone()).unwrap();
+        assert_eq!(vec![folder_id], actual);
+    }
+
+    #[tokio::test]
+    async fn restore_element_deleted_permanently_returns_deleted() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn TrashService>().await;
+        let folder = make_folder("Science", None);
+        let folder_id = folder.meta.element_id;
+        scope
+            .resolve::<dyn FolderRepository>()
+            .await
+            .create(folder)
+            .await
+            .unwrap();
+        service.trash_element(folder_id).await.unwrap();
+        service.empty_trash().await.unwrap();
+
+        // Act
+
+        let actual = service.restore_element(folder_id).await;
+
+        // Assert
+
+        assert!(matches!(actual, Err(TrashServiceError::Deleted)));
     }
 
     #[tokio::test]

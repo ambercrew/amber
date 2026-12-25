@@ -24,6 +24,7 @@ export function usePdfHighlightRemoval() {
 		for (const elementId of pendingRemoval.elementIds)
 			void dispatch(trashElementAction(elementId));
 	}, [pendingRemoval, removeHighlights, dispatch]);
+
 	const cancelRemoval = useCallback(() => setPendingRemoval(null), []);
 
 	return {

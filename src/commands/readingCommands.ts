@@ -1,6 +1,7 @@
 import { addListener, createAction } from "@reduxjs/toolkit";
 import { useEffect, useEffectEvent } from "react";
 import useAppDispatch from "../hooks/useAppDispatch";
+import { ElementId } from "../types/elements/elementId";
 import { MarkSlot } from "../types/elements/learningAssetMark";
 
 /** Commands carried out by whichever learning asset view (text or PDF) is open; an extract or card handles the collecting ones too. */
@@ -17,15 +18,19 @@ export type ReadingCommand =
 	| { type: "create-collected-extract" }
 	/** Throws the collected pieces away, with an Undo. */
 	| { type: "discard-collected-pieces" }
-	/** Not for PDFs: removes these highlights from every editor of the element, as one extract can be made from several. */
-	| { type: "remove-highlights"; highlightIds: string[] }
+	/** Removes the highlights of the elements with these ids everywhere in the open one; undoing that in an editor restores the `trashed` ones. */
+	| {
+			type: "remove-highlights";
+			highlightIds: string[];
+			trashed?: ElementId[];
+	  }
 	/** Text view only: answers at once with `viewedBlocksReported`. */
 	| { type: "report-viewed-blocks" }
 	/** Scrolls to where a collected piece was taken from. */
 	| { type: "reveal-collected-piece"; pieceId: string };
 
 type ReadingCommandType = ReadingCommand["type"];
-type ReadingCommandOf<T extends ReadingCommandType> = Extract<
+export type ReadingCommandOf<T extends ReadingCommandType> = Extract<
 	ReadingCommand,
 	{ type: T }
 >;

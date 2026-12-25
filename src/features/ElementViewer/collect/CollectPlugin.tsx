@@ -14,11 +14,15 @@ import {
 } from "../../../components/Editor/lexicalJsonConversion";
 import { $selectionEndBlock } from "../../../components/Editor/plugins/HighlightPlugin/selectionEndBlock";
 import { $trimSelectionWhitespace } from "../../../components/Editor/plugins/HighlightPlugin/trimSelectionWhitespace";
+import { $addHistoryEffect } from "../../../components/Editor/plugins/HistoryPlugin/HistoryEffectsExtension";
 import { matchesShortcut } from "../../../commands/useAppHotkeys";
 import { CREATE_COLLECTED_EXTRACT_SHORTCUT } from "../../../config/shortcuts";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
-import { pieceCollected } from "../../../stores/collectedPieces/collectedPiecesReducer";
+import {
+	isSamePiece,
+	pieceCollected,
+} from "../../../stores/collectedPieces/collectedPiecesReducer";
 import {
 	selectCollectedPieces,
 	selectHoveredPieceId,
@@ -30,6 +34,7 @@ import { TextPieceSource } from "../utils/pendingSourceEdits";
 import { applySourceEdit } from "./applySourceEdit";
 import { CollectHost } from "./collectHost";
 import { COLLECT_SELECTION_COMMAND } from "./collectCommands";
+import { pieceCollectedEffect } from "./pieceCollectedEffect";
 import { $locatePiece, $pieceSource, $readPieceText } from "./pieceLocation";
 import { collectRangesKey } from "./useCollectedPieceRanges";
 
@@ -65,6 +70,11 @@ export default function CollectPlugin({
 		onCollected?.(endBlock),
 	);
 
+	const isCollected = useEffectEvent(
+		(piece: Pick<CollectedPiece, "preview" | "source">) =>
+			pieces.some(collected => isSamePiece(collected, piece)),
+	);
+
 	useEffect(
 		() =>
 			editor.registerCommand(
@@ -86,12 +96,17 @@ export default function CollectPlugin({
 							selection,
 						).nodes;
 					const endBlock = $selectionEndBlock(selection);
+					const id = crypto.randomUUID();
+					const preview = piecePreview(selectedText);
+					// Collected already, it isn't added again, so there'd be nothing to undo.
+					if (!isCollected({ preview, source }))
+						$addHistoryEffect(pieceCollectedEffect(dispatch, id));
 					// The headless conversion can't run inside this editor's update.
 					queueMicrotask(() => {
 						dispatch(
 							pieceCollected({
-								id: crypto.randomUUID(),
-								preview: piecePreview(selectedText),
+								id,
+								preview,
 								content: serializedNodesToLexicalJson(
 									nodes,
 									$prepareCopiedContent,
@@ -156,7 +171,10 @@ export default function CollectPlugin({
 	useEffect(() => markHovered(), [hoveredPieceId]);
 
 	useEffect(
-		() => registerEditor(seq, edit => applySourceEdit(editor, edit)),
+		() =>
+			registerEditor(seq, (edit, history) =>
+				applySourceEdit(editor, edit, history),
+			),
 		[registerEditor, editor, seq],
 	);
 

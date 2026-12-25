@@ -30,6 +30,10 @@ import { useElementViewerButtons } from "../../../../features/ElementViewer/hook
 import { FloatingMenuButton } from "../../../../components/Editor/plugins/FloatingMenuPlugin";
 import { COLLECT_SELECTION_COMMAND } from "../../../../features/ElementViewer/collect/collectCommands";
 import { runReadingCommand } from "../../../../commands/readingCommands";
+import {
+	collectionOpened,
+	highlightRemovalReadyChanged,
+} from "../../../../stores/collectedPieces/collectedPiecesReducer";
 import { setupStore } from "../../../../stores/store";
 import SettingsDto from "../../../../api/settings/dto/settingsDto";
 import type { trashElementAction } from "../../../../stores/trash/trashActions";
@@ -39,7 +43,7 @@ import { ElementId } from "../../../../types/elements/elementId";
 const { mockNavigate, mockTrashElementAction } = vi.hoisted(() => ({
 	mockNavigate: vi.fn(),
 	mockTrashElementAction: vi.fn<typeof trashElementAction>(
-		() => async () => undefined,
+		() => async () => true,
 	),
 }));
 
@@ -103,8 +107,11 @@ function makeTreeNode(elementId: ElementId): NodeDto {
 	};
 }
 
+const SOURCE: ElementId = { type: "learningAsset", id: "source" };
+
+/** `SOURCE` is open, in a view that can remove its highlights. */
 function makeStore(enableAi = false, existing: ElementId[] = []) {
-	return setupStore({
+	const store = setupStore({
 		settings: { settings: { ...BASE_SETTINGS, enableAi } },
 		elements: {
 			tree: existing.map(makeTreeNode),
@@ -114,6 +121,9 @@ function makeStore(enableAi = false, existing: ElementId[] = []) {
 			zoomOwnedByCurrentView: false,
 		},
 	});
+	store.dispatch(collectionOpened({ elementId: SOURCE, saved: [] }));
+	store.dispatch(highlightRemovalReadyChanged(true));
+	return store;
 }
 
 function makeWrapper(store: ReturnType<typeof makeStore>) {
@@ -129,7 +139,7 @@ function makeWrapper(store: ReturnType<typeof makeStore>) {
 function renderViewerButtons(
 	store: ReturnType<typeof makeStore> = makeStore(),
 ) {
-	return renderHook(() => useElementViewerButtons(), {
+	return renderHook(() => useElementViewerButtons(SOURCE), {
 		wrapper: makeWrapper(store),
 	}).result;
 }
@@ -260,7 +270,7 @@ function withSelection<T>(
 describe("useElementViewerButtons", () => {
 	it("Should ask the editor to collect its selection when Collect is clicked", () => {
 		// Arrange
-		const { result } = renderHook(() => useElementViewerButtons(), {
+		const { result } = renderHook(() => useElementViewerButtons(SOURCE), {
 			wrapper: makeWrapper(makeStore()),
 		});
 		const button = result.current.buttons.find(
@@ -489,7 +499,7 @@ describe("useElementViewerButtons", () => {
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
 		});
 
-		it("Should remove the highlight and trash its extract when confirmed", () => {
+		it("Should remove the highlight and trash its extract when confirmed", async () => {
 			// Arrange
 
 			const store = makeStore(false, [{ type: "extract", id: "id-1" }]);
@@ -508,7 +518,7 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			act(() => result.current.confirmHighlightRemoval());
+			await act(async () => result.current.confirmHighlightRemoval());
 
 			// Assert
 
@@ -519,7 +529,57 @@ describe("useElementViewerButtons", () => {
 			});
 		});
 
-		it("Should trash each existing element once when confirmed after selecting several highlights", () => {
+		it("Should keep the highlight when its extract can't be trashed", async () => {
+			// Arrange
+
+			mockTrashElementAction.mockReturnValueOnce(async () => false);
+			const store = makeStore(false, [{ type: "extract", id: "id-1" }]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
+			const editor = createTestEditor();
+			setContent(editor, [
+				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
+			]);
+			selectSegments(editor, 0, 0);
+			clickRemove(result, editor);
+
+			// Act
+
+			await act(async () => result.current.confirmHighlightRemoval());
+
+			// Assert
+
+			expect(removals).toEqual([]);
+		});
+
+		it("Should remove only the trashed extract's highlight when another can't be trashed", async () => {
+			// Arrange
+
+			mockTrashElementAction.mockReturnValueOnce(async () => false);
+			const store = makeStore(false, [
+				{ type: "extract", id: "id-1" },
+				{ type: "extract", id: "id-2" },
+			]);
+			const removals = trackRemovals(store);
+			const result = renderViewerButtons(store);
+			const editor = createTestEditor();
+			setContent(editor, [
+				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
+				{ text: "Bravo", highlight: { id: "id-2", color: "yellow" } },
+			]);
+			selectSegments(editor, 0, 1);
+			clickRemove(result, editor);
+
+			// Act
+
+			await act(async () => result.current.confirmHighlightRemoval());
+
+			// Assert
+
+			expect(removals).toEqual([["id-2"]]);
+		});
+
+		it("Should trash each existing element once when confirmed after selecting several highlights", async () => {
 			// Arrange
 
 			const store = makeStore(false, [
@@ -539,7 +599,7 @@ describe("useElementViewerButtons", () => {
 
 			// Act
 
-			act(() => result.current.confirmHighlightRemoval());
+			await act(async () => result.current.confirmHighlightRemoval());
 
 			// Assert
 

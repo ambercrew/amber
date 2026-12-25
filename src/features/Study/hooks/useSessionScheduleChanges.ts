@@ -4,6 +4,7 @@ import {
 	ELEMENTS_SUSPENDED_EVENT,
 	ElementsSuspendedEventDto,
 } from "../../../api/study/events/elementsSuspendedEvent";
+import { ELEMENTS_RESTORED_EVENT } from "../../../api/trash/events/elementsRestoredEvent";
 import {
 	ELEMENTS_TRASHED_EVENT,
 	ElementsTrashedEventDto,
@@ -19,7 +20,7 @@ import {
 } from "../../../stores/study/studyActions";
 
 // Applies schedule changes made outside the running session (due date, finish, reset) to its queue, or
-// a review would overwrite them; newly due elements join, suspended or trashed ones leave.
+// a review would overwrite them; newly due or restored elements join, suspended or trashed ones leave.
 export function useSessionScheduleChanges() {
 	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
@@ -27,6 +28,10 @@ export function useSessionScheduleChanges() {
 
 	useTauriEvent(ELEMENT_DUE_CHANGED_EVENT, () => {
 		void dispatch(applyScheduleChangeAction(navigate));
+		void dispatch(addNewlyDueElementsAction());
+	});
+
+	useTauriEvent(ELEMENTS_RESTORED_EVENT, () => {
 		void dispatch(addNewlyDueElementsAction());
 	});
 

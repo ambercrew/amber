@@ -13,15 +13,18 @@ import {
 	$isHighlightNode,
 	type HighlightNode,
 } from "../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
+import { $addHistoryEffect } from "../../../components/Editor/plugins/HistoryPlugin/HistoryEffectsExtension";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import {
 	createCardAction,
 	createExtractAction,
 } from "../../../stores/elements/elementsActions";
 import { ElementId } from "../../../types/elements/elementId";
+import { elementCreatedEffect } from "../utils/elementHistoryEffects";
 import { CLOZE_COLOR } from "../utils/highlightColors";
 import { $prepareCopiedContent } from "../utils/prepareCopiedContent";
 
+/** Makes the element of a new highlight. Runs inside the update that made it, so undoing that trashes the element. */
 export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 	const dispatch = useAppDispatch();
 
@@ -35,7 +38,7 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 		}: HighlightCreatedPayload) => {
 			if (existingElement) return;
 			if (color === CLOZE_COLOR) {
-				void dispatch(
+				const created = dispatch(
 					createCardAction({
 						id,
 						meta: {
@@ -56,10 +59,17 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 						},
 					}),
 				);
+				$addHistoryEffect(
+					elementCreatedEffect(
+						dispatch,
+						{ type: "card", id },
+						created,
+					),
+				);
 				return;
 			}
 
-			void dispatch(
+			const created = dispatch(
 				createExtractAction({
 					id,
 					meta: {
@@ -71,6 +81,13 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 						$prepareCopiedContent(id),
 					),
 				}),
+			);
+			$addHistoryEffect(
+				elementCreatedEffect(
+					dispatch,
+					{ type: "extract", id },
+					created,
+				),
 			);
 		},
 		[dispatch, elementId],

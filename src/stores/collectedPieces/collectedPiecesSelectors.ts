@@ -9,15 +9,29 @@ export const selectHoveredPieceId = (state: RootState) =>
 export const selectCollectedPiecesElementId = (state: RootState) =>
 	state.collectedPieces.elementId;
 
-/** An element's pieces this session, whether it's open or was left. */
-export const selectCollectedPiecesOf = (
+export const selectIsCollectionOpenOf = (
 	{ collectedPieces }: RootState,
 	elementId: ElementId,
 ) =>
-	collectedPieces.elementId &&
-	elementKey(collectedPieces.elementId) === elementKey(elementId)
-		? collectedPieces.pieces
-		: (collectedPieces.others[elementKey(elementId)] ?? []);
+	collectedPieces.elementId !== null &&
+	elementKey(collectedPieces.elementId) === elementKey(elementId);
+
+/** Whether an element is open and its view can take a `remove-highlights` command. */
+export const selectCanRemoveHighlightsOf = (
+	state: RootState,
+	elementId: ElementId,
+) =>
+	selectIsCollectionOpenOf(state, elementId) &&
+	state.collectedPieces.highlightRemovalReady;
+
+/** An element's pieces this session, whether it's open or was left. */
+export const selectCollectedPiecesOf = (
+	state: RootState,
+	elementId: ElementId,
+) =>
+	selectIsCollectionOpenOf(state, elementId)
+		? state.collectedPieces.pieces
+		: (state.collectedPieces.others[elementKey(elementId)] ?? []);
 
 /** The pieces Undo would bring back. */
 export const selectDiscardedPieces = (state: RootState) =>

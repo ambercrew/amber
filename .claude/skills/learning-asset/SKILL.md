@@ -60,7 +60,12 @@ painted from the view's own `SearchHighlightRegistry` (`useCollectedPieceRanges`
 into the split. Their splits mount and unmount like any other while collecting, as a kept one is a whole live
 editor. Highlights can only change in a mounted editor, so they're queued per asset as source edits
 (`utils/pendingSourceEdits.ts`, in local storage): those to add, queued when the extract is made, and those to
-remove, on the `remove-highlights` command, as one extract can have highlights in several splits.
+remove, on the `remove-highlights` command, as one extract can have highlights in several splits. One asked for after the asset was left waits in local storage
+(`utils/pendingHighlightRemovals.ts`) for `useRemoveHighlightsCommand` to take on the next visit. A
+`HighlightGroup` (`collect/highlightGroup.ts`) ties an extract's highlights in all splits together, made or removed:
+undoing or redoing one of its edits in any split drops the unsaved opposite edits, trashes or restores the elements,
+brings the pieces back or takes them, and queues the same change for the other splits. It lasts one visit, so edits
+resumed on a later one undo alone. Never unwrap a highlight outside this queue, or a failed save brings it back.
 `useSourceEdits` works through the queue in order, through what each split registered (`registerEditor`),
 mounting one that isn't live just for that with `ReaderCore.keepMounted`, and resumes it when the asset is
 opened again. An edit leaves the queue only once `onSplitSaved` reports

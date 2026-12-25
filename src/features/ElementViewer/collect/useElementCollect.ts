@@ -8,16 +8,18 @@ import { collectedPiecesCommitted } from "../../../stores/collectedPieces/collec
 import { selectCollectedPieces } from "../../../stores/collectedPieces/collectedPiecesSelectors";
 import { landOnRange } from "../LearningAssetView/core/landOnRange";
 import {
+	addPendingSourceEdits,
 	dropPendingSourceEdits,
 	isSourceEditSaved,
 	loadPendingSourceEdits,
-	savePendingSourceEdits,
 } from "../utils/pendingSourceEdits";
+import { useRemoveHighlightsCommand } from "../hooks/useRemoveHighlightsCommand";
 import { ApplySourceEdit, CollectHost, RegisterEditor } from "./collectHost";
 import {
 	collectedPieceRange,
 	useCollectedPieceRanges,
 } from "./useCollectedPieceRanges";
+import { useHighlightGroups } from "./useHighlightGroups";
 
 /**
  * Collect for an element of a few editors, `seqs` (an extract's one, a card's sides): highlights the pieces once
@@ -38,15 +40,18 @@ export function useElementCollect(
 	/** The edits made in an editor this visit, which stay pending until it's saved. */
 	const appliedRef = useRef(new Set<string>());
 
+	const { applyEdit, startCreation, startRemoval } =
+		useHighlightGroups(elementId);
+
 	const applyPending = useCallback(() => {
 		for (const edit of loadPendingSourceEdits(elementId)) {
 			if (appliedRef.current.has(edit.id)) continue;
 			const apply = editorsRef.current.get(edit.seq);
 			if (!apply) continue;
-			if (apply(edit)) appliedRef.current.add(edit.id);
+			if (applyEdit(edit, apply)) appliedRef.current.add(edit.id);
 			else dropPendingSourceEdits(elementId, ({ id }) => id === edit.id);
 		}
-	}, [elementId]);
+	}, [elementId, applyEdit]);
 
 	const registerEditor = useCallback<RegisterEditor>(
 		(seq, apply) => {
@@ -68,28 +73,19 @@ export function useElementCollect(
 			dispatch(
 				addListener({
 					actionCreator: collectedPiecesCommitted,
-					effect: () => applyPending(),
+					effect: ({ payload }) => {
+						startCreation(payload, applyPending);
+						applyPending();
+					},
 				}),
 			),
-		[dispatch, applyPending],
+		[dispatch, startCreation, applyPending],
 	);
 
-	useReadingCommand("remove-highlights", ({ highlightIds }) => {
-		savePendingSourceEdits(elementId, [
-			// Else one not saved yet would be highlighted again on the next visit.
-			...loadPendingSourceEdits(elementId).filter(
-				edit =>
-					edit.kind !== "highlight" ||
-					!highlightIds.includes(edit.extractId),
-			),
-			// Also for an editor not shown now, like the back of a card being asked.
-			...seqs.map(seq => ({
-				id: crypto.randomUUID(),
-				kind: "unhighlight" as const,
-				seq,
-				highlightIds,
-			})),
-		]);
+	useRemoveHighlightsCommand(elementId, ({ highlightIds, trashed = [] }) => {
+		const { removal } = startRemoval(highlightIds, trashed, applyPending);
+		// Also for an editor not shown now, like the back of a card being asked.
+		addPendingSourceEdits(elementId, seqs.map(removal.removalFor));
 		applyPending();
 	});
 

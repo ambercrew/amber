@@ -373,6 +373,36 @@ describe("ElementTree search", () => {
 		).toBeDefined();
 	});
 
+	it("Should not add a queued element to the tree when it was trashed meanwhile", () => {
+		// Arrange
+
+		const { store, unmount } = render();
+		store.dispatch(setTree(TREE));
+		const emit = (event: string, payload: unknown) =>
+			vi
+				.mocked(listen)
+				.mock.calls.filter(([name]) => name === event)
+				.forEach(([, handler]) => handler({ event, id: 0, payload }));
+		const elementId = { type: "card", id: "card-undone" };
+		act(() =>
+			emit("elementCreated", {
+				parentId: "folder-science",
+				element: { elementId, name: "Undone", position: "9" },
+			}),
+		);
+
+		// Act
+
+		act(() => emit("elementsTrashed", { elementIds: [elementId] }));
+		unmount();
+
+		// Assert
+
+		expect(
+			findTreeNode(store.getState().elements.tree, "card-undone"),
+		).toBeFalsy();
+	});
+
 	function row(name: string) {
 		return screen.getByLabelText(name).closest<HTMLElement>("[draggable]")!;
 	}

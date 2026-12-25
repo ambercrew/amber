@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import PdfHighlightsProvider from "../../../../../features/ElementViewer/PdfView/highlights/PdfHighlightsProvider";
 import {
 	buildHighlightAnnotations,
@@ -9,6 +9,8 @@ import {
 	PdfHighlightsValue,
 	usePdfHighlights,
 } from "../../../../../features/ElementViewer/PdfView/highlights/pdfHighlightsContext";
+import { setupStore } from "../../../../../stores/store";
+import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 
 const { getPdfHighlightsMock, updatePdfHighlightsMock, notificationsShowMock } =
 	vi.hoisted(() => ({
@@ -36,16 +38,17 @@ function highlight(elementId: string, pageIndex = 0): PdfHighlightAnnotation {
 }
 
 /** Renders the provider and hands back its latest value. */
-function renderProvider() {
+function renderProvider(store = setupStore()) {
 	const latest: { current: PdfHighlightsValue | null } = { current: null };
 	function Probe() {
 		latest.current = usePdfHighlights();
 		return null;
 	}
-	render(
+	renderWithProviders(
 		<PdfHighlightsProvider learningAssetId={LEARNING_ASSET_ID}>
 			<Probe />
 		</PdfHighlightsProvider>,
+		{ store },
 	);
 	return latest;
 }
@@ -66,6 +69,29 @@ describe("PdfHighlightsProvider", () => {
 
 	afterEach(() => {
 		vi.clearAllMocks();
+	});
+
+	it("Should be ready to remove highlights only once they load", async () => {
+		// Arrange
+
+		let load!: (stored: { highlightsJson: string }) => void;
+		getPdfHighlightsMock.mockReturnValue(
+			new Promise(resolve => (load = resolve)),
+		);
+		const store = setupStore();
+		renderProvider(store);
+		const isReady = () =>
+			store.getState().collectedPieces.highlightRemovalReady;
+		const readyEarly = isReady();
+
+		// Act
+
+		await act(async () => load({ highlightsJson: "[]" }));
+
+		// Assert
+
+		expect(readyEarly).toBe(false);
+		expect(isReady()).toBe(true);
 	});
 
 	it("Should provide the learning asset's saved highlights once they load", async () => {

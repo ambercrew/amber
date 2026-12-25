@@ -1,8 +1,20 @@
 import { SearchHighlightRegistry } from "../../../components/Editor/plugins/SearchHighlightPlugin/searchHighlightRegistry";
+import { HistoryEffect } from "../../../components/Editor/plugins/HistoryPlugin/HistoryEffectsExtension";
 import { SourceEdit } from "../utils/pendingSourceEdits";
 
-/** Makes a source edit in a live editor; returns whether that changed it, so there's something to save. */
-export type ApplySourceEdit = (edit: SourceEdit) => boolean;
+/** How an edit takes part in its editor's undo history. */
+export interface EditHistory {
+	/** Undone and redone with the edit. */
+	effect: HistoryEffect;
+	/** That of the edits this one reverses: if theirs is the next step, it's undone rather than adding a step. */
+	reversed?: HistoryEffect;
+}
+
+/** Makes a source edit in a live editor, as `history` says; returns the edits highlighting again what it removed, or `null` if it changed nothing. */
+export type ApplySourceEdit = (
+	edit: SourceEdit,
+	history?: EditHistory,
+) => SourceEdit[] | null;
 
 /** Registers how the editor of split `seq` is edited while it's live; returns its removal. */
 export type RegisterEditor = (

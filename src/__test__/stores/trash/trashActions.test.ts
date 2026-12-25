@@ -68,7 +68,26 @@ describe("trashActions", () => {
 		);
 	});
 
-	it("Should still remove the element from the tree when fetching the trash fails", async () => {
+	it("Should report the restore as done when only reloading the trash fails", async () => {
+		// Arrange
+
+		const dispatch = vi.fn();
+		vi.mocked(getTrash).mockRejectedValue(new Error("Unavailable"));
+
+		// Act
+
+		const actual = await restoreElementAction({
+			type: "folder",
+			id: "folder-1",
+		})(dispatch, getState);
+
+		// Assert
+
+		expect(actual).toBe(true);
+		expect(dispatch).toHaveBeenCalledWith(setTrashError("Unavailable"));
+	});
+
+	it("Should still remove the element from the tree and report it trashed when fetching the trash fails", async () => {
 		// Arrange
 
 		const dispatch = vi.fn();
@@ -77,10 +96,11 @@ describe("trashActions", () => {
 
 		// Act
 
-		await trashElementAction(elementId)(dispatch);
+		const actual = await trashElementAction(elementId)(dispatch);
 
 		// Assert
 
+		expect(actual).toBe(true);
 		expect(dispatch).toHaveBeenCalledWith(removeTreeNode("folder-1"));
 		expect(dispatch).toHaveBeenCalledWith(setTrashError("Unavailable"));
 	});

@@ -11,6 +11,7 @@ import {
 	getPdfHighlights,
 	updatePdfHighlights,
 } from "../../../../api/elements/api/elementsApi";
+import { useRemoveHighlightsCommand } from "../../hooks/useRemoveHighlightsCommand";
 import errorToString from "../../../../utils/errorToString";
 import {
 	parseStoredHighlights,
@@ -126,6 +127,20 @@ export default function PdfHighlightsProvider({
 		changedRef.current = true;
 		setHighlights(current => current.filter(({ id }) => !removed.has(id)));
 	}, []);
+
+	// Sent by Undo, with the ids of the elements made from the highlights, as in the text views.
+	useRemoveHighlightsCommand(
+		learningAssetId,
+		({ highlightIds }) =>
+			removeHighlights(
+				highlights
+					.filter(({ custom }) =>
+						highlightIds.includes(custom.elementId),
+					)
+					.map(({ id }) => id),
+			),
+		loaded !== null,
+	);
 
 	const highlightsByPage = useMemo(
 		() => groupHighlightsByPage(highlights),
