@@ -75,10 +75,27 @@ type AppRuntime = tauri_runtime_cef::CefRuntime;
 #[cfg(not(feature = "cef"))]
 type AppRuntime = tauri_runtime_wry::WryRuntime;
 
+/// A development build can be driven from outside on the port in `AMBER_DEBUG_PORT`, as the `run-amber` skill does.
+#[cfg(feature = "cef")]
+fn cef_runtime() -> tauri_runtime_cef::Cef {
+    let runtime = tauri_runtime_cef::Cef::default();
+    #[cfg(debug_assertions)]
+    if let Some(port) = std::env::var("AMBER_DEBUG_PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+    {
+        return runtime.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
+            port,
+            allowed_origins: Vec::new(),
+        });
+    }
+    runtime
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub async fn run() {
     #[cfg(feature = "cef")]
-    let runtime = tauri_runtime_cef::Cef::default();
+    let runtime = cef_runtime();
     #[cfg(not(feature = "cef"))]
     let runtime = tauri_runtime_wry::Wry::default();
 

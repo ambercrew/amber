@@ -21,4 +21,4 @@ Naming, structure and where tests go are in CLAUDE.md.
 - Async work on fake timers (a debounced save): use `await vi.runAllTimersAsync()` or `advanceTimersByTimeAsync(ms)` inside `await act(async () => {…})`, not the synchronous variants.
 - `useLocalStorage` from `@mantine/hooks` syncs its instances through `queueMicrotask`: flush with `await act(async () => {})` after the render or action that triggers it.
 
-**jsdom has no layout.** Virtualized lists get every row through the mock in `src/__test__/setup.ts`; check scrolling and measuring in `npm run tauri dev`.
+**jsdom has no layout.** Virtualized lists get every row through the mock in `src/__test__/setup.ts`; check scrolling and measuring in the app (`run-amber` skill).

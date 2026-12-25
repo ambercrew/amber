@@ -10,6 +10,7 @@ This file holds what every session needs. What matters in one area only is in a 
 
 - `amber-coding-standards`: **always**, when writing or reviewing code
 - `amber-ai` (AI assistant), `anki-sync` (sync with Anki desktop), `learning-asset` (text reader view), `recall` (recall checkpoints)
+- `run-amber`: starting the real app beside the user's own, to try a change, take screenshots or measure
 - `amber-website`: the website (its own repository) and what stays in step with it: the README, release notes, screenshots, store metadata, the privacy policy
 - `skill-creator`: when changing a skill, with "Writing skills and rules" in `amber-coding-standards`
 
