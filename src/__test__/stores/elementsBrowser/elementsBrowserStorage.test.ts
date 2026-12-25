@@ -37,6 +37,7 @@ describe("elementsBrowserStorage", () => {
 			columns: ["status", "lapses"],
 			loadedSavedQueryId: "saved-1",
 			selectedIds: [],
+			narrowColumnPick: null,
 			results: null,
 			scrollTop: 0,
 			rowMeasurements: [],

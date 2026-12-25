@@ -1,4 +1,5 @@
 import {
+	ActionIcon,
 	Anchor,
 	Badge,
 	Box,
@@ -11,27 +12,16 @@ import { CSSProperties, memo, MouseEvent as ReactMouseEvent, Ref } from "react";
 import { Link } from "react-router";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import ElementNodeIcon from "../ElementNodeIcon/ElementNodeIcon";
+import { InformationIcon } from "../../config/icons";
 import { useRowShown } from "../../hooks/useRowShown";
 import { paths } from "../../paths";
-import {
-	ElementStatus,
-	elementStatusOptions,
-} from "../../types/study/elementStatus";
-import { elementTypeOptions } from "../../utils/elementTypeOptions";
 import { formatPriorityPercentile } from "../../utils/formatPriorityPercentile";
 import CellTooltip from "./CellTooltip";
+import { elementTypeLabel, NO_VALUE, statusLabel } from "./resultLabels";
 import { numericColumns, SearchResultColumn } from "./searchResultColumns";
-
-const NO_VALUE = "—";
 
 /** Made once: a new format per cell slows scrolling. */
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-function elementTypeLabel(type: SearchElementResultDto["type"]): string {
-	return (
-		elementTypeOptions.find(option => option.value === type)?.label ?? type
-	);
-}
 
 /** The day, with the exact time in its tooltip. */
 function DateCell({
@@ -50,13 +40,6 @@ function DateCell({
 			touch>
 			{dayFormat.format(date)}
 		</CellTooltip>
-	);
-}
-
-function statusLabel(status: ElementStatus | null): string {
-	return (
-		elementStatusOptions.find(option => option.value === status)?.label ??
-		NO_VALUE
 	);
 }
 
@@ -141,10 +124,12 @@ function ResultCell({
 		case "lapses":
 			return result.lapses ?? NO_VALUE;
 		case "studyProfile":
+			// Not looked up yet, or its search failed, which isn't the same as having none.
+			if (!result.studyProfileId) return null;
 			return (
 				<NameCell
 					coarsePointer={coarsePointer}
-					name={profileNames?.get(result.studyProfileId ?? "")}
+					name={profileNames?.get(result.studyProfileId)}
 				/>
 			);
 		case "source":
@@ -177,13 +162,19 @@ function ResultCell({
 	}
 }
 
-/** The name where a full row has it, past the cell's padding, the 16px icon and the gap. */
-const NAME_ONLY_STYLE: CSSProperties = {
-	padding: "0 var(--mantine-spacing-xs)",
-	paddingInlineStart: "calc(var(--mantine-spacing-xs) * 2 + 16px)",
+/** A wrapped value would make its row taller than the others. */
+const ONE_LINE_STYLE: CSSProperties = {
 	overflow: "hidden",
 	textOverflow: "ellipsis",
 	whiteSpace: "nowrap",
+};
+
+/** The name where a full row has it, past the cell's padding, the 16px icon and the gap. */
+const NAME_ONLY_STYLE: CSSProperties = {
+	padding: "0 var(--table-horizontal-spacing)",
+	paddingInlineStart:
+		"calc(var(--table-horizontal-spacing) + var(--mantine-spacing-xs) + 16px)",
+	...ONE_LINE_STYLE,
 };
 
 /** Half the badges' own tint, so a selected row's tags still stand out. */
@@ -206,6 +197,8 @@ interface FullRowProps {
 		shiftKey: boolean,
 	) => void;
 	rowRef: Ref<HTMLTableRowElement>;
+	/** Adds a button for the details a narrow table leaves out. */
+	onShowDetails?: (result: SearchElementResultDto) => void;
 }
 
 function FullRow({
@@ -219,10 +212,11 @@ function FullRow({
 	selected,
 	onToggle,
 	rowRef,
+	onShowDetails,
 }: FullRowProps) {
-	/** The whole row is its checkbox's target, but for the name's link and the checkbox itself. */
+	/** The whole row is its checkbox's target, but for the name's link, the details button and the checkbox itself. */
 	function handleClick(event: ReactMouseEvent<HTMLTableRowElement>) {
-		if ((event.target as Element).closest("a, input")) return;
+		if ((event.target as Element).closest("a, button, input")) return;
 		// Dragging over text, or double-clicking a word, is to copy it.
 		if (!event.shiftKey && window.getSelection()?.isCollapsed === false)
 			return;
@@ -280,6 +274,8 @@ function FullRow({
 							component={Link}
 							to={paths.element(result.type, result.id)}
 							size="sm"
+							// The other cells' own, so every row is as high whatever its columns hold.
+							lh="inherit"
 							c="inherit"
 							underline="hover"
 							// Mantine links keep the normal cursor, but here it tells the link from the row, which selects.
@@ -293,7 +289,8 @@ function FullRow({
 			{columns.map(column => (
 				<Table.Td
 					key={column}
-					ta={numericColumns.has(column) ? "right" : undefined}>
+					ta={numericColumns.has(column) ? "right" : undefined}
+					style={ONE_LINE_STYLE}>
 					<ResultCell
 						coarsePointer={coarsePointer}
 						column={column}
@@ -303,6 +300,23 @@ function FullRow({
 					/>
 				</Table.Td>
 			))}
+			{onShowDetails && (
+				<Table.Td pos="relative">
+					{/* Fills the cell without making the row taller, as a near miss would select it. */}
+					<ActionIcon
+						variant="subtle"
+						color="gray"
+						radius={0}
+						pos="absolute"
+						inset={0}
+						w="100%"
+						h="100%"
+						aria-label={`Details of ${result.name}`}
+						onClick={() => onShowDetails(result)}>
+						<InformationIcon size={18} />
+					</ActionIcon>
+				</Table.Td>
+			)}
 		</Table.Tr>
 	);
 }
@@ -323,7 +337,15 @@ function SearchResultRow({
 	const shown = useRowShown(fastScrolling);
 	if (shown) return <FullRow {...row} />;
 
-	const { result, index, columns, selectable, selected, rowRef } = row;
+	const {
+		result,
+		index,
+		columns,
+		selectable,
+		selected,
+		rowRef,
+		onShowDetails,
+	} = row;
 	return (
 		<Table.Tr
 			ref={rowRef}
@@ -334,6 +356,7 @@ function SearchResultRow({
 			{selectable && <td />}
 			<td style={NAME_ONLY_STYLE}>{result.name}</td>
 			{columns.length > 0 && <td colSpan={columns.length} />}
+			{onShowDetails && <td />}
 		</Table.Tr>
 	);
 }

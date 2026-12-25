@@ -12,6 +12,10 @@ import { resultCountText } from "../../utils/resultCountLabel";
 import ResultsLoader from "../SearchResultsTable/ResultsLoader";
 import ColumnsMenu from "../SearchResultsTable/ColumnsMenu";
 import { SearchResultColumn } from "../SearchResultsTable/searchResultColumns";
+import {
+	NarrowColumnPick,
+	useNarrowTable,
+} from "../SearchResultsTable/useNarrowTable";
 import useAppSelector from "../../hooks/useAppSelector";
 import { selectElementsBrowser } from "../../stores/elementsBrowser/elementsBrowserSelectors";
 import { SearchSortDto } from "../../api/search/dto/searchSortDto";
@@ -67,6 +71,8 @@ export default function QueryBuilderModal({
 		errorMessage: optionsError,
 	} = useFilterOptions(opened);
 	const browserColumns = useAppSelector(selectElementsBrowser).columns;
+	const [narrowColumnPick, setNarrowColumnPick] =
+		useState<NarrowColumnPick | null>(null);
 	const [columns, setColumns] = useState(initialColumns ?? browserColumns);
 	const {
 		results,
@@ -77,6 +83,14 @@ export default function QueryBuilderModal({
 	} = useElementSearch(filters, sort, columns, { enabled: opened });
 	const profileNames = new Map(profiles.map(({ id, name }) => [id, name]));
 	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
+	const { narrowLayout, detailsSheet } = useNarrowTable({
+		columns: shownColumns,
+		sort,
+		pick: narrowColumnPick,
+		onPick: setNarrowColumnPick,
+		profileNames,
+		sourceTitles,
+	});
 
 	function handleUse() {
 		const scope = queryScope(filters, loadedSavedQueryId, loadedFilters);
@@ -141,21 +155,27 @@ export default function QueryBuilderModal({
 							profiles={profiles}
 						/>
 					}
-					actions={
+					columnsMenu={
 						<ColumnsMenu columns={columns} onChange={setColumns} />
 					}>
-					{!loaded && slow && <ResultsLoader />}
-					{loaded && (
-						<SearchResultsTable
-							results={results}
-							sort={sort}
-							onSortChange={setSort}
-							columns={shownColumns}
-							profileNames={profileNames}
-							sourceTitles={sourceTitles}
-						/>
+					{narrow => (
+						<>
+							{!loaded && slow && <ResultsLoader />}
+							{loaded && (
+								<SearchResultsTable
+									results={results}
+									sort={sort}
+									onSortChange={setSort}
+									columns={shownColumns}
+									narrow={narrow ? narrowLayout : undefined}
+									profileNames={profileNames}
+									sourceTitles={sourceTitles}
+								/>
+							)}
+						</>
 					)}
 				</SearchResultsPanel>
+				{detailsSheet}
 				<ModalActions>
 					<Button variant="default" onClick={onClose}>
 						Cancel

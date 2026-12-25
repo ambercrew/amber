@@ -6,6 +6,7 @@ import {
 	TableThProps,
 	Text,
 	UnstyledButton,
+	VisuallyHidden,
 } from "@mantine/core";
 import { ReactNode, Ref, useRef } from "react";
 import {
@@ -15,6 +16,8 @@ import {
 } from "../../config/icons";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import { ElementId } from "../../types/elements/elementId";
+import { COMPACT_SPACING } from "../FloatingMenuBar/floatingMenuBarItems";
+import { THIN_SCROLLBAR_SIZE } from "../../theme";
 import { elementKey } from "../../utils/elementKey";
 import { nextSearchSort } from "../../utils/searchSort";
 import {
@@ -24,14 +27,23 @@ import {
 import { VirtualItem } from "@tanstack/react-virtual";
 import SearchResultRows from "./SearchResultRows";
 import { SearchResultColumn, searchResultColumns } from "./searchResultColumns";
+import ValueColumnMenu from "./ValueColumnMenu";
 
 // Name takes what the other columns leave, but at least this.
-const NAME_COLUMN_MIN_WIDTH = 240;
+const NAME_COLUMN_MIN_WIDTH = 200;
 const CHECKBOX_COLUMN_WIDTH = 40;
-/** In px. No wider than a cell's padding, which is all the vertical scrollbar then covers. */
-const SCROLLBAR_SIZE = 10;
+/** A narrow table's, fitting a date. */
+const VALUE_COLUMN_WIDTH = 96;
+/** A narrow table's checkbox and details columns, small to leave the names room. */
+const NARROW_CONTROL_WIDTH = 32;
+/** In px. No wider than a wide table's cell padding, which is all the vertical scrollbar then covers. */
+const WIDE_SCROLLBAR_SIZE = 10;
 /** Fixed, as the vertical scrollbar starts below it and a row focused with the keyboard stays clear of it. */
 const HEADER_HEIGHT = rem(42);
+
+function ariaSort({ direction }: SearchSortDto) {
+	return direction === "asc" ? "ascending" : "descending";
+}
 
 interface SortableThProps extends TableThProps {
 	column: SearchSortColumn;
@@ -60,13 +72,7 @@ function SortableTh({
 		<Table.Th
 			fw={500}
 			{...props}
-			aria-sort={
-				sorted
-					? sort.direction === "asc"
-						? "ascending"
-						: "descending"
-					: undefined
-			}>
+			aria-sort={sorted ? ariaSort(sort) : undefined}>
 			<UnstyledButton
 				fw="inherit"
 				fz="inherit"
@@ -87,6 +93,14 @@ function SortableTh({
 	);
 }
 
+/** From `useNarrowTable`. */
+export interface NarrowTableLayout {
+	/** The one shown beside Name. */
+	column: SearchResultColumn;
+	onColumnPick: (column: SearchResultColumn) => void;
+	onShowDetails: (result: SearchElementResultDto) => void;
+}
+
 interface SearchResultsTableProps {
 	/** Already sorted by `sort`, which the backend applies. */
 	results: SearchElementResultDto[];
@@ -94,6 +108,8 @@ interface SearchResultsTableProps {
 	onSortChange: (sort: SearchSortDto) => void;
 	/** The columns shown beside Name, in any order. */
 	columns: SearchResultColumn[];
+	/** Shows one column beside Name, picked in its header, and the others in a sheet. */
+	narrow?: NarrowTableLayout;
 	/** Names for the study profile and source columns, by id. */
 	profileNames?: Map<string, string>;
 	sourceTitles?: Map<string, string>;
@@ -121,6 +137,7 @@ export default function SearchResultsTable({
 	sort,
 	onSortChange,
 	columns,
+	narrow,
 	profileNames,
 	sourceTitles,
 	initialMeasurements,
@@ -132,6 +149,9 @@ export default function SearchResultsTable({
 	const selectedIds = selection?.selectedIds ?? NO_SELECTION;
 	// By key, as sorting or searching again moves the row.
 	const lastClickedKeyRef = useRef<string | null>(null);
+	const pickedColumns = searchResultColumns.filter(column =>
+		columns.includes(column.id),
+	);
 
 	if (results.length === 0) {
 		return (
@@ -141,14 +161,15 @@ export default function SearchResultsTable({
 		);
 	}
 
-	const shownColumns = searchResultColumns.filter(column =>
-		columns.includes(column.id),
-	);
-	const shownColumnIds = shownColumns.map(column => column.id);
-	const minWidth = shownColumns.reduce(
-		(total, column) => total + column.width,
-		NAME_COLUMN_MIN_WIDTH + (selection ? CHECKBOX_COLUMN_WIDTH : 0),
-	);
+	const shownColumnIds = narrow
+		? [narrow.column]
+		: pickedColumns.map(column => column.id);
+	const minWidth = narrow
+		? 0
+		: pickedColumns.reduce(
+				(total, column) => total + column.width,
+				NAME_COLUMN_MIN_WIDTH + (selection ? CHECKBOX_COLUMN_WIDTH : 0),
+			);
 	const selectedKeys = new Set(selectedIds.map(elementKey));
 	const allSelected =
 		results.length > 0 &&
@@ -222,7 +243,9 @@ export default function SearchResultsTable({
 			scrollAreaProps={{
 				// Shown whenever there's more to see, as that's how the other columns are found.
 				type: "auto",
-				scrollbarSize: SCROLLBAR_SIZE,
+				scrollbarSize: narrow
+					? THIN_SCROLLBAR_SIZE
+					: WIDE_SCROLLBAR_SIZE,
 				viewportRef,
 				viewportProps: {
 					style: {
@@ -233,8 +256,10 @@ export default function SearchResultsTable({
 					},
 				},
 				styles: {
-					// Lets the last row scroll clear of the horizontal scrollbar.
-					content: { paddingBottom: rem(SCROLLBAR_SIZE) },
+					// Lets the last row scroll clear of the horizontal scrollbar, which a narrow table never has.
+					content: {
+						paddingBottom: narrow ? 0 : rem(WIDE_SCROLLBAR_SIZE),
+					},
 					// Only moves the vertical one, as the horizontal one is placed from the bottom.
 					scrollbar: { marginTop: HEADER_HEIGHT },
 				},
@@ -253,13 +278,19 @@ export default function SearchResultsTable({
 					},
 				}}
 				verticalSpacing="xs"
+				horizontalSpacing={narrow ? COMPACT_SPACING : "xs"}
 				layout="fixed"
 				aria-rowcount={results.length + 1}>
 				{/* Positioned as a whole, as only then does its z-index keep it above the rows' checkboxes. */}
 				<Table.Thead pos="sticky" top={0}>
 					<Table.Tr h={HEADER_HEIGHT} fz="xs" c="dimmed">
 						{selection && (
-							<Table.Th w={CHECKBOX_COLUMN_WIDTH}>
+							<Table.Th
+								w={
+									narrow
+										? NARROW_CONTROL_WIDTH
+										: CHECKBOX_COLUMN_WIDTH
+								}>
 								<Checkbox
 									aria-label="Select all results"
 									checked={allSelected}
@@ -271,25 +302,54 @@ export default function SearchResultsTable({
 						<SortableTh
 							column="name"
 							sort={sort}
-							onSortChange={onSortChange}>
+							onSortChange={next => {
+								// Keeps the column shown, which may only be there for the sort it leaves.
+								narrow?.onColumnPick(narrow.column);
+								onSortChange(next);
+							}}>
 							Name
 						</SortableTh>
-						{shownColumns.map(({ id, label, width, numeric }) =>
-							id === "tags" ? (
-								<Table.Th key={id} w={width} fw={500}>
-									{label}
+						{narrow ? (
+							<>
+								<Table.Th
+									w={VALUE_COLUMN_WIDTH}
+									py={0}
+									fw={500}
+									aria-sort={
+										sort.column === narrow.column
+											? ariaSort(sort)
+											: undefined
+									}>
+									<ValueColumnMenu
+										column={narrow.column}
+										onColumnChange={narrow.onColumnPick}
+										sort={sort}
+										onSortChange={onSortChange}
+									/>
 								</Table.Th>
-							) : (
-								<SortableTh
-									key={id}
-									column={id}
-									numeric={numeric}
-									sort={sort}
-									onSortChange={onSortChange}
-									w={width}>
-									{label}
-								</SortableTh>
-							),
+								<Table.Th w={NARROW_CONTROL_WIDTH}>
+									<VisuallyHidden>Details</VisuallyHidden>
+								</Table.Th>
+							</>
+						) : (
+							pickedColumns.map(
+								({ id, label, width, numeric }) =>
+									id === "tags" ? (
+										<Table.Th key={id} w={width} fw={500}>
+											{label}
+										</Table.Th>
+									) : (
+										<SortableTh
+											key={id}
+											column={id}
+											numeric={numeric}
+											sort={sort}
+											onSortChange={onSortChange}
+											w={width}>
+											{label}
+										</SortableTh>
+									),
+							)
 						)}
 					</Table.Tr>
 				</Table.Thead>
@@ -303,6 +363,7 @@ export default function SearchResultsTable({
 					selectedKeys={selectedKeys}
 					selectable={!!selection}
 					onToggle={toggleOne}
+					onShowDetails={narrow?.onShowDetails}
 				/>
 			</Table>
 		</Table.ScrollContainer>

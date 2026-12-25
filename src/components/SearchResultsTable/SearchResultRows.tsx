@@ -54,6 +54,8 @@ interface SearchResultRowsProps {
 		index: number,
 		shiftKey: boolean,
 	) => void;
+	/** Adds a details button to each row. */
+	onShowDetails?: (result: SearchElementResultDto) => void;
 }
 
 /** Mounts only the rows near the scroll position; spacer rows stand in for the others. */
@@ -67,6 +69,7 @@ export default function SearchResultRows({
 	selectedKeys,
 	selectable,
 	onToggle,
+	onShowDetails,
 }: SearchResultRowsProps) {
 	// The virtualizer changes in place, so the compiler would keep showing its first rows.
 	"use no memo";
@@ -112,7 +115,8 @@ export default function SearchResultRows({
 	);
 	useLayoutEffect(() => () => reportMeasurements(), []);
 
-	const columnCount = columns.length + (selectable ? 2 : 1);
+	const columnCount =
+		columns.length + (selectable ? 2 : 1) + (onShowDetails ? 1 : 0);
 	const rows: ReactNode[] = [];
 	let renderedEnd = scrollMargin;
 	for (const item of virtualizer.getVirtualItems()) {
@@ -149,6 +153,7 @@ export default function SearchResultRows({
 				selectable={selectable}
 				selected={selectedKeys.has(elementKey(result))}
 				onToggle={onToggle}
+				onShowDetails={onShowDetails}
 				rowRef={virtualizer.measureElement}
 				fastScrolling={fastScrolling}
 				height={item.size}

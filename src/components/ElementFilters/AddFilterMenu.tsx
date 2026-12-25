@@ -9,6 +9,7 @@ import {
 import { AddIcon } from "../../config/icons";
 import { ElementFilterField } from "../../api/savedQueries/dto/elementFilter";
 import { useIsCoarsePointer } from "../../hooks/useIsCoarsePointer";
+import { THIN_SCROLLBAR_SIZE } from "../../theme";
 import { filterFieldGroups } from "./utils/filterFieldMeta";
 
 // Roomier than the content needs, but never wider than the screen.
@@ -103,7 +104,7 @@ export default function AddFilterMenu({
 					<ScrollArea.Autosize
 						mah={LIST_MAX_HEIGHT}
 						type="auto"
-						scrollbarSize={4}>
+						scrollbarSize={THIN_SCROLLBAR_SIZE}>
 						{groups.map(group => (
 							<Combobox.Group
 								key={group.label}

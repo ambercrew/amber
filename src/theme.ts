@@ -159,6 +159,9 @@ const outlinedWhileDisabled = (props: {
 // Mantine color of search matches: the sidebar's filter, the editor's find in page and the PDF's.
 export const SEARCH_MATCH_COLOR = "violet";
 
+/** In px, for dropdowns and other small or narrow lists; others keep Mantine's 12 px. */
+export const THIN_SCROLLBAR_SIZE = 4;
+
 // The selected row of the sidebar's file tree and the table of contents, per color scheme.
 // Mantine's primary `light` variant, its light fill pushed a third of the way to amber-2.
 const SELECTED_ROW_COLORS = {

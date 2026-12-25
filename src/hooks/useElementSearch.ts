@@ -40,7 +40,9 @@ export function useElementSearch(
 		initialResults?: SearchElementResultDto[] | null;
 	} = {},
 ) {
-	const includeStudyProfile = columns.includes("studyProfile");
+	// A narrow table shows the sorted column, picked or not.
+	const includeStudyProfile =
+		columns.includes("studyProfile") || sort.column === "studyProfile";
 	const { callApi, errorMessage, clearErrorMessage } = useApi();
 	const filledIn = allFilters.filter(filter => !isBlankFilter(filter));
 	const [keptFilters, setKeptFilters] = useState(filledIn);

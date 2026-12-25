@@ -15,10 +15,12 @@ interface SearchResultsPanelProps extends Pick<BoxProps, "flex" | "mih"> {
 	/** The saved query picker. */
 	query: ReactNode;
 	filters: ReactNode;
-	/** What acts on the results: bulk actions, the columns. */
-	actions: ReactNode;
-	/** The table, which shrinks to the height the toolbar leaves. */
-	children: ReactNode;
+	/** What acts on the results. */
+	actions?: ReactNode;
+	/** Left out where it's narrow, as the table's header then picks its one column. */
+	columnsMenu: ReactNode;
+	/** The table, which shrinks to the height the toolbar leaves, laid out for a `narrow` panel or not. */
+	children: (narrow: boolean) => ReactNode;
 }
 
 /** The breakpoint it needs to be as wide as for one line, which would else leave the filters too little room. */
@@ -42,6 +44,7 @@ export default function SearchResultsPanel({
 	query,
 	filters,
 	actions,
+	columnsMenu,
 	children,
 	flex,
 	mih = 0,
@@ -67,6 +70,7 @@ export default function SearchResultsPanel({
 			wrap="nowrap"
 			style={{ gridArea: "actions" }}>
 			{actions}
+			{!narrow && columnsMenu}
 		</Group>
 	);
 
@@ -94,7 +98,7 @@ export default function SearchResultsPanel({
 					? [actionsArea, filtersArea]
 					: [filtersArea, actionsArea]}
 			</Box>
-			{children}
+			{children(narrow)}
 		</Box>
 	);
 }

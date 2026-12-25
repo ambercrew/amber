@@ -8,6 +8,7 @@ import {
 	ArrowSquareInIcon,
 	ArrowSquareOutIcon,
 	ArrowUUpLeftIcon,
+	ArrowDownIcon,
 	ArrowUpIcon,
 	ArrowsClockwiseIcon,
 	ArrowsDownUpIcon,
@@ -246,6 +247,9 @@ export const NextMatchIcon = CaretDownIcon;
 export const SortableIcon = CaretUpDownIcon;
 export const SortAscendingIcon = CaretUpIcon;
 export const SortDescendingIcon = CaretDownIcon;
+/** The sort's direction where a dropdown's caret is beside it. */
+export const SortedAscendingIcon = ArrowUpIcon;
+export const SortedDescendingIcon = ArrowDownIcon;
 
 // Feedback
 export const InformationIcon = InfoIcon;

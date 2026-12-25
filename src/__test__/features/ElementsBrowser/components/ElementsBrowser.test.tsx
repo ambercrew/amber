@@ -77,6 +77,7 @@ function render(
 				columns: DEFAULT_COLUMNS,
 				loadedSavedQueryId: null,
 				selectedIds: [],
+				narrowColumnPick: null,
 				results: null,
 				scrollTop: 0,
 				rowMeasurements: [],
@@ -611,6 +612,38 @@ describe("ElementsBrowser", () => {
 				includeStudyProfile: true,
 			}),
 		);
+	});
+
+	it("Should remember the column picked on a small screen when it's opened again", async () => {
+		// Arrange
+
+		const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(
+			query =>
+				({
+					matches: query.includes("max-width"),
+					media: query,
+					addEventListener: vi.fn(),
+					removeEventListener: vi.fn(),
+				}) as never,
+		);
+		const user = userEvent.setup();
+		const { store, unmount } = render();
+		await user.click(await screen.findByRole("button", { name: "Status" }));
+		await user.click(
+			await screen.findByRole("menuitemradio", { name: "Tags" }),
+		);
+
+		// Act
+
+		unmount();
+		renderWithProviders(<ElementsBrowser />, { store });
+
+		// Assert
+
+		expect(
+			await screen.findByRole("columnheader", { name: "Tags" }),
+		).toBeInTheDocument();
+		matchMedia.mockRestore();
 	});
 
 	it("Should offer to study the results when the query's menu is opened", async () => {

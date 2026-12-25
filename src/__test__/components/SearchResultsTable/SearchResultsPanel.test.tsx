@@ -31,8 +31,9 @@ describe("SearchResultsPanel", () => {
 				<SearchResultsPanel
 					query="Query"
 					filters="Filters"
-					actions="Actions">
-					Table
+					actions="Actions"
+					columnsMenu={null}>
+					{() => "Table"}
 				</SearchResultsPanel>,
 			);
 
@@ -63,8 +64,9 @@ describe("SearchResultsPanel", () => {
 				<SearchResultsPanel
 					query={<button type="button">Query</button>}
 					filters={<button type="button">Filters</button>}
-					actions={<button type="button">Actions</button>}>
-					Table
+					actions={<button type="button">Actions</button>}
+					columnsMenu={null}>
+					{() => "Table"}
 				</SearchResultsPanel>,
 			);
 
@@ -79,6 +81,40 @@ describe("SearchResultsPanel", () => {
 			// Assert
 
 			expect(actual).toEqual(expected);
+		},
+	);
+
+	it.each([
+		[400, "narrow", false],
+		[900, "wide", true],
+	])(
+		"Should lay out the table and offer the columns by its own width when it is %i px wide",
+		(width, layout, offersColumns) => {
+			// Arrange
+
+			vi.mocked(useElementSize).mockReturnValue({
+				ref: vi.fn(),
+				width,
+				height: 0,
+			});
+
+			// Act
+
+			renderWithProviders(
+				<SearchResultsPanel
+					query="Query"
+					filters="Filters"
+					columnsMenu={<button type="button">Columns</button>}>
+					{narrow => (narrow ? "narrow" : "wide")}
+				</SearchResultsPanel>,
+			);
+
+			// Assert
+
+			expect(screen.getByText(layout)).toBeInTheDocument();
+			expect(screen.queryAllByRole("button")).toHaveLength(
+				offersColumns ? 1 : 0,
+			);
 		},
 	);
 });

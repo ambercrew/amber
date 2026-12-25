@@ -25,6 +25,7 @@ import SearchResultsTable from "../../../components/SearchResultsTable/SearchRes
 import {
 	browserColumnsChanged,
 	browserFiltersChanged,
+	browserNarrowColumnPicked,
 	browserResultsLeft,
 	browserRowsLeft,
 	browserSavedQueryLoaded,
@@ -36,6 +37,7 @@ import { saveBrowserSearch } from "../../../stores/elementsBrowser/elementsBrows
 import { PRIORITY_CHANGED } from "../../../types/events/priorityChangedEvent";
 import { useChromeSpace } from "../../../hooks/useChromeSpace";
 import { SearchResultColumn } from "../../../components/SearchResultsTable/searchResultColumns";
+import { useNarrowTable } from "../../../components/SearchResultsTable/useNarrowTable";
 import { useTableFillsPage } from "../hooks/useTableFillsPage";
 import { useSelectionHotkeys } from "../hooks/useSelectionHotkeys";
 import { useElementChangesRefresh } from "../hooks/useElementChangesRefresh";
@@ -54,6 +56,7 @@ export default function ElementsBrowser() {
 		filters,
 		sort,
 		columns,
+		narrowColumnPick,
 		loadedSavedQueryId: storedSavedQueryId,
 		selectedIds: storedSelectedIds,
 		results: leftResults,
@@ -160,6 +163,14 @@ export default function ElementsBrowser() {
 	});
 	const profileNames = new Map(profiles.map(({ id, name }) => [id, name]));
 	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
+	const { narrowLayout, detailsSheet } = useNarrowTable({
+		columns: shownColumns,
+		sort,
+		pick: narrowColumnPick,
+		onPick: next => dispatch(browserNarrowColumnPicked(next)),
+		profileNames,
+		sourceTitles,
+	});
 
 	return (
 		// Wide whatever the line width setting, which is for reading: the columns need the room.
@@ -220,61 +231,75 @@ export default function ElementsBrowser() {
 						/>
 					}
 					actions={
-						<>
-							<BulkActionsBar
-								resultCount={results.length}
-								selectedResults={selectedResults}
-								profiles={profiles}
-								sources={sources}
-								onClearSelection={clearSelection}
-								onActionComplete={() => void runSearch()}
-							/>
-							<ColumnsMenu
-								columns={columns}
-								onChange={updateColumns}
-							/>
-						</>
-					}>
-					{!loaded && slow && <ResultsLoader />}
-					{loaded && (
-						<ResultsContextMenu
-							results={results}
+						<BulkActionsBar
+							resultCount={results.length}
 							selectedResults={selectedResults}
 							profiles={profiles}
 							sources={sources}
 							onClearSelection={clearSelection}
-							onActionComplete={() => void runSearch()}>
-							<SearchResultsTable
-								results={results}
-								sort={sort}
-								onSortChange={next =>
-									dispatch(browserSortChanged(next))
-								}
-								columns={shownColumns}
-								maxHeight={
-									fillsPage ? undefined : RESULTS_MAX_HEIGHT
-								}
-								viewportRef={setTableScroller}
-								profileNames={profileNames}
-								sourceTitles={sourceTitles}
-								initialMeasurements={rowMeasurements}
-								onRowsUnmount={measurements =>
-									dispatch(
-										browserRowsLeft({
-											resets: initialResets,
-											value: measurements,
-										}),
-									)
-								}
-								selection={{
-									selectedIds,
-									onSelectionChange: ids =>
-										dispatch(browserSelectionChanged(ids)),
-								}}
-							/>
-						</ResultsContextMenu>
+							onActionComplete={() => void runSearch()}
+						/>
+					}
+					columnsMenu={
+						<ColumnsMenu
+							columns={columns}
+							onChange={updateColumns}
+						/>
+					}>
+					{narrow => (
+						<>
+							{!loaded && slow && <ResultsLoader />}
+							{loaded && (
+								<ResultsContextMenu
+									results={results}
+									selectedResults={selectedResults}
+									profiles={profiles}
+									sources={sources}
+									onClearSelection={clearSelection}
+									onActionComplete={() => void runSearch()}>
+									<SearchResultsTable
+										results={results}
+										sort={sort}
+										onSortChange={next =>
+											dispatch(browserSortChanged(next))
+										}
+										columns={shownColumns}
+										narrow={
+											narrow ? narrowLayout : undefined
+										}
+										maxHeight={
+											fillsPage
+												? undefined
+												: RESULTS_MAX_HEIGHT
+										}
+										viewportRef={setTableScroller}
+										profileNames={profileNames}
+										sourceTitles={sourceTitles}
+										initialMeasurements={rowMeasurements}
+										onRowsUnmount={measurements =>
+											dispatch(
+												browserRowsLeft({
+													resets: initialResets,
+													value: measurements,
+												}),
+											)
+										}
+										selection={{
+											selectedIds,
+											onSelectionChange: ids =>
+												dispatch(
+													browserSelectionChanged(
+														ids,
+													),
+												),
+										}}
+									/>
+								</ResultsContextMenu>
+							)}
+						</>
 					)}
 				</SearchResultsPanel>
+				{detailsSheet}
 			</Stack>
 		</Container>
 	);

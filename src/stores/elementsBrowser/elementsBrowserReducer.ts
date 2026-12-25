@@ -4,6 +4,7 @@ import { SearchElementResultDto } from "../../api/search/dto/searchElementResult
 import { SearchSortDto } from "../../api/search/dto/searchSortDto";
 import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { SearchResultColumn } from "../../components/SearchResultsTable/searchResultColumns";
+import type { NarrowColumnPick } from "../../components/SearchResultsTable/useNarrowTable";
 import { ElementId } from "../../types/elements/elementId";
 import {
 	EMPTY_BROWSER_SEARCH,
@@ -14,6 +15,8 @@ import {
 /** The Browser as it was left, for coming back to it. */
 export interface ElementsBrowserState extends SavedBrowserSearch {
 	selectedIds: ElementId[];
+	/** The column picked where the table is narrow. */
+	narrowColumnPick: NarrowColumnPick | null;
 	/** Shown on coming back until a new search finishes; `null` before the first one. */
 	results: SearchElementResultDto[] | null;
 	scrollTop: number;
@@ -34,6 +37,7 @@ const elementsBrowserSlice = createSlice({
 	initialState: (): ElementsBrowserState => ({
 		...loadBrowserSearch(),
 		selectedIds: [],
+		narrowColumnPick: null,
 		results: null,
 		scrollTop: 0,
 		rowMeasurements: [],
@@ -56,6 +60,12 @@ const elementsBrowserSlice = createSlice({
 			action: PayloadAction<SearchResultColumn[]>,
 		) => {
 			state.columns = action.payload;
+		},
+		browserNarrowColumnPicked: (
+			state,
+			action: PayloadAction<NarrowColumnPick>,
+		) => {
+			state.narrowColumnPick = action.payload;
 		},
 		browserSavedQueryLoaded: (
 			state,
@@ -90,6 +100,7 @@ const elementsBrowserSlice = createSlice({
 		browserReset: state => ({
 			...EMPTY_BROWSER_SEARCH,
 			selectedIds: [],
+			narrowColumnPick: null,
 			results: null,
 			scrollTop: 0,
 			rowMeasurements: [],
@@ -104,6 +115,7 @@ export const {
 	browserFiltersChanged,
 	browserSortChanged,
 	browserColumnsChanged,
+	browserNarrowColumnPicked,
 	browserSavedQueryLoaded,
 	browserSelectionChanged,
 	browserLeft,
