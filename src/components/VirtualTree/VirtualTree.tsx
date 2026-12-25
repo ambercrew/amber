@@ -96,6 +96,8 @@ function VirtualTree({
 				(a, b) => a - b,
 			),
 		observeElementOffset,
+		// Or resizing the list as its rows are measured logs a ResizeObserver loop, as the scroll area watches it.
+		useAnimationFrameWithResizeObserver: true,
 	});
 	const items = virtualizer.getVirtualItems();
 	// Overscan rows are off screen, and tabbing to one would make the tree jump.

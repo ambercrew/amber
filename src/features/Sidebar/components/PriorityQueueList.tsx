@@ -53,6 +53,8 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 		getItemKey,
 		rangeExtractor,
 		observeElementOffset,
+		// Or resizing the list as its rows are measured logs a ResizeObserver loop, as the scroll area watches it.
+		useAnimationFrameWithResizeObserver: true,
 	});
 
 	return (

@@ -8,8 +8,9 @@ import { useFastScroll } from "../../../hooks/useFastScroll";
 import { useVirtualListScroll } from "../../../hooks/useVirtualListScroll";
 import TrashRow from "./TrashRow";
 
-/** With a countdown. Rows are measured once mounted, but a guess that is off shifts them as they fill in after a fast scroll. */
-const ESTIMATED_ROW_HEIGHT = 55;
+/** Rows are measured once mounted, but a guess that is off shifts them as they fill in after a fast scroll. */
+const ESTIMATED_ROW_HEIGHT = 44;
+const ESTIMATED_ROW_HEIGHT_WITH_COUNTDOWN = 55;
 const OVERSCAN_ROWS = 10;
 /** `NavLink`'s padding, its 18px icon and the space after it. */
 const NAME_INDENT = "calc(var(--mantine-spacing-sm) * 2 + 18px)";
@@ -47,12 +48,17 @@ function TrashList({ items, retentionDays, onDelete }: TrashListProps) {
 	const virtualizer = useVirtualizer({
 		count: items.length,
 		getScrollElement: () => viewport,
-		estimateSize: () => ESTIMATED_ROW_HEIGHT,
+		estimateSize: () =>
+			retentionDays > 0
+				? ESTIMATED_ROW_HEIGHT_WITH_COUNTDOWN
+				: ESTIMATED_ROW_HEIGHT,
 		overscan: OVERSCAN_ROWS,
 		scrollMargin,
 		getItemKey,
 		rangeExtractor,
 		observeElementOffset,
+		// Or resizing the list as its rows are measured logs a ResizeObserver loop, as the scroll area watches it.
+		useAnimationFrameWithResizeObserver: true,
 	});
 
 	return (

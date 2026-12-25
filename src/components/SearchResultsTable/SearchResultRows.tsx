@@ -97,6 +97,8 @@ export default function SearchResultRows({
 		getItemKey,
 		rangeExtractor,
 		observeElementOffset,
+		// Or resizing the list as its rows are measured logs a ResizeObserver loop, as the scroll area watches it.
+		useAnimationFrameWithResizeObserver: true,
 		initialMeasurementsCache: initialMeasurements,
 	});
 
