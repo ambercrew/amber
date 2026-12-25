@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LexicalEditor } from "lexical";
 import { useTrackedBlock } from "../../../../../components/Editor/plugins/useTrackedBlock";
 
@@ -41,14 +40,15 @@ function roomAfter(root: HTMLElement, block: HTMLElement): Room {
 	};
 }
 
-/** Leaves `space` px below block `blockIndex`, returning where it starts relative to the editor's anchor;
- * `null` until measured. */
+/** Leaves `space` px below block `blockIndex` and moves the box in `boxRef`, positioned in the editor's anchor,
+ * to where it starts. Returns whether the box has been placed yet. */
 export function useSpaceAfterBlock(
 	editor: LexicalEditor,
 	blockIndex: number,
 	space: number,
-): number | null {
-	const [top, setTop] = useState<number | null>(null);
+	boxRef: RefObject<HTMLElement | null>,
+): boolean {
+	const [placed, setPlaced] = useState(false);
 	// Followed by node key, so edits before the sections are found again keep the space under the same block.
 	const getBlock = useTrackedBlock(editor, blockIndex);
 	// Read by the long-lived listeners, so a card growing frame by frame doesn't set them up again.
@@ -77,11 +77,12 @@ export function useSpaceAfterBlock(
 			if (room.element.style.getPropertyValue(room.property) !== value)
 				room.element.style.setProperty(room.property, value);
 			const padded = room.property === "padding-bottom";
-			setTop(
+			const top =
 				room.element.getBoundingClientRect().bottom -
-					(padded ? space : 0) -
-					anchor.getBoundingClientRect().top,
-			);
+				(padded ? space : 0) -
+				anchor.getBoundingClientRect().top;
+			if (boxRef.current) boxRef.current.style.top = `${top}px`;
+			setPlaced(true);
 		};
 		applyRef.current = apply;
 
@@ -97,8 +98,8 @@ export function useSpaceAfterBlock(
 		const observer =
 			typeof ResizeObserver === "undefined"
 				? null
-				: // Rendered before this layout paints, as in `useBlockTop`.
-					new ResizeObserver(() => flushSync(apply));
+				: // Before this layout paints, and without a render, as in `BlockLevelBox`.
+					new ResizeObserver(apply);
 		if (root) observer?.observe(root);
 		return () => {
 			cancelAnimationFrame(raf);
@@ -107,7 +108,7 @@ export function useSpaceAfterBlock(
 			room?.element.style.removeProperty(room.property);
 			applyRef.current = null;
 		};
-	}, [editor, getBlock]);
+	}, [editor, getBlock, boxRef]);
 
 	// Before the browser paints, so what the room is for never shows over the text.
 	useLayoutEffect(() => {
@@ -115,5 +116,5 @@ export function useSpaceAfterBlock(
 		applyRef.current?.();
 	}, [space]);
 
-	return top;
+	return placed;
 }

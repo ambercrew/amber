@@ -174,9 +174,11 @@ extract with `RevealHighlightPlugin`.
 instead: `sourceReveal` finds its split with `positionOfBlock`, and an extract scrolls with `RevealBlockPlugin`. The
 count is the text's when the link was written, so later edits above the passage shift it.
 
-What's drawn beside a block (`useBlockTop`, `useSpaceAfterBlock`) renders with `flushSync` from its
+What's drawn beside a block (in a `BlockLevelBox`, or placed by `useSpaceAfterBlock`) is moved in the DOM from a
 `ResizeObserver`, so it moves in the frame its block does: images loading and recall boxes push blocks
-while the text is held in place, and a render later the markers would show a frame off screen.
+while the text is held in place, and a render later the markers would show a frame off screen. Never call
+`flushSync` in a `ResizeObserver`: it also applies every other pending update, and what those resize logs
+"ResizeObserver loop completed with undelivered notifications", as the main `ScrollArea` watches the text's height.
 
 The read point's gutter marker shows how far through it is in its tooltip, as marks do, from
 `useMarksContext().progressOf`.

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Box, Menu, Text, ThemeIcon, UnstyledButton } from "@mantine/core";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { RecallIcon } from "../../../../../config/icons";
-import { useBlockTop } from "../../../../../components/Editor/plugins/useBlockTop";
+import BlockLevelBox from "../../../../../components/Editor/plugins/BlockLevelBox";
 import {
 	COMPACT_MARKER_HEIGHT_IN_PX,
 	COMPACT_MARKER_WIDTH_IN_PX,
@@ -42,9 +42,6 @@ interface BlockMarkerProps {
 /** One block's missed and wrong points: a marker that opens a menu of them, each selecting its quote in the text. */
 function BlockMarker({ block, points, others, gutterWidth }: BlockMarkerProps) {
 	const [editor] = useLexicalComposerContext();
-	const top = useBlockTop(block);
-	if (top === null) return null;
-
 	const {
 		top: offset,
 		marginRight,
@@ -63,7 +60,7 @@ function BlockMarker({ block, points, others, gutterWidth }: BlockMarkerProps) {
 	return (
 		<Box
 			pos="absolute"
-			top={top + offset}
+			top={offset}
 			right="100%"
 			mr={marginRight}
 			style={{ zIndex: 1 }}>
@@ -219,13 +216,14 @@ export default function RecallGutter({
 			).length +
 			(readPoint?.split === seq && readPoint.block === block ? 1 : 0);
 		return (
-			<BlockMarker
-				key={block}
-				block={block}
-				points={blockPoints}
-				others={others}
-				gutterWidth={gutterWidth}
-			/>
+			<BlockLevelBox key={block} block={block}>
+				<BlockMarker
+					block={block}
+					points={blockPoints}
+					others={others}
+					gutterWidth={gutterWidth}
+				/>
+			</BlockLevelBox>
 		);
 	});
 }

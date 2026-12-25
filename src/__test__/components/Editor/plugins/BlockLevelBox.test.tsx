@@ -1,22 +1,19 @@
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { MantineProvider } from "@mantine/core";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { $createParagraphNode, $createTextNode, $getRoot } from "lexical";
-import { useBlockTop } from "../../../../components/Editor/plugins/useBlockTop";
+import BlockLevelBox from "../../../../components/Editor/plugins/BlockLevelBox";
 
-function Marker() {
-	return <output>{useBlockTop(0)}</output>;
-}
-
-describe("useBlockTop", () => {
+describe("BlockLevelBox", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	});
 
-	it("Should have rendered the block's new top before the layout paints when the editor resizes", async () => {
+	it("Should move with its block before the layout paints when the editor resizes", async () => {
 		// Arrange
 
 		let resized: () => void = () => undefined;
@@ -37,7 +34,7 @@ describe("useBlockTop", () => {
 		).mockImplementation(function (this: HTMLElement) {
 			return { top: this.tagName === "P" ? blockTop : 0 } as DOMRect;
 		});
-		const { container } = render(
+		render(
 			<LexicalComposer
 				initialConfig={{
 					namespace: "test",
@@ -56,24 +53,26 @@ describe("useBlockTop", () => {
 					contentEditable={<ContentEditable />}
 					ErrorBoundary={LexicalErrorBoundary}
 				/>
-				<Marker />
+				<BlockLevelBox block={0}>Marker</BlockLevelBox>
 			</LexicalComposer>,
+			{ wrapper: MantineProvider },
 		);
 		await act(async () => {
 			await new Promise(resolve => requestAnimationFrame(resolve));
 		});
-		const marker = container.querySelector("output")!;
-		const before = marker.textContent;
+		const marker = screen.getByText("Marker");
+		const before = marker.style.top;
 
 		// Act
 
 		blockTop = 250;
-		// Outside `act`, which would render it whether or not the hook does so at once.
+		// Outside `act`, which would hide it waiting for a render.
 		resized();
 
 		// Assert
 
-		expect(before).toBe("10");
-		expect(marker).toHaveTextContent("250");
+		expect(before).toBe("10px");
+		expect(marker.style.top).toBe("250px");
+		expect(marker).toBeVisible();
 	});
 });

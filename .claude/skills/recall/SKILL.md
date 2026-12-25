@@ -143,7 +143,8 @@ after typing for drafts. Only the attempts that aren't the objects last saved ar
       measured split.
 
     The card stays hidden until its height is measured, and the room is made before the frame it shows in
-    paints (`useLayoutEffect`), or it would cover the text after its section for a moment on opening.
+    paints (`useLayoutEffect`), or it would cover the text after its section for a moment on opening. A new
+    height is rendered at the start of the next frame (`useBoxHeight`), never inside a `ResizeObserver`.
 
     The block is followed by node key (`useTrackedBlock`), so edits before the sections are fetched
     again keep it under the same block. Styles are set on Lexical's elements and set again on content

@@ -54,8 +54,9 @@ async function render(
 	blockIndex: number,
 	space: number,
 ) {
+	const boxRef = { current: document.createElement("div") };
 	const hook = renderHook(
-		({ space }) => useSpaceAfterBlock(editor, blockIndex, space),
+		({ space }) => useSpaceAfterBlock(editor, blockIndex, space, boxRef),
 		{ initialProps: { space } },
 	);
 	await act(() => new Promise(resolve => requestAnimationFrame(resolve)));

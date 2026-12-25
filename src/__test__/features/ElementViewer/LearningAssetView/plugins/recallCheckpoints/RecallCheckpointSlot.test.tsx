@@ -1,6 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
-import { useElementSize } from "@mantine/hooks";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
@@ -16,11 +15,6 @@ vi.mock(
 	"../../../../../../features/ElementViewer/LearningAssetView/plugins/recallCheckpoints/RecallCheckpointCard",
 	() => ({ default: () => <div>Card</div> }),
 );
-vi.mock(import("@mantine/hooks"), async importOriginal => ({
-	...(await importOriginal()),
-	useElementSize: vi.fn(),
-}));
-
 const SECTION: RecallSectionDto = {
 	key: "key" as SectionKey,
 	heading: "Heading",
@@ -28,10 +22,10 @@ const SECTION: RecallSectionDto = {
 	end: { split: 0, block: 0 },
 };
 
-const measuredHeight = (height: number) =>
-	vi
-		.mocked(useElementSize)
-		.mockReturnValue({ ref: () => undefined, width: 100, height });
+const nextFrame = () =>
+	act(async () => {
+		await new Promise(resolve => requestAnimationFrame(resolve));
+	});
 
 const slot = () => (
 	<LexicalComposer
@@ -55,21 +49,38 @@ const slot = () => (
 );
 
 describe("RecallCheckpointSlot", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
 	it("Should show the card only once the text has room for it when its height is measured", async () => {
 		// Arrange
 
-		measuredHeight(0);
-		const { rerender } = render(slot(), { wrapper: MantineProvider });
-		await act(async () => {
-			await new Promise(resolve => requestAnimationFrame(resolve));
-		});
+		const callbacks: (() => void)[] = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(callback: () => void) {
+					callbacks.push(callback);
+				}
+				observe = vi.fn();
+				disconnect = vi.fn();
+			},
+		);
+		vi.spyOn(
+			HTMLElement.prototype,
+			"getBoundingClientRect",
+		).mockReturnValue({ top: 0, bottom: 0, height: 120 } as DOMRect);
+		render(slot(), { wrapper: MantineProvider });
+		await nextFrame();
 		const visibleWithoutRoom =
 			getComputedStyle(screen.getByText("Card")).visibility !== "hidden";
 
 		// Act
 
-		measuredHeight(120);
-		rerender(slot());
+		callbacks.forEach(callback => callback());
+		await nextFrame();
 
 		// Assert
 
