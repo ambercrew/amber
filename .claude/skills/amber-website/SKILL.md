@@ -1,15 +1,16 @@
 ---
 name: amber-website
 description: >
-    How to update Amber's website (amberapp.dev, the separate `amber-website` repository) and what must
-    stay in step with it here: the README, store metadata, screenshots and privacy policy. Use this skill
-    whenever a task touches the website, landing page, download button, marketing text, screenshots, the
-    README, `docs/LEGAL.md`, `snapcraft.yaml` or `dev.amberapp.amber.metainfo.xml`, and also when a change
-    here renames a release file, adds or removes a platform, store, import format or AI provider, sends
-    data somewhere new, or ships a feature users would choose Amber for, even if nobody mentions the site.
+    How to update Amber's website (amberapp.dev, the separate `amber-website` repository), what must stay in step with
+    it here (the README, store metadata, screenshots and privacy policy), and how to write release notes. Use this skill
+    whenever a task touches the website, landing page, download button, marketing text, screenshots, the README,
+    `docs/LEGAL.md`, `snapcraft.yaml` or `dev.amberapp.amber.metainfo.xml`, when the user asks for a release log or
+    release notes, and also when a change here renames a release file, adds or removes a platform, store, import format
+    or AI provider, sends data somewhere new, or ships a feature users would choose Amber for, even if nobody mentions
+    the site.
 ---
 
-# Amber's website
+# Amber's website and release notes
 
 The site is its own repository, `ambercrew/amber-website`, usually checked out beside this one as
 `../amber-website` (from a worktree, `~/projects/amber-website`). Ask where it is if it isn't there.
@@ -37,9 +38,8 @@ updater's `latest.json`; the site skips it.
 
 ## Writing the texts
 
-- **Check every claim in the code first.** The old site promised an iOS app that didn't exist. Look for
-  the feature, on which platforms it works (Anki sync is desktop only) and whether it's on by default
-  (recall checkpoints are).
+- **Check every claim in the code first**: that the feature exists, on which platforms it works (Anki sync is
+  desktop only, and there's no iOS app) and whether it's on by default (recall checkpoints are).
 - Say what the reader gets, in plain words, before naming the feature. Explain a term such as "cloze"
   or "FSRS" where it first appears.
 - AI is optional in Amber, so present it as an extra, never as the way to do something.
@@ -48,6 +48,15 @@ updater's `latest.json`; the site skips it.
   goes in, look for what can come out.
 - Only quote real users, and never invent numbers.
 - The README tells the same story in the same order, shorter, so change them together.
+
+## Release notes
+
+For each release the user posts a short text for people who use Amber, on Discord too. It's separate from the changelog that git-cliff puts on the GitHub release.
+
+- **Write what the reader can do now**, not what changed in the code. Leave out refactoring, and fixes for what was never released.
+- **Keep it short and easy to scan**: a sentence on what the release is about, then what matters most first, related changes grouped, one or two short sentences each with space between. It has to fit a Discord message (2,000 characters).
+- Start from the user's own list when there is one, correct its grammar, and add what it misses from the commits since the last tag.
+- Suggest which screenshots to add.
 
 ## Screenshots
 
