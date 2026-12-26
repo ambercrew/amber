@@ -152,7 +152,6 @@ function renderPanel(currentElement: AnyElementDto, details = makeDetails()) {
 			elementDetails: {
 				elementId: currentElement.data.meta.elementId,
 				details,
-				isLoading: false,
 			},
 		},
 	});

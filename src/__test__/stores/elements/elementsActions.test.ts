@@ -27,6 +27,7 @@ import { notifications } from "@mantine/notifications";
 import studyReducer from "../../../stores/study/studyReducer";
 import { elementStudyScope } from "../../../utils/studyScope";
 import { AnyElementDto } from "../../../api/elements/dto/anyElementDto";
+import { selectCurrentElementDetails } from "../../../stores/elementDetails/elementDetailsSelectors";
 import { ElementDetailsResponseDto } from "../../../api/elements/dto/elementDetailsDto";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
 
@@ -187,6 +188,49 @@ describe("loadCurrentElementAction", () => {
 		expect(loaded).toBe(true);
 		expect(store.getState().elements.currentElement).toEqual(CARD_ELEMENT);
 		expect(store.getState().elementDetails.details).toEqual(DETAILS);
+	});
+
+	it("Should keep the shown element's details when the next one's arrive before it", async () => {
+		// Arrange
+
+		const next = { type: "card" as const, id: "card-2" };
+		let showNext = () => {};
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementDetails).mockResolvedValue(DETAILS);
+		vi.mocked(getElementById).mockResolvedValueOnce(CARD_ELEMENT);
+		const store = setupStore();
+		await store.dispatch(loadCurrentElementAction(ELEMENT_ID));
+		vi.mocked(getElementById).mockReturnValueOnce(
+			new Promise(resolve => {
+				showNext = () =>
+					resolve({
+						...CARD_ELEMENT,
+						data: {
+							...CARD_ELEMENT.data,
+							meta: {
+								...CARD_ELEMENT.data.meta,
+								elementId: next,
+							},
+						},
+					} as AnyElementDto);
+			}),
+		);
+
+		// Act
+
+		const loading = store.dispatch(loadCurrentElementAction(next));
+		await vi.waitFor(() =>
+			expect(getElementDetails).toHaveBeenCalledWith(next),
+		);
+		await Promise.resolve();
+		const whileLoading = selectCurrentElementDetails(store.getState());
+		showNext();
+		await loading;
+
+		// Assert
+
+		expect(whileLoading).toEqual(DETAILS);
+		expect(store.getState().elementDetails.elementId).toEqual(next);
 	});
 });
 
