@@ -8,9 +8,12 @@ import {
 	createTheme,
 	Fieldset,
 	lighten,
+	rem,
 	Mark,
 	Menu,
 	MultiSelect,
+	Drawer,
+	Modal,
 	Select,
 	Switch,
 	CSSVariablesResolver,
@@ -20,7 +23,9 @@ import {
 } from "@mantine/core";
 import { generateColors } from "@mantine/colors-generator";
 import { Dropzone } from "@mantine/dropzone";
+import { TITLE_BAR_HEIGHT } from "./config/layout";
 import { MOTION_DURATION_MS } from "./config/motion";
+import { isMobile } from "./utils/tauriUtils";
 
 // Ramps generated from one brand seed each; the seed lands at the shade matching
 // its own lightness, so these all sit near the dark end of their tuple.
@@ -175,6 +180,9 @@ const SELECTED_ROW_COLORS = {
 	},
 };
 
+const markOpened = (_theme: MantineTheme, { opened }: { opened: boolean }) =>
+	opened ? { root: "modal-opened" } : {};
+
 export const theme = createTheme({
 	primaryColor: "amber",
 	primaryShade: { light: 6, dark: 6 },
@@ -195,6 +203,9 @@ export const theme = createTheme({
 			}),
 			styles: (_theme, props) => outlinedWhileDisabled(props),
 		}),
+		// For the title bar's own overlay in theme.css; `CommandPalette` marks itself.
+		Modal: Modal.extend({ classNames: markOpened }),
+		Drawer: Drawer.extend({ classNames: markOpened }),
 		// The disabled track defaults to the popover's own shade in dark mode, where it would vanish.
 		Switch: Switch.extend({
 			styles: {
@@ -318,6 +329,10 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 	variables: {
 		"--selection-bg": "var(--mantine-color-blue-8)",
 		"--selection-color": "var(--mantine-color-white)",
+		// `SAFE_AREA_TOP`.
+		"--safe-area-top": isMobile()
+			? "env(safe-area-inset-top)"
+			: rem(TITLE_BAR_HEIGHT),
 	},
 	light: {
 		"--selected-row-bg": SELECTED_ROW_COLORS.background.light,

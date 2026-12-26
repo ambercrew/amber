@@ -68,6 +68,16 @@ paths:
 - It opens where the selection ended, or above it on touch, clear of the handles: at once after a drag, after a pause for the keyboard or a double click (`useSelectionGesture`), its shortcuts working meanwhile. After a triple click it's level with the pointer below the paragraph, or beside the clicked line when the paragraph's end is out of view.
 - It never leaves the view. `useFloatingMenuPosition` flips it by its height with the pieces listed (`menuSide.ts`), so it doesn't change sides as they're added; above its selection the sections come before the rows, so the buttons stay put. Its height is capped at what's left there (`--floating-menu-available-height`, at least `MIN_MENU_HEIGHT`) and only its sections shrink. The PDF menus, placed by embedpdf, take `UNPLACED_MENU_STYLE`.
 
+## Title bar and header
+
+- On desktop, `TitleBar` replaces the system's title bar and holds the header, so it never hides; on a phone the header is on its own and slides away on scroll. What reacts to the header hiding therefore only matters on a phone, or for the trashed element banner.
+- **`SAFE_AREA_TOP` is what always covers the top**: the title bar on desktop, the status bar on a phone. Keep anything at the top edge clear of it with `src/utils/safeArea.ts`, never with a fixed height.
+- The bar's ends continue the open sidebars up to the window's top and hold their toggles, which never move: the left one in the corner (beside macOS's window buttons), the right one beside the window buttons. The page's header sits between them. They follow the sidebars through Mantine's `--app-shell-*-offset` and transition variables, never by measuring. `ASIDE_MIN` leaves room for what the right end holds, and for the AI chat's input. As the toggles stay in reach over a sidebar that covers the page, only a phone's sidebars have a close button; a toggle whose sidebar covers the page is highlighted and says that it closes it.
+- Its icons are dimmed gray and the sidebars' other tabs the text's color, as dimmed is too faint on their track, so amber marks only what's on: the selected tab, or a running study session.
+- **Size the header's controls with `headerSizes`**: compact in the title bar, larger on a phone, where they're tapped.
+- Anything in the bar that isn't a button or a label moves the window. It sits above modals, so the window can be moved and closed while one is open; it's darkened like the page meanwhile (`TitleBarOverlay`), and `theme.css` turns off the rest of its controls (`PageControls`).
+- Every screen needs a `TitleBar`, error and loading ones too, or the window can't be moved or closed there.
+
 ## Toolbars and modals
 
 - Separate toolbar groups with a vertical `Divider` and keep the controls one size (the PDF toolbar's `ActionIcon size="lg"` with 18 px icons).

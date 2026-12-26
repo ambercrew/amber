@@ -3,7 +3,10 @@ import { useIsSmallScreen } from "../../hooks/useIsSmallScreen";
 import useBackButtonPress from "../../hooks/useBackButtonPress";
 import { useEscapeToClose } from "../../hooks/useEscapeToClose";
 import { BackButtonPriority } from "../../managers/backButtonManager";
-import { safeAreaVerticalStyle } from "../../utils/safeArea";
+import {
+	offsetClearOfSafeArea,
+	safeAreaVerticalStyle,
+} from "../../utils/safeArea";
 
 /** `styles` is owned by this component, which uses it for the safe area. */
 export type AppModalProps = Omit<ModalProps, "styles"> & {
@@ -14,14 +17,15 @@ export type AppModalProps = Omit<ModalProps, "styles"> & {
 };
 
 /**
- * Mantine's `Modal`, centered and, while full screen, padded clear of the mobile status and gesture
- * bars and closed by Android's back button.
+ * Mantine's `Modal`, centered and, while full screen, padded clear of the title bar or the mobile
+ * status and gesture bars and closed by Android's back button.
  */
 function AppModal({
 	fullScreen = false,
 	fullScreenOnSmallScreen = false,
 	fullHeight = false,
 	centered = true,
+	yOffset = offsetClearOfSafeArea("5dvh"),
 	closeButtonProps,
 	closeOnEscape = true,
 	opened,
@@ -47,6 +51,7 @@ function AppModal({
 			onClose={onClose}
 			fullScreen={isFullScreen}
 			centered={centered}
+			yOffset={yOffset}
 			// Handled by `useEscapeToClose`, which only closes the topmost overlay.
 			closeOnEscape={false}
 			closeButtonProps={{ "aria-label": "Close", ...closeButtonProps }}
@@ -54,7 +59,7 @@ function AppModal({
 				isFullScreen || fullHeight
 					? {
 							// A column as tall as the screen, so a body using `flex`/`mt="auto"` reaches the bottom; only the body
-							// scrolls, so the padding and header never pass under the status bar.
+							// scrolls, so the padding and header never pass under the status bar or title bar.
 							content: {
 								...(isFullScreen
 									? safeAreaVerticalStyle()

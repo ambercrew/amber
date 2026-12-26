@@ -7,6 +7,14 @@ vi.mock("@tauri-apps/plugin-log", () => ({
 	error: vi.fn().mockResolvedValue(undefined),
 }));
 
+// The title bar asks the window for its state.
+vi.mock("@tauri-apps/api/window", () => ({
+	getCurrentWindow: () => ({
+		isMaximized: () => Promise.resolve(false),
+		isFullscreen: () => Promise.resolve(false),
+	}),
+}));
+
 function Thrower(): never {
 	throw new Error("Boom");
 }

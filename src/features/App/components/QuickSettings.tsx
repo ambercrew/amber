@@ -66,6 +66,7 @@ import { ReadPointSource } from "../../../types/elements/readPointSource";
 import { MARK_SLOTS } from "../../../types/elements/learningAssetMark";
 import { LineWidth } from "../../../api/settings/dto/settingsDto";
 import { useIsSmallScreen } from "../../../hooks/useIsSmallScreen";
+import { headerSizes } from "../../../utils/headerSizes";
 import { isMobile } from "../../../utils/tauriUtils";
 import { ZOOM_MAX, ZOOM_MIN } from "../../../utils/zoom";
 
@@ -144,13 +145,14 @@ const SIZES = {
 
 /** The header's quick settings: what a reader changes or does often, and the way to every command and setting. */
 export default function QuickSettings() {
+	const sizes = headerSizes();
 	const [opened, setOpened] = useState(false);
-	// Closes as the header scrolls away, so the card doesn't float over the text without its button.
+	// Closes as the phone's header scrolls away, so the card doesn't float over the text without its button.
 	const headerPinned = useAppSelector(selectIsHeaderPinned);
 	const [wasHeaderPinned, setWasHeaderPinned] = useState(headerPinned);
 	if (headerPinned !== wasHeaderPinned) {
 		setWasHeaderPinned(headerPinned);
-		if (!headerPinned) setOpened(false);
+		if (!headerPinned && isMobile()) setOpened(false);
 	}
 
 	return (
@@ -174,10 +176,12 @@ export default function QuickSettings() {
 				<AppTooltip label={LABEL} disabled={opened}>
 					<ActionIcon
 						variant={opened ? "light" : "subtle"}
-						size="lg"
+						color="gray"
+						c="dimmed"
+						size={sizes.button}
 						aria-label={LABEL}
 						onClick={() => setOpened(o => !o)}>
-						<QuickSettingsIcon {...ICONS.row} />
+						<QuickSettingsIcon size={sizes.icon} />
 					</ActionIcon>
 				</AppTooltip>
 			</Popover.Target>

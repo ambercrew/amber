@@ -13,6 +13,7 @@ dependencies = [
  "fontdb",
  "fractional_index",
  "fsrs",
+ "gtk4",
  "image",
  "injector",
  "injector_derive",

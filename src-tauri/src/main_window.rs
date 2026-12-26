@@ -22,6 +22,7 @@ document.addEventListener("keydown", event => {
 pub fn create_config_windows(app: &App<AppRuntime>) -> tauri::Result<()> {
     for config in app.config().app.windows.clone() {
         let builder = WebviewWindowBuilder::from_config(app, &config)?;
+        let builder = replace_title_bar(builder);
         // Chrome style reserves Ctrl+N, Ctrl+Shift+N, Ctrl+T and Ctrl+W, so the page would never see them.
         #[cfg(feature = "cef")]
         let builder = {
@@ -36,6 +37,22 @@ pub fn create_config_windows(app: &App<AppRuntime>) -> tauri::Result<()> {
         refocus_webview_on_activation(&window);
     }
     Ok(())
+}
+
+/// Leaves the title bar to the page's own (`TitleBar.tsx`), with macOS's window buttons drawn over it.
+fn replace_title_bar(
+    builder: WebviewWindowBuilder<'_, AppRuntime, App<AppRuntime>>,
+) -> WebviewWindowBuilder<'_, AppRuntime, App<AppRuntime>> {
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(
+            crate::system_chrome::macos_window_buttons::window_buttons_position(1.0),
+        );
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.decorations(false);
+    builder
 }
 
 /// CEF leaves keyboard focus off the browser when its window is reactivated (e.g. by Alt+Tab),

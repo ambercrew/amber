@@ -32,6 +32,20 @@
 	}
 }
 
+/* The title bar sits above modals, so the window can be moved and closed, but looks and acts as if it were behind
+   their overlay: darkened by its own, and without the page's controls. `modal-opened` comes from theme.ts. */
+[data-title-bar-overlay] {
+	opacity: 0;
+}
+
+:root:has(.modal-opened) [data-title-bar-overlay] {
+	opacity: 1;
+}
+
+:root:has(.modal-opened) [data-page-controls] {
+	pointer-events: none;
+}
+
 /* A highlighted option is filled with the primary color, where dimmed text (a second line) is hard
    to read, so it takes the option's own white. */
 [data-combobox-selected] {

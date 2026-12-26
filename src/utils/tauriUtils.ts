@@ -11,6 +11,14 @@ export function isMobile(): boolean {
 	return osType === "android" || osType === "ios";
 }
 
+export function isLinux() {
+	return type() === "linux";
+}
+
+export function isMacOS() {
+	return type() === "macos";
+}
+
 export function isAndroid() {
 	return type() === "android";
 }

@@ -49,6 +49,10 @@ use statistics::statistics_api::*;
 use study::study_api::*;
 use study::study_profile_api::*;
 use sync::sync_api::*;
+#[cfg(all(target_os = "linux", feature = "cef"))]
+use system_chrome::linux_window_drag::*;
+#[cfg(desktop)]
+use system_chrome::macos_window_buttons::*;
 use system_chrome::system_chrome_api::set_system_chrome_theme;
 use trash::trash_api::*;
 
@@ -339,6 +343,10 @@ pub async fn run() {
             // App Info
             is_store_installed,
             set_system_chrome_theme,
+            #[cfg(all(target_os = "linux", feature = "cef"))]
+            drag_linux_window,
+            #[cfg(desktop)]
+            place_macos_window_buttons,
             // AI
             create_ai_chat,
             branch_ai_chat,

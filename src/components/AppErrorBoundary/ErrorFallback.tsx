@@ -2,6 +2,7 @@ import { Button, Center, Code, Group, Stack, Text, Title } from "@mantine/core";
 import { HomeIcon, ReloadIcon } from "../../config/icons";
 import { paths } from "../../paths";
 import { errorMessage } from "../../utils/describeError";
+import TitleBar from "../TitleBar/TitleBar";
 
 interface ErrorFallbackProps {
 	error: unknown;
@@ -13,6 +14,7 @@ function ErrorFallback({ error }: ErrorFallbackProps) {
 
 	return (
 		<Center mih="100dvh" p="md">
+			<TitleBar />
 			<Stack align="center" gap="md" maw={480}>
 				<Title order={3}>Something went wrong</Title>
 				<Text c="dimmed" ta="center">

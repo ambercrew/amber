@@ -24,7 +24,8 @@ import StudyProfileOption from "./StudyProfileOption";
 const CREATE_PROFILE_VALUE = "__create__";
 
 /** Fixed so switching tabs doesn't resize the dialog; capped to fit short windows under the header. */
-const DESKTOP_BODY_HEIGHT = "min(720px, calc(90dvh - 6rem))";
+const DESKTOP_BODY_HEIGHT =
+	"calc(min(720px, 100dvh - var(--modal-y-offset) * 2 - 6rem))";
 
 function StudyProfileModal() {
 	const opened = useAppSelector(selectIsStudyProfileModalOpened);

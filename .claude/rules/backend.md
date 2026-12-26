@@ -59,4 +59,6 @@ Some work (producing Lexical JSON, replaying reviews) only the frontend can do. 
 
 - Never add a `default` feature to `Cargo.toml`: each `tauri.<platform>.conf.json` picks its runtime (CEF on Linux, WRY elsewhere), and a default would silently combine with it.
 - Windows are built in `main_window.rs` (the config sets `"create": false`) so the CEF build can use Alloy style: Chrome style reserves Ctrl+N, Ctrl+Shift+N, Ctrl+T and Ctrl+W, which then never reach the page.
+- `main_window.rs` hides the system's title bar for the page's own (`TitleBar.tsx`); macOS keeps its window buttons, drawn over it.
+- Under CEF on Linux, Tauri's `startDragging` and `startResizeDragging` do nothing, so `linux_window_drag.rs` and `LinuxWindowFrame` stand in, with `gtk4` at the version Tauri uses. Once [tauri#16467](https://github.com/tauri-apps/tauri/pull/16467) or its like is released, delete the Rust file and the dependency, and call Tauri's own.
 - Tauri and its plugins are on the v3 alphas, whose APIs still change: when bumping, check the `.changes/` notes on the `v3` branch of `tauri-apps/tauri`. `tauri-plugin-http` no longer re-exports `reqwest`; use the direct dependency.

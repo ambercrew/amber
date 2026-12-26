@@ -47,6 +47,7 @@ import {
 	CommandIcon,
 	CompassIcon,
 	CopyIcon,
+	CopySimpleIcon,
 	CropIcon,
 	CursorIcon,
 	DatabaseIcon,
@@ -117,6 +118,7 @@ import {
 	SlidersIcon,
 	SparkleIcon,
 	SplitVerticalIcon,
+	SquareIcon,
 	StackIcon,
 	StackPlusIcon,
 	StarIcon,
@@ -256,6 +258,12 @@ export const InformationIcon = InfoIcon;
 export const CautionIcon = WarningIcon;
 export const ErrorIcon = WarningCircleIcon;
 export const SuccessIcon = CheckCircleIcon;
+
+// Title bar
+export const MinimizeWindowIcon = MinusIcon;
+export const MaximizeWindowIcon = SquareIcon;
+export const RestoreWindowIcon = CopySimpleIcon;
+export const CloseWindowIcon = XIcon;
 
 // App shell and navigation
 export const BackIcon = ArrowLeftIcon;

@@ -13,14 +13,14 @@ vi.mock(import("../../../../api/elements/api/elementsApi.ts"));
 vi.mock(import("@mantine/notifications"));
 
 describe("StudyModeToggle", () => {
-	it("Should show unchecked switch when not studying", () => {
+	it("Should show the editing mode when not studying", () => {
 		// Arrange & Act
 
 		renderWithProviders(<StudyModeToggle />);
 
 		// Assert
 
-		expect(screen.getByRole("switch")).not.toBeChecked();
+		expect(screen.getByRole("radio", { name: "Study" })).not.toBeChecked();
 	});
 
 	it("Should offer to start a study session in the tooltip when not studying", async () => {
@@ -31,7 +31,7 @@ describe("StudyModeToggle", () => {
 
 		// Act
 
-		await user.hover(screen.getByRole("switch"));
+		await user.hover(screen.getByRole("radiogroup"));
 
 		// Assert
 
@@ -40,7 +40,25 @@ describe("StudyModeToggle", () => {
 		);
 	});
 
-	it("Should show checked switch when a study session is active", () => {
+	it("Should not keep the focus when clicked, so the arrow keys scroll the page", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<StudyModeToggle />);
+		const mode = screen.getByRole("radio", { name: "Edit" });
+		// jsdom counts every focus as visible, a click's too.
+		vi.spyOn(mode, "matches").mockReturnValue(false);
+
+		// Act
+
+		await user.click(mode);
+
+		// Assert
+
+		expect(mode).not.toHaveFocus();
+	});
+
+	it("Should show the studying mode when a study session is active", () => {
 		// Arrange & Act
 
 		renderWithProviders(<StudyModeToggle />, {
@@ -75,7 +93,7 @@ describe("StudyModeToggle", () => {
 
 		// Assert
 
-		expect(screen.getByRole("switch")).toBeChecked();
+		expect(screen.getByRole("radio", { name: "Study" })).toBeChecked();
 	});
 
 	it("Should navigate to the first due element when clicked while editing", async () => {
@@ -89,7 +107,7 @@ describe("StudyModeToggle", () => {
 		// Act
 
 		renderWithProviders(<StudyModeToggle />);
-		await user.click(screen.getByRole("switch"));
+		await user.click(screen.getByRole("radio", { name: "Study" }));
 
 		// Assert
 
@@ -98,7 +116,7 @@ describe("StudyModeToggle", () => {
 				screen.getByTestId(LOCATION_DISPLAY_TEST_ID),
 			).toHaveTextContent("/card/card-1"),
 		);
-		expect(screen.getByRole("switch")).toBeChecked();
+		expect(screen.getByRole("radio", { name: "Study" })).toBeChecked();
 	});
 
 	it("Should show a notification when clicked while editing with nothing due", async () => {
@@ -110,7 +128,7 @@ describe("StudyModeToggle", () => {
 		// Act
 
 		renderWithProviders(<StudyModeToggle />);
-		await user.click(screen.getByRole("switch"));
+		await user.click(screen.getByRole("radio", { name: "Study" }));
 
 		// Assert
 
@@ -119,7 +137,7 @@ describe("StudyModeToggle", () => {
 				expect.objectContaining({ message: "Nothing due" }),
 			);
 		});
-		expect(screen.getByRole("switch")).not.toBeChecked();
+		expect(screen.getByRole("radio", { name: "Study" })).not.toBeChecked();
 	});
 
 	it("Should stop the study session when clicked while studying", async () => {
@@ -158,11 +176,11 @@ describe("StudyModeToggle", () => {
 				},
 			},
 		});
-		await user.click(screen.getByRole("switch"));
+		await user.click(screen.getByRole("radio", { name: "Edit" }));
 
 		// Assert
 
 		expect(store.getState().study.status).toBe("editing");
-		expect(screen.getByRole("switch")).not.toBeChecked();
+		expect(screen.getByRole("radio", { name: "Study" })).not.toBeChecked();
 	});
 });
