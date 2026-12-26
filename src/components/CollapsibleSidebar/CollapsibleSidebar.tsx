@@ -12,8 +12,10 @@ import { CloseIcon } from "../../config/icons";
 import { SMALL_SCREEN_BREAKPOINT } from "../../hooks/useIsSmallScreen";
 import { useSidebarTab } from "./useSidebarTab";
 import AppTooltip from "../AppTooltip/AppTooltip";
+import { COMPACT_SPACING } from "../FloatingMenuBar/floatingMenuBarItems";
 import { MOTION_EASING } from "../../config/motion";
 import { useMotionDuration } from "../../hooks/useMotionDuration";
+import { isMobile } from "../../utils/tauriUtils";
 
 export interface SidebarTab {
 	value: string;
@@ -31,6 +33,10 @@ export interface SidebarTab {
 	 */
 	padded?: boolean;
 }
+
+/** Narrower where the sidebar has no room for all of them. */
+const TAB_WIDTH = "3rem";
+const TAB_HEIGHT = "1.75rem";
 
 interface CollapsibleSidebarProps {
 	tabs: SidebarTab[];
@@ -80,8 +86,9 @@ function CollapsibleSidebar({
 				value={activeValue}
 				onChange={v => v && setValue(v)}
 				variant="pills"
+				radius="sm"
 				style={{
-					"--tab-hover-color": "var(--sidebar-hover-bg)",
+					"--tab-hover-color": "var(--tab-track-hover-bg)",
 					flex: 1,
 					display: "flex",
 					flexDirection: "column",
@@ -89,11 +96,19 @@ function CollapsibleSidebar({
 				}}>
 				<Group
 					justify="center"
-					py="sm"
+					p="sm"
+					wrap="nowrap"
 					style={{ position: "relative" }}>
 					<Tabs.List
 						ref={setListRef}
-						style={{ position: "relative" }}>
+						miw={0}
+						p={COMPACT_SPACING}
+						bg="var(--tab-track-bg)"
+						style={{
+							position: "relative",
+							flexWrap: "nowrap",
+							borderRadius: "var(--mantine-radius-default)",
+						}}>
 						{/* Slides between tabs in place of the active pill's own background. */}
 						<FloatingIndicator
 							target={tabRefs[activeValue]}
@@ -113,28 +128,40 @@ function CollapsibleSidebar({
 									ref={setTabRef(tab.value)}
 									value={tab.value}
 									aria-label={tab.title}
+									w={TAB_WIDTH}
+									h={TAB_HEIGHT}
+									p={0}
+									// Not its text, whose line would set the icon off center.
+									leftSection={tab.icon}
 									style={{
 										zIndex: 1,
+										justifyContent: "center",
 										...(tab.value === activeValue && {
 											"--tab-bg": "transparent",
 										}),
-									}}>
-									{tab.icon}
-								</Tabs.Tab>
+									}}
+								/>
 							</AppTooltip>
 						))}
 					</Tabs.List>
-					<ActionIcon
-						variant="subtle"
-						onClick={onCollapse}
-						hiddenFrom={SMALL_SCREEN_BREAKPOINT}
-						mx="md"
-						style={{
-							position: "absolute",
-							[collapsePosition]: 0,
-						}}>
-						<CloseIcon size={18} />
-					</ActionIcon>
+					{/* On desktop the title bar's toggle stays in reach over an open sidebar. */}
+					{isMobile() && (
+						<ActionIcon
+							variant="subtle"
+							color="gray"
+							c="dimmed"
+							size="lg"
+							mx="sm"
+							style={{
+								position: "absolute",
+								[collapsePosition]: 0,
+							}}
+							aria-label="Close sidebar"
+							onClick={onCollapse}
+							hiddenFrom={SMALL_SCREEN_BREAKPOINT}>
+							<CloseIcon size={18} />
+						</ActionIcon>
+					)}
 				</Group>
 
 				{tabs.map(tab => {

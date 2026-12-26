@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-	Alert,
-	Box,
-	Divider,
-	FloatingIndicator,
-	NavLink,
-	Stack,
-} from "@mantine/core";
+import { Alert, Box, FloatingIndicator, NavLink, Stack } from "@mantine/core";
 import { BrowserIcon, HomeIcon, NewElementIcon } from "../../../config/icons";
 import {
 	GO_HOME_SHORTCUT,
@@ -24,6 +17,8 @@ import PanelHeader from "./PanelHeader";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { ElementTreeState } from "../hooks/useElementTreeState";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
+import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
+import { COMPACT_SPACING } from "../../../components/FloatingMenuBar/floatingMenuBarItems";
 
 const NAV_ICON_SIZE = 18;
 
@@ -40,6 +35,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 		null,
 	);
 	const motionDuration = useMotionDuration();
+	const coarsePointer = useIsCoarsePointer();
 
 	const navLinks = [
 		{
@@ -73,6 +69,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 			{/* Isolated so the indicator's and rows' z-index stay under the panel's scrollbar. */}
 			<Box
 				ref={setNavRef}
+				mx="sm"
 				style={{ position: "relative", isolation: "isolate" }}>
 				{/* Slides between rows in place of the active row's own background; hidden when neither is active. */}
 				{/* Remounts on reappearing so it lands on the row instead of sliding from the top. */}
@@ -82,7 +79,8 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 					parent={navRef}
 					transitionDuration={motionDuration}
 					style={{
-						backgroundColor: "var(--mantine-primary-color-light)",
+						backgroundColor: "var(--selected-row-bg)",
+						borderRadius: "var(--mantine-radius-default)",
 					}}
 				/>
 				{navLinks.map(link => {
@@ -100,9 +98,20 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 								leftSection={link.icon}
 								active={active}
 								aria-current={active ? "page" : undefined}
+								px="xs"
+								// As large as the elements' names below.
+								styles={{
+									label: {
+										fontSize: "var(--mantine-font-size-md)",
+									},
+								}}
+								// Taller on touch, to be easier to tap.
+								py={coarsePointer ? undefined : COMPACT_SPACING}
 								style={{
 									position: "relative",
 									zIndex: 1,
+									borderRadius:
+										"var(--mantine-radius-default)",
 									...(active && {
 										"--nl-bg": "transparent",
 										"--nl-hover": "transparent",
@@ -113,8 +122,6 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 					);
 				})}
 			</Box>
-
-			<Divider />
 
 			<Stack gap={4} px="sm">
 				<PanelHeader

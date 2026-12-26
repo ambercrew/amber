@@ -14,6 +14,7 @@ import {
 	MultiSelect,
 	Drawer,
 	Modal,
+	SegmentedControl,
 	Select,
 	Switch,
 	CSSVariablesResolver,
@@ -206,6 +207,9 @@ export const theme = createTheme({
 		// For the title bar's own overlay in theme.css; `CommandPalette` marks itself.
 		Modal: Modal.extend({ classNames: markOpened }),
 		Drawer: Drawer.extend({ classNames: markOpened }),
+		SegmentedControl: SegmentedControl.extend({
+			styles: { root: { backgroundColor: "var(--tab-track-bg)" } },
+		}),
 		// The disabled track defaults to the popover's own shade in dark mode, where it would vanish.
 		Switch: Switch.extend({
 			styles: {
@@ -352,6 +356,9 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		"--pdf-viewport-bg": "#e8e5dc",
 		// Mantine's gray-0 hover (nav links, tabs) is the sidebar's own background, so it never shows there.
 		"--sidebar-hover-bg": "var(--mantine-color-gray-2)",
+		// What the sidebars' tabs and every `SegmentedControl` sit in.
+		"--tab-track-bg": "var(--mantine-color-gray-2)",
+		"--tab-track-hover-bg": "var(--mantine-color-gray-3)",
 		// Spotlight's gray-0 hover is 1.09:1 on the palette's near-white surface.
 		"--spotlight-hover-bg": "var(--mantine-color-gray-2)",
 		"--subtle-primary-color": "var(--mantine-color-amber-light-color)",
@@ -392,6 +399,9 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		"--pdf-viewport-bg": "var(--mantine-color-body)",
 		// dark-6 is 1.14:1 on the sidebar; dark-5 matches Spotlight's hover below.
 		"--sidebar-hover-bg": "var(--mantine-color-dark-5)",
+		// Lighter than what it's on, as Mantine's dark-8 is 1.11:1 on the body.
+		"--tab-track-bg": "var(--mantine-color-dark-5)",
+		"--tab-track-hover-bg": "var(--mantine-color-dark-4)",
 		// One step above Spotlight's own dark-6, which sits 1.27:1 on the body.
 		"--spotlight-hover-bg": "var(--mantine-color-dark-5)",
 		// Amber softened a fifth toward dimmed text: full amber on every icon button is loud, halfway read khaki.

@@ -102,7 +102,6 @@ import {
 	PencilSimpleIcon,
 	PlayIcon,
 	PlusIcon,
-	PlusSquareIcon,
 	QuestionIcon,
 	QueueIcon,
 	QuotesIcon,
@@ -270,7 +269,7 @@ export const BackIcon = ArrowLeftIcon;
 export const ForwardIcon = ArrowRightIcon;
 export const SidebarIcon = SidebarSimpleIcon;
 export const NavigatorIcon = CompassIcon;
-export const NewElementIcon = PlusSquareIcon;
+export const NewElementIcon = PlusIcon;
 export const RevealInTreeIcon = TreeStructureIcon;
 export const PriorityQueueIcon = QueueIcon;
 export const TrashBinIcon = TrashIcon;

@@ -107,7 +107,10 @@ describe("ElementTree search", () => {
 
 		// Act
 
-		await user.type(screen.getByPlaceholderText("Search..."), "Science");
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"Science",
+		);
 
 		// Assert
 
@@ -122,7 +125,10 @@ describe("ElementTree search", () => {
 
 		// Act
 
-		await user.type(screen.getByPlaceholderText("Search..."), "Science");
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"Science",
+		);
 
 		// Assert
 
@@ -143,7 +149,10 @@ describe("ElementTree search", () => {
 
 		// Act
 
-		await user.type(screen.getByPlaceholderText("Search..."), "Science");
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"Science",
+		);
 
 		// Assert — Art does not match and must not be in the DOM at all
 
@@ -160,7 +169,7 @@ describe("ElementTree search", () => {
 		// Verifying that the element is hidden before anything is done.
 		expect(screen.queryByLabelText("Biology Basics")).toBeNull();
 
-		const input = screen.getByPlaceholderText("Search...");
+		const input = screen.getByPlaceholderText("Filter elements...");
 
 		// Expand Science before searching via its accessible expand button.
 		await user.click(screen.getAllByRole("button", { name: "Expand" })[0]);
@@ -186,7 +195,7 @@ describe("ElementTree search", () => {
 
 		const user = userEvent.setup();
 		render();
-		const input = screen.getByPlaceholderText("Search...");
+		const input = screen.getByPlaceholderText("Filter elements...");
 		await user.type(input, "Science");
 
 		// Act

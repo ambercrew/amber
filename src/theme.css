@@ -19,6 +19,21 @@
 	}
 }
 
+/* Mantine's gray for the options that aren't selected is too faint on `--tab-track-bg` in light mode. */
+[data-mantine-color-scheme="light"]
+	.mantine-SegmentedControl-label:not(
+		[data-active],
+		[data-disabled],
+		fieldset:disabled *
+	) {
+	color: var(--mantine-color-text);
+}
+
+/* Mantine's own dark-5 is `--tab-track-bg` in dark mode. */
+[data-mantine-color-scheme="dark"] .mantine-SegmentedControl-indicator {
+	background-color: var(--sc-color, var(--mantine-color-dark-4));
+}
+
 /* From `--spotlight-hover-bg` in theme.ts; like NavLink, Spotlight's hover is a literal shade. */
 @media (hover: hover) {
 	.mantine-Spotlight-action:not([data-selected]):hover {

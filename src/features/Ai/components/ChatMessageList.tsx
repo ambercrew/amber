@@ -4,6 +4,7 @@ import { KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { LatestMessagesIcon } from "../../../config/icons";
 import { useFocusedRow } from "../../../hooks/useFocusedRow";
+import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import { DisplayMessage } from "../utils/buildDisplayMessages";
 import { estimateMessageHeight } from "../utils/estimateMessageHeight";
 import MessageBubble from "./MessageBubble";
@@ -51,6 +52,7 @@ function ChatMessageList({
 	// The virtualizer changes in place, so the compiler would keep showing its first rows.
 	"use no memo";
 
+	const coarsePointer = useIsCoarsePointer();
 	const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
 	const [isFollowing, setIsFollowing] = useState(true);
 	const lastScrollTopRef = useRef(0);
@@ -135,6 +137,9 @@ function ChatMessageList({
 			<Box
 				ref={setViewport}
 				h="100%"
+				// Into the panel's padding, so the scrollbar is at its edge; where it takes no space (touch), padding keeps the messages clear.
+				w="calc(100% + var(--mantine-spacing-sm))"
+				pr={coarsePointer ? "sm" : 0}
 				// Takes the focus on a click, so the keys scrolling it are heard.
 				tabIndex={-1}
 				onScroll={event => updateFollowing(event.currentTarget)}
