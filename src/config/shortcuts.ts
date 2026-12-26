@@ -11,6 +11,8 @@ export const SHOW_SHORTCUTS_SHORTCUT = "F1";
 export const SYNC_SHORTCUT = "mod+S";
 
 // Navigation
+export const GO_HOME_SHORTCUT = "alt+H";
+export const GO_TO_BROWSER_SHORTCUT = "alt+B";
 export const GO_BACK_SHORTCUT = "alt+ArrowLeft";
 export const GO_FORWARD_SHORTCUT = "alt+ArrowRight";
 export const NEXT_TREE_ELEMENT_SHORTCUT = "alt+ArrowDown";

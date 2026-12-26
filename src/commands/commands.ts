@@ -56,6 +56,8 @@ import {
 	SEARCH_ALL_ELEMENTS_SHORTCUT,
 	GO_BACK_SHORTCUT,
 	GO_FORWARD_SHORTCUT,
+	GO_HOME_SHORTCUT,
+	GO_TO_BROWSER_SHORTCUT,
 	IMPORT_SHORTCUT,
 	OPEN_DUE_DATE_SHORTCUT,
 	OPEN_PRIORITY_SHORTCUT,
@@ -440,6 +442,7 @@ export const commandsById: Record<CommandId, Command> = {
 		group: "Navigation",
 		label: "Go to Home",
 		searchOnly: true,
+		shortcut: GO_HOME_SHORTCUT,
 		icon: createElement(HomeIcon),
 		execute: (_dispatch, _getState, navigate) =>
 			void navigate(paths.root()),
@@ -448,8 +451,9 @@ export const commandsById: Record<CommandId, Command> = {
 		id: "go-to-browser",
 		group: "Navigation",
 		label: "Go to Browser",
-		icon: createElement(BrowserIcon),
 		searchOnly: true,
+		shortcut: GO_TO_BROWSER_SHORTCUT,
+		icon: createElement(BrowserIcon),
 		execute: (_dispatch, _getState, navigate) =>
 			void navigate(paths.browser()),
 	},

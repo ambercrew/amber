@@ -8,6 +8,10 @@ import {
 	Stack,
 } from "@mantine/core";
 import { BrowserIcon, HomeIcon, NewElementIcon } from "../../../config/icons";
+import {
+	GO_HOME_SHORTCUT,
+	GO_TO_BROWSER_SHORTCUT,
+} from "../../../config/shortcuts";
 import { Link, useLocation } from "react-router";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -43,6 +47,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 			tooltip: "Open your root folder",
 			icon: <HomeIcon size={NAV_ICON_SIZE} />,
 			path: paths.root(),
+			shortcut: GO_HOME_SHORTCUT,
 		},
 		{
 			label: "Browser",
@@ -50,6 +55,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 				"Search and filter every element in your collection. Save the queries you use often, and act on the results in bulk.",
 			icon: <BrowserIcon size={NAV_ICON_SIZE} />,
 			path: paths.browser(),
+			shortcut: GO_TO_BROWSER_SHORTCUT,
 		},
 	];
 
@@ -82,7 +88,10 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 				{navLinks.map(link => {
 					const active = location.pathname === link.path;
 					return (
-						<AppTooltip key={link.path} label={link.tooltip}>
+						<AppTooltip
+							key={link.path}
+							label={link.tooltip}
+							shortcut={link.shortcut}>
 							<NavLink
 								component={Link}
 								to={link.path}
