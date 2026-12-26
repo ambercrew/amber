@@ -97,6 +97,7 @@ function ElementNameField({
 							<ActionIcon
 								variant="subtle"
 								color="gray"
+								c="dimmed"
 								aria-label="Reset to automatic name"
 								onClick={handleReset}>
 								<ResetIcon size={16} />

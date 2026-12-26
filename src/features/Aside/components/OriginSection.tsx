@@ -196,6 +196,8 @@ function OriginSection({
 							<AppTooltip label="Go to element">
 								<ActionIcon
 									variant="subtle"
+									color="gray"
+									c="dimmed"
 									aria-label="Go to element"
 									size="lg"
 									onClick={() => {

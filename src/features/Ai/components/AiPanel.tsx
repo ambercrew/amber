@@ -172,6 +172,8 @@ function AiPanel() {
 					<Menu.Target>
 						<ActionIcon
 							variant="subtle"
+							color="gray"
+							c="dimmed"
 							size="lg"
 							aria-label="Chat actions">
 							<MoreActionsIcon size={18} weight="bold" />

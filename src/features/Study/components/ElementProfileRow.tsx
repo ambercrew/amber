@@ -81,6 +81,8 @@ function ElementProfileRow({ elementId, details }: ElementProfileRowProps) {
 			<AppTooltip label="Manage study profiles">
 				<ActionIcon
 					variant="subtle"
+					color="gray"
+					c="dimmed"
 					onClick={() => dispatch(openStudyProfileModal())}>
 					{commandIcon("manage-study-profiles")}
 				</ActionIcon>

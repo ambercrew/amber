@@ -270,6 +270,8 @@ function EntryTreeView({
 					<AppTooltip label="Expand all">
 						<ActionIcon
 							variant="subtle"
+							color="gray"
+							c="dimmed"
 							aria-label="Expand all"
 							onClick={() => setAllExpanded(true)}>
 							<ExpandAllIcon size={CARET_SIZE} />
@@ -278,6 +280,8 @@ function EntryTreeView({
 					<AppTooltip label="Collapse all">
 						<ActionIcon
 							variant="subtle"
+							color="gray"
+							c="dimmed"
 							aria-label="Collapse all"
 							onClick={() => setAllExpanded(false)}>
 							<CollapseAllIcon size={CARET_SIZE} />

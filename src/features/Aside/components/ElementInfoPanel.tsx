@@ -146,6 +146,8 @@ function ElementInfoPanel() {
 						<AppTooltip label="Set priority">
 							<ActionIcon
 								variant="subtle"
+								color="gray"
+								c="dimmed"
 								onClick={() => dispatch(openPriorityModal())}>
 								{commandIcon("open-priority")}
 							</ActionIcon>
