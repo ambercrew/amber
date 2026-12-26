@@ -6,6 +6,7 @@ import ContentOriginPanel from "./ContentOriginPanel";
 import ElementEditor from "./ElementEditor";
 import SearchHighlightPlugin from "../../../components/Editor/plugins/SearchHighlightPlugin/SearchHighlightPlugin";
 import ExtractAiCardsButton from "./ExtractAiCardsButton";
+import RevealBlockPlugin from "./RevealBlockPlugin";
 import RevealHighlightPlugin from "../../../components/Editor/plugins/HighlightPlugin/RevealHighlightPlugin";
 import { readSpotNavigationState } from "../../../types/elements/spotNavigationState";
 import { ExtractResponseDto } from "../../../api/elements/dto/anyElementDto";
@@ -42,7 +43,9 @@ export default function ExtractElementViewer({
 	const containerProps = useLineWidthContainerProps();
 	const editorRef = useRef<LexicalEditor | null>(null);
 	const location = useLocation();
-	const { revealHighlightOf } = readSpotNavigationState(location.state);
+	const { revealHighlightOf, revealBlock } = readSpotNavigationState(
+		location.state,
+	);
 	const collect = useElementCollect(elementId.id, EXTRACT_SEQS);
 
 	const handleChange = async (content: string) => {
@@ -70,6 +73,10 @@ export default function ExtractElementViewer({
 				/>
 				<RevealHighlightPlugin
 					highlightOf={revealHighlightOf}
+					revealKey={location.key}
+				/>
+				<RevealBlockPlugin
+					block={revealBlock}
 					revealKey={location.key}
 				/>
 				<CollectPlugin seq={EXTRACT_SEQ} host={collect} />

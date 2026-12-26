@@ -24,7 +24,7 @@ export function isFloatingMenuBarSection(
 	return "section" in item;
 }
 
-/** Half of Mantine's smallest spacing, for the tight gaps inside a menu. */
+/** Half of Mantine's smallest spacing, for the tight gaps inside a menu or between paired buttons. */
 export const COMPACT_SPACING = "calc(var(--mantine-spacing-xs) / 2)";
 
 /** The height left for a menu where it's placed, set by `useFloatingMenuPosition`; unset, it's unlimited. */

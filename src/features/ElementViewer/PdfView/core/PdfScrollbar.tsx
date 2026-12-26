@@ -1,5 +1,6 @@
 import { useComputedColorScheme } from "@mantine/core";
 import { Scrollbar } from "@embedpdf/react/stage";
+import { SAFE_AREA_TOP } from "../../../../utils/safeArea";
 import { useChromeInsets } from "../../../../hooks/useChromeInsets";
 
 interface PdfScrollbarProps {
@@ -18,9 +19,9 @@ export default function PdfScrollbar({ hovered }: PdfScrollbarProps) {
 			axis="y"
 			// Never hidden: a hidden bar lets the pointer through, so grabbing it would select text instead.
 			autoHide={false}
-			// Clear of the header and footer, like the main scrollbar.
+			// Clear of the header and footer, like the main scrollbar; the Stage already starts below the safe area.
 			style={{
-				top: insets.top,
+				top: `calc(${insets.top} - ${SAFE_AREA_TOP})`,
 				bottom: insets.bottom,
 				transition: insets.transition,
 				// Overrides the hand it would inherit from the Stage's tool cursor.

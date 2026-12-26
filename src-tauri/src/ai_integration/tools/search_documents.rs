@@ -8,11 +8,15 @@ use uuid::Uuid;
 
 use crate::ai_integration::{
     entities::message::{Message, MessageContent},
-    prompts::SEARCH_DOCUMENTS_DESCRIPTION,
     services::document_search_service::DocumentSearchService,
     tools::{app_tool::AppTool, search_open_element::SNIPPET_WINDOW},
 };
 use crate::common::repository_error::RepositoryError;
+
+const DESCRIPTION: &str = "\
+Finds text in the files the user uploaded to this chat: every exact occurrence of the query, \
+ignoring case, each with its file, its page for PDFs, and the text on either side. Use this when \
+the user asks about their files or refers to their content without attaching it.";
 
 /// Caps the matches one search adds to the context, whatever the model asks for.
 pub const MAX_RESULTS: u32 = 20;
@@ -78,7 +82,7 @@ impl Tool for SearchDocuments {
     type Output = SearchDocumentsOutput;
 
     fn description(&self) -> String {
-        SEARCH_DOCUMENTS_DESCRIPTION.to_string()
+        DESCRIPTION.to_string()
     }
 
     fn parameters(&self) -> serde_json::Value {

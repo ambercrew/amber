@@ -1,7 +1,5 @@
 import {
 	safeAreaBottomStyle,
-	safeAreaTopInPx,
-	safeAreaTopStyle,
 	safeAreaVerticalStyle,
 	SAFE_AREA_BOTTOM,
 	SAFE_AREA_TOP,
@@ -9,36 +7,6 @@ import {
 import { isMobile } from "../../utils/tauriUtils";
 
 vi.mock(import("../../utils/tauriUtils"));
-
-describe("safeAreaTopStyle", () => {
-	it("Should pad the top when running on mobile", () => {
-		// Arrange
-
-		vi.mocked(isMobile).mockReturnValue(true);
-
-		// Act
-
-		const actual = safeAreaTopStyle();
-
-		// Assert
-
-		expect(actual).toEqual({ paddingTop: SAFE_AREA_TOP });
-	});
-
-	it("Should return no style when running on desktop", () => {
-		// Arrange
-
-		vi.mocked(isMobile).mockReturnValue(false);
-
-		// Act
-
-		const actual = safeAreaTopStyle();
-
-		// Assert
-
-		expect(actual).toBeUndefined();
-	});
-});
 
 describe("safeAreaBottomStyle", () => {
 	it("Should pad the bottom when running on mobile", () => {
@@ -88,7 +56,7 @@ describe("safeAreaVerticalStyle", () => {
 		});
 	});
 
-	it("Should return no style when running on desktop", () => {
+	it("Should pad only the top, for the title bar, when running on desktop", () => {
 		// Arrange
 
 		vi.mocked(isMobile).mockReturnValue(false);
@@ -99,22 +67,6 @@ describe("safeAreaVerticalStyle", () => {
 
 		// Assert
 
-		expect(actual).toBeUndefined();
-	});
-});
-
-describe("safeAreaTopInPx", () => {
-	it("Should be 0 when running on desktop", () => {
-		// Arrange
-
-		vi.mocked(isMobile).mockReturnValue(false);
-
-		// Act
-
-		const actual = safeAreaTopInPx();
-
-		// Assert
-
-		expect(actual).toBe(0);
+		expect(actual).toEqual({ paddingTop: SAFE_AREA_TOP });
 	});
 });

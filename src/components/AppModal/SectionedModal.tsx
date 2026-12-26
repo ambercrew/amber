@@ -28,6 +28,8 @@ interface SectionedModalProps {
 	title: string;
 	navAriaLabel: string;
 	sections: ModalSection[];
+	/** The section to show each time it opens; without one, the last shown. */
+	openAt?: string;
 	size?: AppModalProps["size"];
 }
 
@@ -45,10 +47,16 @@ function SectionedModal({
 	title,
 	navAriaLabel,
 	sections,
+	openAt,
 	size = "lg",
 }: SectionedModalProps) {
 	const isSmallScreen = useIsSmallScreen();
-	const [active, setActive] = useState(sections[0].value);
+	const [active, setActive] = useState(openAt ?? sections[0].value);
+	const [wasOpened, setWasOpened] = useState(opened);
+	if (opened !== wasOpened) {
+		setWasOpened(opened);
+		if (opened && openAt) setActive(openAt);
+	}
 	const [navOpened, { open: openNav, close: closeNav }] =
 		useDisclosure(false);
 	const [listRef, setListRef] = useState<HTMLDivElement | null>(null);

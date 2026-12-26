@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -7,10 +7,11 @@ use injector_derive::ScopeInjectable;
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::search::entities::content_search_results::{
-    ContentMatch, ContentSearchResults, ElementContentMatches,
+    ContentMatch, ContentSearchResults, ElementContentMatches, ElementSearchResults,
 };
 use crate::search::repositories::content_search_repository::ContentSearchRepository;
 use crate::search::services::content_search_service::ContentSearchService;
+use crate::search::utils::query_words::query_words;
 use crate::search::utils::text_matches::{
     SEARCH_RESULT_WINDOW, SnippetWindow, find_matches, snippet,
 };
@@ -24,6 +25,14 @@ const TEXT_BATCH_SIZE: usize = 64;
 #[derive(ScopeInjectable)]
 pub struct DefaultContentSearchService {
     content_search_repository: Arc<dyn ContentSearchRepository>,
+}
+
+/// The elements that may hold a term: those named after it, then the others, by when they were modified.
+#[derive(Default)]
+struct TermCandidates {
+    in_order: Vec<ElementId>,
+    named: HashSet<ElementId>,
+    parts: HashMap<ElementId, Vec<ContentPartRef>>,
 }
 
 #[async_trait]
@@ -58,15 +67,7 @@ impl ContentSearchService for DefaultContentSearchService {
         else {
             return Ok(None);
         };
-        // Names are read last, only for the elements that made it into the results.
-        let element_ids: Vec<_> = results.elements.iter().map(|e| e.element_id).collect();
-        let names = self
-            .content_search_repository
-            .get_names(&element_ids)
-            .await?;
-        for (element, name) in results.elements.iter_mut().zip(names) {
-            element.name = name;
-        }
+        self.fill_names(&mut results).await?;
         Ok(Some(results))
     }
 
@@ -90,12 +91,160 @@ impl ContentSearchService for DefaultContentSearchService {
         Ok(results.expect("never superseded"))
     }
 
+    async fn search_elements(
+        &self,
+        query: &str,
+        max_elements: usize,
+        max_matches: usize,
+        window: SnippetWindow,
+    ) -> Result<ElementSearchResults, RepositoryError> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(ElementSearchResults::default());
+        }
+        let found = self
+            .search_terms(&[query.to_string()], max_elements, max_matches, window)
+            .await?;
+        let words = query_words(query);
+        // One word can differ from the query too, which may have had short words or punctuation.
+        if !found.elements.is_empty() || words.is_empty() || words == [query.to_lowercase()] {
+            return Ok(found);
+        }
+        Ok(ElementSearchResults {
+            by_words: true,
+            ..self
+                .search_terms(&words, max_elements, max_matches, window)
+                .await?
+        })
+    }
+
     async fn has_searchable_text(&self, element_id: ElementId) -> Result<bool, RepositoryError> {
         self.content_search_repository.has_text(element_id).await
     }
 }
 
 impl DefaultContentSearchService {
+    /// The elements holding every one of `terms` in their content or name, each with up to `max_matches`
+    /// matches: one of each of the first terms, when there are several.
+    async fn search_terms(
+        &self,
+        terms: &[String],
+        max_elements: usize,
+        max_matches: usize,
+        window: SnippetWindow,
+    ) -> Result<ElementSearchResults, RepositoryError> {
+        let matches_per_term = if terms.len() == 1 { max_matches } else { 1 };
+        let mut candidates = Vec::with_capacity(terms.len());
+        for term in terms {
+            candidates.push(self.find_candidates(term).await?);
+        }
+        // An element holding every term is among the first one's.
+        let Some(first) = candidates.first() else {
+            return Ok(ElementSearchResults::default());
+        };
+        let mut element_ids = first.in_order.clone();
+        // Stable, so each group stays most recently modified first.
+        element_ids.sort_by_key(|id| !candidates.iter().all(|term| term.named.contains(id)));
+
+        let mut results = ContentSearchResults::default();
+        for element_id in element_ids {
+            let Some(mut matches) = self
+                .match_every_term(element_id, terms, &candidates, matches_per_term, window)
+                .await?
+            else {
+                continue;
+            };
+            if results.elements.len() == max_elements {
+                results.truncated = true;
+                break;
+            }
+            matches.truncate(max_matches);
+            results.elements.push(ElementContentMatches {
+                element_id,
+                name: String::new(),
+                matches,
+            });
+        }
+        self.fill_names(&mut results).await?;
+        Ok(ElementSearchResults {
+            elements: results.elements,
+            truncated: results.truncated,
+            by_words: false,
+        })
+    }
+
+    async fn find_candidates(&self, term: &str) -> Result<TermCandidates, RepositoryError> {
+        let named = self.content_search_repository.find_named(term).await?;
+        let parts = self
+            .content_search_repository
+            .find_candidate_parts(term, false)
+            .await?;
+        let mut candidates = TermCandidates::default();
+        for id in named {
+            candidates.named.insert(id);
+            candidates.in_order.push(id);
+        }
+        for part in parts {
+            let id = part.element_id;
+            let element_parts = candidates.parts.entry(id).or_default();
+            if element_parts.is_empty() && !candidates.named.contains(&id) {
+                candidates.in_order.push(id);
+            }
+            element_parts.push(part);
+        }
+        Ok(candidates)
+    }
+
+    /// The element's first matches of each term, or `None` when neither its content nor its name holds one.
+    async fn match_every_term(
+        &self,
+        element_id: ElementId,
+        terms: &[String],
+        candidates: &[TermCandidates],
+        matches_per_term: usize,
+        window: SnippetWindow,
+    ) -> Result<Option<Vec<ContentMatch>>, RepositoryError> {
+        let holds_all = candidates
+            .iter()
+            .all(|term| term.named.contains(&element_id) || term.parts.contains_key(&element_id));
+        if !holds_all {
+            return Ok(None);
+        }
+        let mut matches = Vec::new();
+        for (term, candidates) in terms.iter().zip(candidates) {
+            let parts = candidates.parts.get(&element_id);
+            let found = self
+                .collect_matches(
+                    parts.map_or(&[], Vec::as_slice),
+                    term,
+                    false,
+                    matches_per_term,
+                    window,
+                    &|| false,
+                )
+                .await?
+                .expect("never superseded");
+            if found.elements.is_empty() && !candidates.named.contains(&element_id) {
+                return Ok(None);
+            }
+            matches.extend(found.elements.into_iter().flat_map(|e| e.matches));
+        }
+        Ok(Some(matches))
+    }
+
+    /// Names are read last, only for the elements that made it into the results.
+    async fn fill_names(&self, results: &mut ContentSearchResults) -> Result<(), RepositoryError> {
+        let element_ids: Vec<_> = results.elements.iter().map(|e| e.element_id).collect();
+        let names = self
+            .content_search_repository
+            .get_names(&element_ids)
+            .await?;
+        for (element, name) in results.elements.iter_mut().zip(names) {
+            element.name = name;
+        }
+        Ok(())
+    }
+
     /// Every match in `parts` up to `max_matches`, with element names left empty;
     /// `None` once `is_superseded`, checked before each batch of texts is read.
     async fn collect_matches(
@@ -145,13 +294,15 @@ impl DefaultContentSearchService {
                 }
                 let element = results.elements.last_mut().expect("pushed above");
 
-                for range in ranges {
+                for (index_in_part, range) in (0..).zip(ranges) {
                     if match_count == max_matches {
                         results.truncated = true;
                         return Ok(Some(results));
                     }
                     element.matches.push(ContentMatch {
                         index: element_match_index,
+                        part: part.part,
+                        index_in_part,
                         snippet: snippet(&text, range, window),
                     });
                     element_match_index += 1;
@@ -187,6 +338,8 @@ mod tests {
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::search::utils::text_matches::Snippet;
     use crate::test_utils::create_test_injector;
+
+    use crate::search::value_objects::content_part::ContentPart;
 
     use super::*;
 
@@ -292,6 +445,8 @@ mod tests {
                     matches: vec![
                         ContentMatch {
                             index: 0,
+                            part: ContentPart::CardFront,
+                            index_in_part: 0,
                             snippet: Snippet {
                                 before: "What is a cell ".into(),
                                 text: "wall".into(),
@@ -300,6 +455,8 @@ mod tests {
                         },
                         ContentMatch {
                             index: 1,
+                            part: ContentPart::CardBack,
+                            index_in_part: 0,
                             snippet: Snippet {
                                 before: "The ".into(),
                                 text: "wall".into(),
@@ -344,6 +501,129 @@ mod tests {
 
         assert!(actual.truncated);
         assert_eq!(MAX_CONTENT_MATCHES, actual.elements[0].matches.len());
+    }
+
+    #[tokio::test]
+    async fn search_elements_one_with_more_matches_than_the_cap_left_room_for_the_others() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let extract_repository = scope.resolve::<dyn ExtractRepository>().await;
+        let service = scope.resolve::<dyn ContentSearchService>().await;
+        for repeats in [MAX_CONTENT_MATCHES + 1, 1, MAX_CONTENT_MATCHES + 1] {
+            extract_repository
+                .create(Extract {
+                    meta: make_meta(ElementId::Extract(Uuid::new_v4()), "Extract"),
+                    content: content_json(&"x ".repeat(repeats)).into(),
+                    interval_multiplier: 1.2,
+                })
+                .await
+                .unwrap();
+        }
+
+        // Act
+
+        let all = service
+            .search_elements("X", 3, 2, SEARCH_RESULT_WINDOW)
+            .await
+            .unwrap();
+        let cut = service
+            .search_elements("X", 2, 2, SEARCH_RESULT_WINDOW)
+            .await
+            .unwrap();
+
+        // Assert
+
+        let mut counts: Vec<_> = all.elements.iter().map(|e| e.matches.len()).collect();
+        counts.sort_unstable();
+        assert_eq!((vec![1, 2, 2], false), (counts, all.truncated));
+        assert!(all.elements.iter().all(|e| e.name == "Extract"));
+        assert_eq!((2, true), (cut.elements.len(), cut.truncated));
+    }
+
+    #[tokio::test]
+    async fn search_elements_name_holding_the_query_found_first_even_without_text() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let repository = scope.resolve::<dyn ExtractRepository>().await;
+        let service = scope.resolve::<dyn ContentSearchService>().await;
+        let now = Utc::now();
+        let day = chrono::Duration::days(1);
+        let named = create_extract(&repository, "On MITOSIS", "Other", now - day).await;
+        let holding = create_extract(&repository, "Biology", "About mitosis", now).await;
+
+        // Act
+
+        let actual = service
+            .search_elements("mitosis", 5, 2, SEARCH_RESULT_WINDOW)
+            .await
+            .unwrap();
+
+        // Assert
+
+        let found: Vec<_> = actual
+            .elements
+            .iter()
+            .map(|e| (e.element_id, e.name.as_str(), e.matches.len()))
+            .collect();
+        assert_eq!(
+            vec![(named, "On MITOSIS", 0), (holding, "Biology", 1)],
+            found
+        );
+        assert!(!actual.by_words);
+    }
+
+    #[tokio::test]
+    async fn search_elements_phrase_found_nowhere_returned_those_holding_every_word() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let repository = scope.resolve::<dyn ExtractRepository>().await;
+        let service = scope.resolve::<dyn ContentSearchService>().await;
+        let now = Utc::now();
+        let day = chrono::Duration::days(1);
+        let in_text = "Transport across the membrane of a cell";
+        let both = create_extract(&repository, "Cell notes", "Membrane transport", now - day).await;
+        let text = create_extract(&repository, "Biology", in_text, now).await;
+        create_extract(&repository, "Other", "Only a cell membrane", now).await;
+
+        // Act
+
+        let words = service
+            .search_elements("cell membrane transport", 5, 2, SEARCH_RESULT_WINDOW)
+            .await
+            .unwrap();
+        let phrase = service
+            .search_elements("membrane transport", 5, 2, SEARCH_RESULT_WINDOW)
+            .await
+            .unwrap();
+
+        // Assert
+
+        let ids = |results: &ElementSearchResults| -> HashSet<ElementId> {
+            results.elements.iter().map(|e| e.element_id).collect()
+        };
+        assert_eq!(
+            (HashSet::from([both, text]), true),
+            (ids(&words), words.by_words)
+        );
+        assert!(words.elements.iter().all(|e| e.matches.len() <= 2));
+        let short = service
+            .search_elements("pH of transport", 5, 2, SEARCH_RESULT_WINDOW)
+            .await
+            .unwrap();
+        assert_eq!(
+            (HashSet::from([both, text]), true),
+            (ids(&short), short.by_words)
+        );
+        assert_eq!(
+            (HashSet::from([both]), false),
+            (ids(&phrase), phrase.by_words)
+        );
     }
 
     #[tokio::test]

@@ -121,6 +121,7 @@ function renderOpenModal() {
 				headroomOverride: null,
 				pendingTreeReveal: null,
 				lastPriorityPreview: null,
+				headerSecondaryText: null,
 			},
 		},
 	});
@@ -173,6 +174,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -213,6 +215,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -263,6 +266,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 				elements: elementsStateFor(cardElement("1")),
 			},
@@ -319,6 +323,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 				elements: elementsStateFor(null),
 			},
@@ -365,6 +370,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -410,6 +416,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -465,6 +472,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -624,6 +632,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -674,6 +683,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -744,6 +754,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -813,6 +824,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});
@@ -866,6 +878,7 @@ describe("StudyProfileModal", () => {
 					headroomOverride: null,
 					pendingTreeReveal: null,
 					lastPriorityPreview: null,
+					headerSecondaryText: null,
 				},
 			},
 		});

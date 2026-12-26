@@ -14,7 +14,10 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useFastScroll } from "../../hooks/useFastScroll";
 import { useVirtualListScroll } from "../../hooks/useVirtualListScroll";
+import DeferredRow from "../DeferredRow/DeferredRow";
+import { indentedRowStyle } from "./indentedRowStyle";
 import { useTreeItemAria } from "./useTreeItemAria";
 
 /** Only a first guess: rows are measured once mounted. */
@@ -41,6 +44,8 @@ interface VirtualTreeProps extends VirtualTreeRootProps {
 	tree: FlatTreeNodeProps["tree"];
 	renderNode: FlatTreeNodeProps["renderNode"];
 	expandOnClick?: boolean;
+	/** Where a row's label starts, past its caret and icon, for the rows shown during a fast scroll. */
+	labelIndent?: number;
 	/** Rows to keep mounted off screen, as unmounting them would lose their state. */
 	keptValues?: (string | null)[];
 	ref?: Ref<VirtualTreeHandle>;
@@ -53,6 +58,7 @@ function VirtualTree({
 	tree,
 	renderNode,
 	expandOnClick,
+	labelIndent = 0,
 	keptValues = [],
 	ref,
 	style,
@@ -75,6 +81,8 @@ function VirtualTree({
 		const index = value === null ? undefined : rowIndexes.get(value);
 		return index ?? [];
 	});
+	const { fastScrolling, observeElementOffset } =
+		useFastScroll<HTMLDivElement>();
 	// eslint-disable-next-line react-hooks/incompatible-library -- skipped by the directive above
 	const virtualizer = useVirtualizer({
 		count: rows.length,
@@ -87,6 +95,9 @@ function VirtualTree({
 			[...new Set([...kept, ...defaultRangeExtractor(range)])].sort(
 				(a, b) => a - b,
 			),
+		observeElementOffset,
+		// Or resizing the list as its rows are measured logs a ResizeObserver loop, as the scroll area watches it.
+		useAnimationFrameWithResizeObserver: true,
 	});
 	const items = virtualizer.getVirtualItems();
 	// Overscan rows are off screen, and tabbing to one would make the tree jump.
@@ -174,28 +185,41 @@ function VirtualTree({
 				position: "relative",
 				userSelect: "none",
 			}}>
-			{items.map(item => (
-				<div
-					key={item.key}
-					ref={virtualizer.measureElement}
-					role="none"
-					data-index={item.index}
-					style={{
-						position: "absolute",
-						top: 0,
-						left: 0,
-						width: "100%",
-						transform: `translateY(${item.start - scrollMargin}px)`,
-					}}>
-					<FlatTreeNode
-						{...rows[item.index]}
-						tree={tree}
-						renderNode={renderNode}
-						expandOnClick={expandOnClick}
-						tabIndex={item.index === tabStop ? 0 : -1}
-					/>
-				</div>
-			))}
+			{items.map(item => {
+				const { node, level } = rows[item.index];
+				return (
+					<div
+						key={item.key}
+						ref={virtualizer.measureElement}
+						role="none"
+						data-index={item.index}
+						style={{
+							position: "absolute",
+							top: 0,
+							left: 0,
+							width: "100%",
+							transform: `translateY(${item.start - scrollMargin}px)`,
+						}}>
+						<DeferredRow
+							fastScrolling={fastScrolling}
+							name={
+								typeof node.label === "string"
+									? node.label
+									: node.value
+							}
+							height={item.size}
+							indent={`calc(${indentedRowStyle(level).marginInlineStart} + ${labelIndent}px)`}>
+							<FlatTreeNode
+								{...rows[item.index]}
+								tree={tree}
+								renderNode={renderNode}
+								expandOnClick={expandOnClick}
+								tabIndex={item.index === tabStop ? 0 : -1}
+							/>
+						</DeferredRow>
+					</div>
+				);
+			})}
 		</div>
 	);
 }

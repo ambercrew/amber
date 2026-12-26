@@ -1,9 +1,6 @@
 import { RootState } from "../store";
 import { selectCurrentElement } from "../elements/elementsSelectors";
 
-export const selectElementDetailsIsLoading = (state: RootState) =>
-	state.elementDetails.isLoading;
-
 /**
  * The loaded details only when they're the current element's, so callers see `null`, not the
  * previous element's, while another's are loading.

@@ -11,11 +11,15 @@ use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
 use crate::infrastructure::extensions::write_scope::WriteScopeExt;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
-use crate::saved_searches::dto::element_scope_request_dto::ElementScopeRequestDto;
+use crate::saved_queries::dto::element_scope_request_dto::ElementScopeRequestDto;
 use crate::study::dto::card_review_request_dto::CardReviewRequestDto;
 use crate::study::dto::card_review_response_dto::CardReviewResponseDto;
 use crate::study::dto::card_scheduling_dto::CardSchedulingDto;
 use crate::study::dto::due_element_dto::DueElementDto;
+use crate::study::dto::due_spread_dto::{
+    DueSpreadPlanResponseDto, PreviewDueSpreadRequestDto, SpreadDueDatesRequestDto, SpreadDueDto,
+    UndoDueSpreadRequestDto,
+};
 use crate::study::dto::learning_asset_review_dto::LearningAssetReviewResponseDto;
 use crate::study::dto::registered_card_review_response_dto::RegisteredCardReviewResponseDto;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
@@ -23,6 +27,7 @@ use crate::study::repositories::learning_asset_deferral_repository::LearningAsse
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
 use crate::study::services::card_grading_service::CardGradingService;
 use crate::study::services::due_elements_service::DueElementsService;
+use crate::study::services::due_spreading_service::DueSpreadingService;
 use crate::study::services::element_status_service::ElementStatusService;
 use crate::study::services::learning_asset_scheduling_service::{
     LearningAssetSchedulingError, LearningAssetSchedulingService,
@@ -288,6 +293,54 @@ pub async fn set_element_due_bulk(
         }
     }
 
+    scope.save_changes().await?;
+    Ok(())
+}
+
+/// How a spread of due dates would turn out, for its preview.
+#[tauri::command]
+pub async fn preview_due_spread(
+    injector: State<'_, Arc<Injector>>,
+    dto: PreviewDueSpreadRequestDto,
+) -> Result<DueSpreadPlanResponseDto, ApiError> {
+    let scope = injector.start_scope();
+    let plan = scope
+        .resolve::<dyn DueSpreadingService>()
+        .await
+        .plan(&dto.element_ids, dto.days)
+        .await?;
+    Ok(plan.into())
+}
+
+/// Spreads due dates over some days and returns what it changed, for `undo_due_spread`.
+#[tauri::command]
+pub async fn spread_due_dates(
+    injector: State<'_, Arc<Injector>>,
+    dto: SpreadDueDatesRequestDto,
+) -> Result<Vec<SpreadDueDto>, ApiError> {
+    let scope = injector.start_write_scope().await?;
+    let spread_dues = scope
+        .resolve::<dyn DueSpreadingService>()
+        .await
+        .spread(&dto.element_ids, dto.first_day, dto.days)
+        .await?;
+    scope.save_changes().await?;
+    Ok(spread_dues.into_iter().map(Into::into).collect())
+}
+
+/// Gives back the due dates from before a spread, but for elements changed since.
+#[tauri::command]
+pub async fn undo_due_spread(
+    injector: State<'_, Arc<Injector>>,
+    dto: UndoDueSpreadRequestDto,
+) -> Result<(), ApiError> {
+    let spread_dues: Vec<_> = dto.spread_dues.into_iter().map(Into::into).collect();
+    let scope = injector.start_write_scope().await?;
+    scope
+        .resolve::<dyn DueSpreadingService>()
+        .await
+        .undo_spread(&spread_dues)
+        .await?;
     scope.save_changes().await?;
     Ok(())
 }

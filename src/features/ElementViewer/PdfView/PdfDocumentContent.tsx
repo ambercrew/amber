@@ -4,7 +4,6 @@ import { DocumentGate, useDocumentId } from "@embedpdf/react/runtime";
 import { SelectionHandles } from "@embedpdf/react/selection";
 import { Stage } from "@embedpdf/react/stage";
 import { SAFE_AREA_TOP } from "../../../utils/safeArea";
-import { isMobile } from "../../../utils/tauriUtils";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import { setZoomOwnedByCurrentView } from "../../../stores/elements/elementsReducer";
 import { ReadingPosition } from "../../../types/elements/readingPosition";
@@ -138,10 +137,8 @@ function PdfReader() {
 				<Stage
 					style={{
 						width: "100%",
-						height: isMobile()
-							? `calc(100% - ${SAFE_AREA_TOP})`
-							: "100%",
-						marginTop: isMobile() ? SAFE_AREA_TOP : undefined,
+						height: `calc(100% - ${SAFE_AREA_TOP})`,
+						marginTop: SAFE_AREA_TOP,
 						// The trough the pages rest on, so they don't blend into the app background.
 						backgroundColor: "var(--pdf-viewport-bg)",
 					}}

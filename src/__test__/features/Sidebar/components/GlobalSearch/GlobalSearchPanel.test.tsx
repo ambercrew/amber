@@ -1,11 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
-	createSavedSearch,
-	getSavedSearchFilters,
-	listSavedSearches,
-} from "../../../../../api/savedSearches/api/savedSearchesApi";
-import { SavedSearchResponseDto } from "../../../../../api/savedSearches/dto/savedSearchResponseDto";
+	createSavedQuery,
+	getSavedQueryFilters,
+	listSavedQueries,
+} from "../../../../../api/savedQueries/api/savedQueriesApi";
+import { listBibliographicalSources } from "../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
+import { listStudyProfiles } from "../../../../../api/study/api/studyProfileApi";
+import { SavedQueryResponseDto } from "../../../../../api/savedQueries/dto/savedQueryResponseDto";
 import { searchContent } from "../../../../../api/search/api/searchApi";
 import { SearchContentResponseDto } from "../../../../../api/search/dto/searchContentResponseDto";
 import GlobalSearchPanel from "../../../../../features/Sidebar/components/GlobalSearch/GlobalSearchPanel";
@@ -16,18 +18,19 @@ import {
 } from "../../../../test-utils/renderWithProviders";
 
 vi.mock(import("../../../../../api/search/api/searchApi"));
-vi.mock(import("../../../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../../../api/study/api/studyProfileApi"));
 vi.mock(
 	import("../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 
-const RUST: SavedSearchResponseDto = {
+const RUST: SavedQueryResponseDto = {
 	id: "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10",
 	createdAt: "2026-01-01T00:00:00Z",
 	modifiedAt: "2026-01-01T00:00:00Z",
 	name: "Rust cards",
 	sort: null,
+	columns: null,
 };
 
 const RESPONSE: SearchContentResponseDto = {
@@ -52,7 +55,9 @@ const RESPONSE: SearchContentResponseDto = {
 describe("GlobalSearchPanel", () => {
 	beforeEach(() => {
 		vi.mocked(searchContent).mockResolvedValue(RESPONSE);
-		vi.mocked(listSavedSearches).mockResolvedValue([RUST]);
+		vi.mocked(listSavedQueries).mockResolvedValue([RUST]);
+		vi.mocked(listStudyProfiles).mockResolvedValue([]);
+		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 	});
 
 	it("Should show the result count and each element's matches when a query is typed", async () => {
@@ -119,6 +124,34 @@ describe("GlobalSearchPanel", () => {
 			},
 		});
 	});
+
+	it.each([
+		["Biology, 2 matches", "Biology"],
+		["photosynth", "photosynth"],
+	])(
+		"Should show the whole text in a tooltip when the row '%s' is hovered",
+		async (name, tooltip) => {
+			// Arrange
+
+			const user = userEvent.setup();
+			renderWithProviders(<GlobalSearchPanel />);
+			await user.type(
+				screen.getByRole("textbox", { name: "Search in all elements" }),
+				"synth",
+			);
+			const row = await screen.findByRole("button", { name });
+
+			// Act
+
+			await user.hover(within(row).getByText(/^(Biology|photo)/));
+
+			// Assert
+
+			expect(await screen.findByRole("tooltip")).toHaveTextContent(
+				tooltip,
+			);
+		},
+	);
 
 	it("Should hide an element's matches when its row is clicked", async () => {
 		// Arrange
@@ -247,7 +280,7 @@ describe("GlobalSearchPanel", () => {
 		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 	});
 
-	it("Should search only the saved search's elements when it is chosen as the scope", async () => {
+	it("Should search only the saved query's elements when it is chosen as the scope", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -273,7 +306,7 @@ describe("GlobalSearchPanel", () => {
 			expect(searchContent).toHaveBeenLastCalledWith({
 				query: "synth",
 				caseSensitive: false,
-				scope: { type: "savedSearch", savedSearchId: RUST.id },
+				scope: { type: "savedQuery", savedQueryId: RUST.id },
 			}),
 		);
 	});
@@ -286,7 +319,7 @@ describe("GlobalSearchPanel", () => {
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "New query" }));
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
 
 		// Assert
 
@@ -295,7 +328,7 @@ describe("GlobalSearchPanel", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Should search the new saved search when one is saved and used in the query builder", async () => {
+	it("Should search the new saved query when one is saved and used in the query builder", async () => {
 		// Arrange
 
 		const created = {
@@ -303,25 +336,36 @@ describe("GlobalSearchPanel", () => {
 			id: "b6e2a1d5-7b9f-4d2f-8e66-1c8d2a6b3f21",
 			name: "Plants",
 		};
-		const stored: SavedSearchResponseDto[] = [];
-		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
-		vi.mocked(listSavedSearches).mockImplementation(async () => [
-			...stored,
-		]);
-		vi.mocked(createSavedSearch).mockImplementation(async () => {
+		const stored: SavedQueryResponseDto[] = [];
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([]);
+		vi.mocked(listSavedQueries).mockImplementation(async () => [...stored]);
+		vi.mocked(createSavedQuery).mockImplementation(async () => {
 			stored.push(created);
 			return created;
 		});
 		const user = userEvent.setup();
 		renderWithProviders(<GlobalSearchPanel />);
-		await user.click(screen.getByRole("button", { name: "New query" }));
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
 		const dialog = await screen.findByRole("dialog", { name: "Query" });
-		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await user.click(
+			within(dialog).getByRole("button", {
+				name: "Saved query actions",
+			}),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", {
+				name: "Save current query",
+			}),
+		);
 		await user.type(
-			await screen.findByPlaceholderText("Search name"),
+			await screen.findByPlaceholderText("Query name"),
 			"Plants{Enter}",
 		);
-		await within(dialog).findByRole("button", { name: /Plants/ });
+		await waitFor(() =>
+			expect(
+				within(dialog).getByRole("combobox", { name: "Saved query" }),
+			).toHaveValue("Plants"),
+		);
 
 		// Act
 

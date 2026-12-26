@@ -5,7 +5,7 @@ import errorToString from "../../../utils/errorToString";
 import { base64ToArrayBuffer } from "../../../utils/base64ToArrayBuffer";
 import { normalize } from "../normalize";
 import { hydrateLazyImages } from "../normalize/hydrateLazyImages";
-import { markCodeLanguages } from "../normalize/codeBlocks";
+import { markCodeLanguages } from "../../../components/Editor/plugins/CodePlugin/codeBlocks";
 import { markMath } from "../normalize/convertMath";
 import {
 	rememberHeadingTargets,

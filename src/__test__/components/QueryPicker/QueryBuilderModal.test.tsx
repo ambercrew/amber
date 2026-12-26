@@ -1,40 +1,51 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../test-utils/searchResultDefaults";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import QueryBuilderModal from "../../../components/QueryPicker/QueryBuilderModal";
 import {
-	createSavedSearch,
-	getSavedSearchFilters,
-	listSavedSearches,
-	updateSavedSearchFilters,
-} from "../../../api/savedSearches/api/savedSearchesApi";
+	createSavedQuery,
+	getSavedQueryFilters,
+	listSavedQueries,
+	updateSavedQueryFilters,
+} from "../../../api/savedQueries/api/savedQueriesApi";
 import { listStudyProfiles } from "../../../api/study/api/studyProfileApi";
 import { listBibliographicalSources } from "../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { searchElements } from "../../../api/search/api/searchApi";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
-import { createDefaultFilter } from "../../../components/ElementFilters/utils/createDefaultFilter";
+import {
+	ElementFilter,
+	TagsFilter,
+} from "../../../api/savedQueries/dto/elementFilter";
+import { SavedQueryResponseDto } from "../../../api/savedQueries/dto/savedQueryResponseDto";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
-vi.mock(import("../../../api/savedSearches/api/savedSearchesApi"));
+vi.mock(import("../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../api/study/api/studyProfileApi"));
 vi.mock(import("../../../api/search/api/searchApi"));
 vi.mock(
 	import("../../../api/bibliographicalSources/api/bibliographicalSourcesApi"),
 );
 
-const SAVED_SEARCH_ID = "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10";
+const SAVED_QUERY_ID = "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10";
 
-const SAVED_SEARCH: SavedSearchResponseDto = {
-	id: SAVED_SEARCH_ID,
+const TAGS_FILTER: TagsFilter = {
+	id: "filter-1",
+	field: "tags",
+	operator: "isAnyOf",
+	tags: ["math"],
+};
+
+const SAVED_QUERY: SavedQueryResponseDto = {
+	id: SAVED_QUERY_ID,
 	createdAt: "2026-01-01T00:00:00Z",
 	modifiedAt: "2026-01-01T00:00:00Z",
 	name: "Rust",
 	sort: null,
+	columns: null,
 };
 
 function render(
 	initialFilters: ElementFilter[] = [],
-	initialSavedSearchId: string | null = null,
+	initialSavedQueryId: string | null = null,
 ) {
 	const onClose = vi.fn();
 	const onUse = vi.fn();
@@ -43,7 +54,7 @@ function render(
 		<QueryBuilderModal
 			opened
 			initialFilters={initialFilters}
-			initialSavedSearchId={initialSavedSearchId}
+			initialSavedQueryId={initialSavedQueryId}
 			onClose={onClose}
 			onUse={onUse}
 		/>,
@@ -58,24 +69,39 @@ describe("QueryBuilderModal", () => {
 		vi.mocked(listStudyProfiles).mockResolvedValue([]);
 		vi.mocked(listBibliographicalSources).mockResolvedValue([]);
 		vi.mocked(searchElements).mockResolvedValue([]);
-		vi.mocked(createSavedSearch).mockResolvedValue(SAVED_SEARCH);
-		vi.mocked(listSavedSearches).mockResolvedValue([SAVED_SEARCH]);
-		vi.mocked(getSavedSearchFilters).mockResolvedValue([]);
+		vi.mocked(createSavedQuery).mockResolvedValue(SAVED_QUERY);
+		vi.mocked(listSavedQueries).mockResolvedValue([SAVED_QUERY]);
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([]);
 	});
 
-	it("Should use the new saved search when one is saved and then used", async () => {
+	it("Should use the new saved query when one is saved and then used", async () => {
 		// Arrange
 
-		vi.mocked(listSavedSearches).mockResolvedValue([]);
+		vi.mocked(listSavedQueries).mockResolvedValue([]);
 		const user = userEvent.setup();
-		const { onUse, onClose } = render();
-		await user.click(await screen.findByRole("button", { name: "Save" }));
-		vi.mocked(listSavedSearches).mockResolvedValue([SAVED_SEARCH]);
+		const filter = TAGS_FILTER;
+		const { onUse, onClose } = render([filter]);
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([
+			{ index: 0, filter },
+		]);
+		await user.click(
+			await screen.findByRole("button", { name: "Saved query actions" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", {
+				name: "Save current query",
+			}),
+		);
+		vi.mocked(listSavedQueries).mockResolvedValue([SAVED_QUERY]);
 		await user.type(
-			await screen.findByPlaceholderText("Search name"),
+			await screen.findByPlaceholderText("Query name"),
 			"  Rust  {Enter}",
 		);
-		await screen.findByRole("button", { name: /Rust/ });
+		await waitFor(() =>
+			expect(
+				screen.getByRole("combobox", { name: "Saved query" }),
+			).toHaveValue("Rust"),
+		);
 
 		// Act
 
@@ -83,47 +109,55 @@ describe("QueryBuilderModal", () => {
 
 		// Assert
 
-		expect(createSavedSearch).toHaveBeenCalledWith(
-			expect.objectContaining({ name: "Rust", filters: [] }),
+		expect(createSavedQuery).toHaveBeenCalledWith(
+			expect.objectContaining({
+				name: "Rust",
+				filters: [{ index: 0, filter }],
+			}),
 		);
 		expect(onUse).toHaveBeenCalledWith({
-			type: "savedSearch",
-			savedSearchId: SAVED_SEARCH_ID,
+			type: "savedQuery",
+			savedQueryId: SAVED_QUERY_ID,
 		});
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
-	it("Should save over the loaded saved search when its edited query is saved", async () => {
+	it("Should save over the loaded saved query when its edited query is saved", async () => {
 		// Arrange
 
-		const filter = createDefaultFilter("tags");
-		vi.mocked(getSavedSearchFilters).mockResolvedValue([
+		const filter = TAGS_FILTER;
+		vi.mocked(getSavedQueryFilters).mockResolvedValue([
 			{ index: 0, filter },
 		]);
 		const user = userEvent.setup();
-		render([], SAVED_SEARCH_ID);
-		await screen.findByText("Edited");
+		render([], SAVED_QUERY_ID);
+		await screen.findByRole("button", { name: /unsaved changes/ });
 
 		// Act
 
-		await user.click(screen.getByRole("button", { name: "Save" }));
+		await user.click(
+			screen.getByRole("button", { name: /unsaved changes/ }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Save changes" }),
+		);
 
 		// Assert
 
 		await waitFor(() =>
-			expect(updateSavedSearchFilters).toHaveBeenCalledWith(
-				SAVED_SEARCH_ID,
+			expect(updateSavedQueryFilters).toHaveBeenCalledWith(
+				SAVED_QUERY_ID,
 				expect.objectContaining({ filters: [] }),
 			),
 		);
 	});
 
-	it("Should use the loaded saved search when it is used before the saved searches load", async () => {
+	it("Should use the loaded saved query when it is used before the saved queries load", async () => {
 		// Arrange
 
-		vi.mocked(listSavedSearches).mockReturnValue(new Promise(() => {}));
+		vi.mocked(listSavedQueries).mockReturnValue(new Promise(() => {}));
 		const user = userEvent.setup();
-		const { onUse } = render([], SAVED_SEARCH_ID);
+		const { onUse } = render([], SAVED_QUERY_ID);
 
 		// Act
 
@@ -132,18 +166,18 @@ describe("QueryBuilderModal", () => {
 		// Assert
 
 		expect(onUse).toHaveBeenCalledWith({
-			type: "savedSearch",
-			savedSearchId: SAVED_SEARCH_ID,
+			type: "savedQuery",
+			savedQueryId: SAVED_QUERY_ID,
 		});
 	});
 
-	it("Should use a custom query when the loaded saved search was edited", async () => {
+	it("Should use a custom query when the loaded saved query was edited", async () => {
 		// Arrange
 
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		const user = userEvent.setup();
-		const { onUse } = render([filter], SAVED_SEARCH_ID);
-		await screen.findByText("Edited");
+		const { onUse } = render([filter], SAVED_QUERY_ID);
+		await screen.findByRole("button", { name: /unsaved changes/ });
 
 		// Act
 
@@ -168,6 +202,7 @@ describe("QueryBuilderModal", () => {
 				priority: { position: 1, total: 1, percentile: 0 },
 				due: null,
 				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
 			},
 		]);
 
@@ -186,7 +221,7 @@ describe("QueryBuilderModal", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		const { onUse, onClose } = render([filter]);
 
 		// Act
@@ -201,7 +236,7 @@ describe("QueryBuilderModal", () => {
 			type: "custom",
 			filters: [filter],
 		});
-		expect(createSavedSearch).not.toHaveBeenCalled();
+		expect(createSavedQuery).not.toHaveBeenCalled();
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
@@ -209,7 +244,7 @@ describe("QueryBuilderModal", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		const filter = createDefaultFilter("tags");
+		const filter = TAGS_FILTER;
 		render([filter]);
 
 		// Act
@@ -226,5 +261,41 @@ describe("QueryBuilderModal", () => {
 					"[]",
 			),
 		).toEqual([[filter]]);
+	});
+
+	it("Should show the columns picked in the Browser when it lists results", async () => {
+		// Arrange
+
+		window.localStorage.setItem(
+			"browser.search",
+			JSON.stringify({ columns: ["lapses", "studyProfile"] }),
+		);
+		vi.mocked(searchElements).mockResolvedValue([
+			{
+				type: "card",
+				id: "card-1",
+				name: "Card one",
+				priority: { position: 1, total: 1, percentile: 0 },
+				due: null,
+				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
+			},
+		]);
+
+		// Act
+
+		render();
+		await screen.findByText("Card one");
+
+		// Assert
+
+		expect(
+			screen
+				.getAllByRole("columnheader")
+				.map(header => header.textContent),
+		).toEqual(["Name", "Lapses", "Study profile"]);
+		expect(searchElements).toHaveBeenCalledWith(
+			expect.objectContaining({ includeStudyProfile: true }),
+		);
 	});
 });

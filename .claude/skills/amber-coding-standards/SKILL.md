@@ -1,57 +1,60 @@
 ---
 name: amber-coding-standards
 description: >
-    Amber's coding standards and the maintainer's preferences for writing frontend (React,
-    TypeScript) and backend (Rust) code. Use this skill whenever writing, refactoring or reviewing
-    code in this repository, and especially when (1) about to keep state outside a component, store
-    or service (module-level `let`, singletons, `static` with interior mutability), (2) about to add
-    a React context or provider, (3) about to add an npm or Cargo dependency, (4) about to write a
-    custom component, hook or utility that a library might already provide, or (5) writing or
-    changing one of Amber's skills in `.claude/skills/`.
+    Amber's coding standards and the maintainer's likes and dislikes for frontend (React, TypeScript) and backend (Rust)
+    code. Use this skill whenever writing, refactoring or reviewing code in this repository, however small the change,
+    and especially before keeping state outside a component, store or service, adding a React context, adding or updating
+    an npm or Cargo dependency, writing a component, hook or utility a library might already provide, working something
+    out in TypeScript that Rust could, or deciding where a new file goes. Also use it when writing or changing one of
+    Amber's skills or rules in `.claude/`, or updating the third-party ones.
 ---
 
 # Amber coding standards
 
-These apply on top of CLAUDE.md. When a rule here conflicts with what nearby code does, follow
-the rule, since old code that breaks it isn't a pattern to copy.
+These apply on top of CLAUDE.md and the rules in `.claude/rules/`. When a rule conflicts with what nearby code does, follow the rule, since old code that breaks it isn't a pattern to copy.
+
+## Domain logic stays in Rust
+
+Work out positions, schedules, groupings and any other domain result in the backend, never in TypeScript, even for a live preview: passing data between the two costs very little, and one implementation can't disagree with itself. TypeScript sends the user's input and shows the result.
+
+For a preview, add a read-only command that returns the plan, and have the saving command work it out again from the same input rather than trust the frontend's copy. `preview_element_priorities` and `change_element_priorities` do this.
+
+## Simple and readable
+
+- **Every piece has to be needed.** Before adding a type, status, trigger, setting or fallback, ask what breaks without it. Inline a helper, hook or constant that's used once and explains nothing by its name, and delete what a change leaves unused.
+- **Don't guard against what can't happen**, and don't restrict the user without a reason. What comes from Amber itself, like an element's id or another device's changes, is valid; imported files, web pages and AI output aren't.
+- **No support for old shapes in everyday code.** Convert old data once, in a migration, rather than on every read.
+- **Wait for what signals it's ready** instead of fixing the order of events with a timeout or `requestAnimationFrame`.
+- **Strong types.** Ids, keys and structured text get their own type (`SectionKey`, `RecallAttemptId`, `LexicalDocument`), with their operations on it. Use a named struct rather than a tuple, and an enum or struct rather than a `serde_json::Value` or a magic string.
+- **One type per file**, in the folder for its kind. Split a file that has grown long or does two jobs.
+- **Code reads from top to bottom**: a function sits above the ones it calls.
+- **Name shared code for what it does, not for who uses it**: the gutter takes a blur, and doesn't know about recall.
+- **One component for one job.** Extend or generalize the existing one rather than building a lookalike beside it.
+- **Names are clear to someone who hasn't read the feature.** Suggest a better one when an entity's or field's isn't. A rename goes all the way through code, files, commands, API, texts, tests and docs; only what's stored keeps its old name, as older devices read it.
+- Leave no debug logging, benchmark or timing helper behind.
 
 ## No global mutable state
 
-Don't keep mutable state at module level: no module-level `let`, no mutable singleton objects, no
-Rust `static` holding a `Mutex`/`RwLock`/`Cell`. It outlives components and tests, leaks between
-test cases and can't be reset or injected.
+Don't keep mutable state at module level: no `let`, no mutable singleton object, no Rust `static` holding a `Mutex`, `RwLock` or `Cell`. It outlives components and tests, leaks between test cases and can't be reset or injected. Put it where its lifetime belongs:
 
-Put state where its lifetime belongs instead:
+| State                               | Where it goes                                                                 |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| One component's                     | `useState` / `useRef`                                                         |
+| Shared across features or pages     | A Redux slice in `src/stores/`                                                |
+| A view's subtree (rarely; see next) | A context owned by that view's provider                                       |
+| Remembered between visits           | Local storage, per device (a zoom level, a collapsed box, recent queries)     |
+| Backend, per request                | A scoped service resolved from the `Injector`                                 |
+| Backend, app-lifetime               | A singleton in `create_injector.rs`, or Tauri `State` (`.manage` in `lib.rs`) |
 
-| State                               | Where it goes                                                    |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| One component's                     | `useState` / `useRef`                                            |
-| Shared across features or pages     | A Redux slice in `src/stores/`                                   |
-| A view's subtree (rarely; see next) | A context owned by that view's provider                          |
-| Backend, per request                | A scoped service resolved from the `Injector`                    |
-| Backend, app-lifetime               | A singleton registered in `create_injector.rs`, or Tauri `State` |
+The database is for the user's own data, not for how the interface was left: a new column is a migration, which stops older devices syncing.
 
-Immutable module values are fine: `const` objects and lookup tables, and Rust `const`s or
-`LazyLock<Regex>` for compiled patterns. So is a cache of a pure function's results keyed by its
-input (`renderEquation`'s cache, a `WeakMap` keyed by the object it describes), since it never
-changes what the code does.
+Constants, lookup tables and a `LazyLock<Regex>` are fine. So is a cache of a pure function's results keyed by its input (`renderEquation`'s), since it never changes what the code does.
 
-A request to whatever is mounted is a Redux action. When only mounted handlers care, they listen
-for it with `addListener` (the store's listener middleware) in an effect, as `useReadingCommand`
-and `useFocusRequested` do; never store such an event as state with a `seq`. A request that must
-wait for its target to mount goes in a slice until it's taken (`pendingFocus`,
-`pendingTreeReveal`). Fetched data shared across mounts goes in a slice (`imageOcclusion`). An id
-that only has to be unique is `crypto.randomUUID()` or `nanoid()`, never a module counter.
-
-Live objects that can't go in Redux (DOM `Range`s, say) belong to the view that owns them: create
-the instance in its `useState` and share it through a narrow context, as `ElementViewer` does with
-`SearchHighlightRegistry`. State one mount owns, like a portal key per DOM node, lives in its
-effect.
-
-The only module singletons are in `src/managers/`: adapters over one process-wide resource whose
-callbacks are functions (the window's close request, Android's back button, the keyboard layout)
-or must be awaited (`syncEventManager`, which a sync waits on). Each is a class, so tests can make
-their own, with one `default…` instance.
+- **A request to whatever is mounted is a Redux action**, never state with a `seq`. Handlers that only matter while mounted listen for it with `addListener` in an effect, as `useReadingCommand` and `useFocusRequested` do. One that must wait for its target to mount goes in a slice until it's taken (`pendingFocus`, `pendingTreeReveal`).
+- Fetched data shared across mounts goes in a slice (`imageOcclusion`).
+- An id that only has to be unique is `crypto.randomUUID()` or `nanoid()`, never a counter.
+- **Live objects that can't go in Redux** (DOM `Range`s, say) belong to the view that owns them: created in its `useState` and shared through a narrow context, as `ElementViewer` does with `SearchHighlightRegistry`.
+- **The only module singletons are in `src/managers/`**: adapters over one process-wide resource whose callbacks are functions (the window's close request, Android's back button, the keyboard layout) or must be awaited (`syncEventManager`, which a sync waits on). Each is a class, so tests can make their own, with one `default…` instance.
 
 ## Prefer fewer React contexts
 
@@ -59,50 +62,40 @@ Reach for a context last. In order of preference:
 
 1. **Props.** Passing a value down two or three levels is fine.
 2. **A hook** that reads Redux (`useAppSelector`) or wraps the logic, called where it's needed.
-3. **Redux** for anything app-wide or read by unrelated features. Never add a top-level provider
-   for global state.
-4. **A context** only for a view whose subtree shares live, view-scoped state or imperative handles
-   that would otherwise be threaded through many layers, as `ReaderCoreProvider` and
-   `PdfCoreProvider` do. Extend the view's existing context, or its plugin's, before adding another.
+3. **Redux** for anything app-wide or read by unrelated features. Never add a top-level provider for global state.
+4. **A context** only for a view whose subtree shares live, view-scoped state or imperative handles that would otherwise be threaded through many layers, as `ReaderCoreProvider` and `PdfCoreProvider` do. Extend the view's existing context, or its plugin's, before adding another.
 
-When a context is justified, keep it narrow: one concern, a stable value, and a `use<Name>()` hook
-that throws outside its provider. Split it if parts change at very different rates.
+Keep one narrow: one concern, a stable value, and a `use<Name>()` hook that throws outside its provider. Split it if parts change at very different rates. Read it with `use()`, not `useContext`.
 
 ## Prefer built-in solutions; ask before adding your own
 
 Before writing something yourself, check, in this order:
 
-1. **The project.** Existing hooks (`src/hooks/`: `useApi`, `useTauriEvent`, `useFocusedRow`,
-   `useVirtualListScroll`…), components (`src/components/`), utils, `paths.ts` and the command
-   registry.
-2. **Mantine.** `@mantine/core` components and style props, and `@mantine/hooks` (`useDisclosure`,
-   `useDebouncedValue`, `useDebouncedCallback`, `useLocalStorage`, `useElementSize`,
-   `useClickOutside`, `useHotkeys`…). Use the Mantine MCP tools (`search_docs`, `get_item_doc`) to
-   confirm what exists in Mantine 9.
-3. **Libraries already installed**, such as Lexical's `@lexical/utils`, dayjs, Redux Toolkit
-   (`createSlice`, `createSelector`, `createAsyncThunk`), `@tanstack/react-virtual`, and on the
-   backend `sqlx`, `tokio` and `serde`.
-4. **The platform.** Web APIs (`Intl`, `structuredClone`, `AbortController`, `ResizeObserver`), the
-   Rust std, and Tauri's plugins.
+1. **The project:** `src/hooks/`, `src/components/`, `src/utils/`, `paths.ts` and the command registry.
+2. **Mantine:** `@mantine/core` components and style props, and `@mantine/hooks`. Confirm what Mantine 9 has with its MCP tools (`search_docs`, `get_item_doc`). Its defaults (focus, keyboard, accessibility) usually work: when one doesn't, look for our code that breaks it before working around it.
+3. **Libraries already installed**, such as `@lexical/*`, dayjs, Redux Toolkit, `@tanstack/react-virtual`, and on the backend `sqlx`, `tokio` and `serde`.
+4. **The platform:** web APIs (`Intl`, `structuredClone`, `AbortController`, `ResizeObserver`), the Rust std, and Tauri's plugins.
 
-If none of these covers it, **stop and ask the user** before adding a dependency (npm or Cargo)
-or writing a substantial custom implementation (a new component that resembles a Mantine one, a
-hand-rolled hook, a parser, a state manager). Say what you looked for, what's missing, and the
-options (a library, with its size and how well maintained it is, or custom code). Small glue code
-that composes built-ins doesn't need asking.
+If none covers it, **stop and ask** before adding a dependency (npm or Cargo) or writing a substantial custom implementation (a component that resembles a Mantine one, a hand-rolled hook, a parser, a state manager). Say what you looked for, what's missing, and the options: a library, with its size and how well maintained it is, or custom code. Small glue code that composes built-ins doesn't need asking.
 
 ## React specifics
 
-- The React Compiler is on (`vite.config.ts`), so new code doesn't need `useMemo`, `useCallback` or
-  `memo` for performance. Components using `useVirtualizer` need `"use no memo"`.
+- The React Compiler is on (`vite.config.ts`), so new code doesn't need `useMemo`, `useCallback` or `memo` for performance. Components using `useVirtualizer` need `"use no memo"`.
 - Derive values during render instead of syncing them with `useEffect` + `useState`.
 - Subscribe to Tauri events with `useTauriEvent`, not a hand-written `listen` effect.
 
-## Frontend file layout
+## Rust specifics
 
-Put a new file where its kind goes, never loose in a feature's root:
+- **`mod.rs` holds only module declarations.** Code goes in a named file beside it from the start, and callers import from that file's path rather than through a `pub use`. The few re-exports there are old code.
+- Don't name that file after its module (`foo/foo.rs`), which clippy flags as `module_inception`.
+- **`entities/` is for what's stored on its own, with an id.** Anything else is a value object.
+- **SQL lives only in repositories**, so a service never builds a query.
 
-| File                                   | Where it goes                                                    |
+## Where files go
+
+Never leave a new file loose in a feature's or module's root.
+
+| Frontend file                          | Where it goes                                                    |
 | -------------------------------------- | ---------------------------------------------------------------- |
 | A feature's components                 | `src/features/<Feature>/components/`                             |
 | A feature's hooks / plain logic        | `src/features/<Feature>/hooks/` / `utils/`                       |
@@ -112,82 +105,51 @@ Put a new file where its kind goes, never loose in a feature's root:
 | An API wrapper / its DTOs / its events | `src/api/<module>/api/` / `dto/` / `events/`                     |
 | A test                                 | `src/__test__/` at the source's path, `<file>.test.ts(x)`        |
 
-A test file may split one component's tests by scenario (`ElementTreeCreate.test.tsx` beside
-`ElementTree.test.tsx`), but it stays in that component's folder.
+A test file may split one component's tests by scenario (`ElementTreeCreate.test.tsx` beside `ElementTree.test.tsx`), but it stays in that component's folder.
 
-## Backend file layout
+| Backend file (`src-tauri/src/<module>/`) | Where it goes                                                     |
+| ---------------------------------------- | ----------------------------------------------------------------- |
+| Tauri commands                           | `<module>_api.rs`, named after the module, or `api/` when several |
+| DTOs / events                            | `dto/` (or `dto.rs` while small) / `events/<name>_event.rs`       |
+| Pure data                                | `entities/`, `value_objects/`                                     |
+| Service traits / implementations         | `services/` / `services/implementations/`                         |
+| Repository traits / SQLite impls         | `repositories/` / `infrastructure/repositories/sqlite/`           |
+| Client traits / HTTP implementations     | `clients/` / `infrastructure/clients/`                            |
+| Background tasks / pure helpers          | `background.rs` / `utils/`                                        |
 
-Each module in `src-tauri/src/<module>/` follows the onion layers in CLAUDE.md:
+## Updating dependencies and third-party skills
 
-| File                                 | Where it goes                                                     |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| Tauri commands                       | `<module>_api.rs`, named after the module, or `api/` when several |
-| DTOs / events                        | `dto/` (or `dto.rs` while small) / `events/<name>_event.rs`       |
-| Pure data                            | `entities/`, `value_objects/`                                     |
-| Service traits / implementations     | `services/` / `services/implementations/`                         |
-| Repository traits / SQLite impls     | `repositories/` / `infrastructure/repositories/sqlite/`           |
-| Client traits / HTTP implementations | `clients/` / `infrastructure/clients/`                            |
-| Background tasks                     | `background.rs`                                                   |
-| Pure helpers                         | `utils/`                                                          |
+- Take the latest versions that work together, run every check, then say what in the release notes is worth knowing. A Tauri plugin's npm package and crate must be on the same major and minor version, or the build fails.
+- Third-party skills yield to CLAUDE.md, the rules and Amber's skills. Skip these parts of them:
+    - `rust-best-practices`: its test naming and comment advice.
+    - `vercel-react-best-practices`: what's for Next.js or a server (`server-*`, `rendering-hydration-*`, `async-api-routes`, `client-swr-dedup`), memoization (`rerender-memo*`, `rerender-simple-expression-in-memo`), which the React Compiler handles, and code splitting (`bundle-dynamic-imports`, `bundle-conditional`, `bundle-preload`).
+- Update them by name with `npx skills update <skill> -p` (`npx skills check` lists what's new), and read the diff before keeping it. **The `mantine-*` ones are held at their last version for Mantine 9**, as newer ones teach Mantine 10, so update those only together with Mantine.
+- Add one with `npx skills add <owner/repo> -s <skill>`, then run `npx skills install -a claude-code`, as `add -y` copies it into `.claude/skills/` instead of linking it.
 
-App-lifetime backend state goes in Tauri `State` (`.manage` in `lib.rs`, as `AssetReadPermits`
-does) or an injector singleton, never a `static` with interior mutability; a `LazyLock<Regex>` or
-other immutable table is fine.
+## Writing skills and rules
 
-## Rust specifics
+Pick the place by when it's needed, as everything loaded costs attention in every session that loads it:
 
-- `mod.rs` holds module declarations and re-exports only; code goes in a named file beside it. Don't
-  name that file after its module (`foo/foo.rs`), which clippy flags as `module_inception`.
+| Where                       | What goes there                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| `CLAUDE.md`                 | What every session needs. Keep it under 200 lines                                                  |
+| `.claude/rules/<area>.md`   | What one area's files need, with `paths` globs, and in CLAUDE.md's table in the words a task uses  |
+| `.claude/skills/<name>/`    | A subsystem deep enough to be loaded on purpose, or a task (updating the website)                  |
+| A skill's `references/*.md` | Detail only some of its tasks need, linked from `SKILL.md` with when to read it                    |
+| Memory                      | What's true of one machine or person only. A preference about the code belongs in one of the above |
 
-## Project rules to check
-
-CLAUDE.md explains each of these; they're listed here so a review catches them.
-
-- **UI:** Mantine components and style props, Phosphor icons through the named concepts in
-  `config/icons.ts` (never the package directly), no `.module.css` for what Mantine's
-  props cover, and `AppTooltip` instead of Mantine's `Tooltip`.
-- **Menus and toolbars:** a menu on a selection or captured area is a `FloatingMenuBar` (`layout="rows"`) from
-  the shared `highlightFloatingMenuButtons.ts` metadata, offering only what applies, the same on desktop and
-  phone: main actions in row 1, the rest in row 2, buttons greyed out in place (with their reason) rather than hidden or moved; a mode-switching tool sits in
-  its view's toolbar on every device, with a command and shortcut, not in Quick settings or a
-  right-click menu; toolbar groups split by a `Divider`, controls one size.
-- **Shortcuts:** every shortcut string is in `src/config/shortcuts.ts`, and every displayed one goes
-  through `useShortcutDisplay()` (or `AppTooltip`'s `shortcut`, `useCommandShortcut`), never
-  `formatShortcut`.
-- **Routing:** navigate with `paths.ts` builders (`paths.root()`, not `"/"`) and read params with
-  `useElementParams()`, never `useParams()`.
-- **API calls:** through the wrappers in `src/api/`, one `callApi` per action, with its error shown
-  next to the action. Bulk commands take element ids, never a filter.
-- **Backend:** ids written as `id().hyphenated()`, commands as thin handlers resolving services from
-  the `Injector` (no JSON reshaping or business rules in them), a command's data in its request DTO
-  rather than extra arguments, and events in a module's `events/` directory on both sides.
-- **Comments:** one or two lines, keeping the reason. A lint directive below them and a diagram (like a
-  test tree) don't count; anything longer belongs in a skill or CLAUDE.md.
-- **Tests:** in `src/__test__/` (TypeScript) or an inline `mod tests` (Rust), named
-  `"Should … when …"` / `method_scenario_expected_result`, with `// Arrange`, `// Act` and
-  `// Assert` sections (`// Arrange & Act` when rendering is the act).
-
-## Writing skills
-
-Use `skill-creator` for how to write a skill; for Amber's own:
-
-- They're real directories in `.claude/skills/`, never in `.agents/skills/` or `skills-lock.json`.
-  Add a third-party skill with `npx skills add <owner/repo> -s <skill>`, then
-  `npx skills experimental_install -a claude-code`, as `add -y` copies it into `.claude/skills/`
-  instead of linking it.
-- Write the rules the code doesn't make obvious, with their reasons, and name files and symbols
-  exactly in backticks so they can be searched for. Check every name still exists when changing a
-  skill, and update a skill in the same change as the code it describes.
-- List a new skill in CLAUDE.md's Skills section, and cut the CLAUDE.md section it covers down to a
-  summary plus "Load the `<name>` skill before changing it".
+- **Write what the code doesn't make obvious**: the rule, its reason, and what breaks without it. Leave out tours of the architecture, step-by-step flows and lists of files, as those go stale and the code shows them.
+- Name a symbol, in backticks, where it's needed to follow the rule, and check that it still exists.
+- Say each thing in one place and point to it from the others, as copies drift apart.
+- One rule per bullet, its point first, in bold when the bullet is long. Put what breaks most easily near the top, as only a skill's start survives a compacted conversation.
+- A description says what the skill covers and when to use it, in words a request would use. All of them share a budget, so keep it to a few lines.
+- **When the user corrects how something is done, add the general rule behind it where it belongs**, in the same change. Skip a one-off choice (one color, one button's place).
+- Amber's own skills are real directories in `.claude/skills/`, never in `.agents/skills/` or `skills-lock.json`. List a new skill or rule in CLAUDE.md.
 
 ## Checklist before finishing
 
-- [ ] No new module-level `let`, mutable singleton or mutable `static`.
-- [ ] No new context where props, a hook or Redux would do.
-- [ ] No new dependency or custom replacement for a built-in without the user's go-ahead.
-- [ ] The project rules above hold for the changed code.
-- [ ] Frontend: `npm run lint`, `npm run build` (the TypeScript check) and the relevant `npm run test` tests
-      pass.
-- [ ] Backend: `cargo clippy --all-targets --features wry` is clean and
-      `cargo test --workspace --features wry` passes.
+- [ ] No new module-level state, context or dependency that the sections above rule out, and no domain calculation in TypeScript.
+- [ ] New behaviour is tested, and the rules and skills describing what changed are updated.
+- [ ] Frontend: `npx tsc`, `npm run lint` and the affected `npx vitest run` tests pass.
+- [ ] Backend: `cargo clippy --all-targets --features wry` is clean and the affected `cargo test --features wry <module>` tests pass.
+- [ ] Before a commit: both whole test suites pass.

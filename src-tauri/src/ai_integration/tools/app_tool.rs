@@ -14,6 +14,11 @@ pub trait AppTool: Tool<Output: DeserializeOwned> + 'static {
         true
     }
 
+    /// Checks a call before the user is asked to approve it, so one that can't work goes back to the model.
+    fn validate(_args: &Self::Args) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Where the call's change lands (e.g. the parent a card goes in), shown beside the call.
     fn location(&self, _args: &Self::Args) -> Option<ElementId> {
         None

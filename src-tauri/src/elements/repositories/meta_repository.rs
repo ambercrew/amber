@@ -86,6 +86,12 @@ pub trait MetaRepository: Send + Sync {
     /// The subset of `ids` that exist and aren't trashed.
     async fn filter_live(&self, ids: &[ElementId]) -> Result<Vec<ElementId>, RepositoryError>;
 
+    /// The active ones among `ids` (see `ElementStatus`), which folders never are, highest priority first.
+    async fn filter_active_by_priority(
+        &self,
+        ids: &[ElementId],
+    ) -> Result<Vec<ElementId>, RepositoryError>;
+
     /// Unsuspends every finished element, returning how many it changed (finished wins, see `ElementStatus`).
     async fn unsuspend_finished(&self) -> Result<u64, RepositoryError>;
 

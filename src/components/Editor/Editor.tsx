@@ -23,11 +23,13 @@ import { CodeLanguagePlugin } from "./plugins/CodePlugin/CodeLanguagePlugin";
 import { MarkdownShortcutsExtension } from "./plugins/MarkdownShortcutsExtension";
 import { EquationExtension } from "./plugins/EquationPlugin/EquationExtension";
 import { CodeHighlightExtension } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
+import { codeThemeFor } from "./plugins/CodeHighlightPlugin/codeLoads";
 import {
 	HighlightCreatedListener,
 	HighlightPlugin,
 } from "./plugins/HighlightPlugin/HighlightPlugin";
 import { HighlightCreatedPayload } from "./plugins/HighlightPlugin/highlightCommands";
+import { HistoryEffectsExtension } from "./plugins/HistoryPlugin/HistoryEffectsExtension";
 import { ImagePlugin } from "./plugins/ImagePlugin/ImagePlugin";
 import { EquationEditingPlugin } from "./plugins/EquationPlugin/EquationEditingPlugin";
 import {
@@ -132,6 +134,7 @@ function EditorContent({
 				dependencies: [
 					...editorExtensionDependencies,
 					EquationExtension,
+					HistoryEffectsExtension,
 					MarkdownShortcutsExtension,
 					// A URL pasted over selected text links it.
 					configExtension(LinkExtension, { validateUrl: isWebUrl }),
@@ -159,10 +162,7 @@ function EditorContent({
 						escapeWithArrows: true,
 					}),
 					configExtension(CodeHighlightExtension, {
-						theme:
-							colorScheme === "dark"
-								? "gruvbox-dark-medium"
-								: "gruvbox-light-soft",
+						theme: codeThemeFor(colorScheme),
 						lazy: true,
 					}),
 				],

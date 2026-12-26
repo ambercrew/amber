@@ -15,6 +15,9 @@ export const selectIsStudyProfileModalOpened = (state: RootState) =>
 export const selectIsSettingsModalOpened = (state: RootState) =>
 	state.app.settingsModalOpened;
 
+export const selectSettingsSection = (state: RootState) =>
+	state.app.settingsSection;
+
 export const selectIsPriorityModalOpened = (state: RootState) =>
 	state.app.priorityModalOpened;
 
@@ -72,6 +75,9 @@ export const selectChromeInsets = createSelector(
 	(headerShown, footerShown) =>
 		chromeInsets(headerShown, footerShown, SAFE_AREA_TOP, SAFE_AREA_BOTTOM),
 );
+
+export const selectHeaderSecondaryText = (state: RootState) =>
+	state.app.headerSecondaryText;
 
 export const selectReadPointSource = (state: RootState) =>
 	state.app.readPointSource?.source ?? null;

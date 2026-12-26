@@ -8,13 +8,17 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::ai_integration::entities::message::Message;
-use crate::ai_integration::prompts::FINISH_EXTRACT_DESCRIPTION;
 use crate::ai_integration::tools::app_tool::AppTool;
 use crate::ai_integration::tools::element_reference::element_reference;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::services::learning_asset_scheduling_service::{
     LearningAssetSchedulingError, LearningAssetSchedulingService,
 };
+
+const DESCRIPTION: &str = "\
+Marks the extract the user has open as finished, so it stops coming up for review. Use \
+this when the user says they've finished with it, or asks you to mark it as finished. When \
+they seem done with it, offer to mark it as finished rather than doing so unasked.";
 
 /// Takes nothing; the tool always acts on the extract the chat was opened on.
 #[derive(Deserialize, Debug, Clone, Default, Serialize, schemars::JsonSchema)]
@@ -63,7 +67,7 @@ impl Tool for FinishExtract {
     type Output = FinishExtractOutput;
 
     fn description(&self) -> String {
-        FINISH_EXTRACT_DESCRIPTION.to_string()
+        DESCRIPTION.to_string()
     }
 
     fn parameters(&self) -> Value {

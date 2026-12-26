@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import StatusFilterEditor from "../../../../components/ElementFilters/editors/StatusFilterEditor";
-import { StatusFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { StatusFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const FILTER: StatusFilter = {

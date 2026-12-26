@@ -105,4 +105,28 @@ describe("TrashRow", () => {
 			screen.getByRole("button", { name: "Delete permanently Science" }),
 		).toBeInTheDocument();
 	});
+
+	it.each([
+		["link", "Science", "Science"],
+		["button", "Restore Science", "Restore"],
+		["button", "Delete permanently Science", "Delete permanently"],
+	])(
+		"Should show its tooltip when the %s '%s' is hovered",
+		async (role, name, tooltip) => {
+			// Arrange
+
+			const user = userEvent.setup();
+			renderRow();
+
+			// Act
+
+			await user.hover(screen.getByRole(role, { name }));
+
+			// Assert
+
+			expect(await screen.findByRole("tooltip")).toHaveTextContent(
+				tooltip,
+			);
+		},
+	);
 });

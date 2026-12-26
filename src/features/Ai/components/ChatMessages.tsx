@@ -1,71 +1,33 @@
-import { useEffect } from "react";
-import { Center, ScrollArea, Stack, Text } from "@mantine/core";
-import { useStickToBottom } from "use-stick-to-bottom";
 import { DisplayMessage } from "../utils/buildDisplayMessages";
-import MessageBubble from "./MessageBubble";
-import { OnToolApprovalResolved } from "./ToolApprovalCard";
+import ChatMessageList from "./ChatMessageList";
+import EmptyChat from "./EmptyChat";
+import { OnAskForChanges, OnToolApprovalResolved } from "./ToolApprovalCard";
 
 interface ChatMessagesProps {
+	/** The chat `messages` belong to; another one opens at its end. */
 	chatId: string | null;
 	messages: DisplayMessage[];
 	onToolApprovalResolved?: OnToolApprovalResolved;
+	onAskForChanges?: OnAskForChanges;
+	/** Whether the AI is still replying, and may make more calls. */
+	isBusy?: boolean;
 	/** Branches the chat at a message into a new chat; omitted while messages aren't all saved yet. */
 	onBranchMessage?: (messageId: string) => void;
+	/** Sends one of the prompts an empty chat offers. */
+	onAsk: (prompt: string) => void;
 }
 
 function ChatMessages({
 	chatId,
 	messages,
-	onToolApprovalResolved,
-	onBranchMessage,
+	onAsk,
+	...listProps
 }: ChatMessagesProps) {
-	const { scrollRef, contentRef, scrollToBottom } = useStickToBottom({
-		initial: "instant",
-		resize: "instant",
-	});
-
-	// Switching chats always jumps to the bottom, even if the previous chat
-	// had been scrolled up and left un-pinned.
-	useEffect(() => {
-		void scrollToBottom({ animation: "instant" });
-	}, [chatId, scrollToBottom]);
-
 	if (messages.length === 0) {
-		return (
-			<Center style={{ flex: 1, minHeight: 0 }} px="md">
-				<Text size="sm" c="dimmed" ta="center">
-					Ask a question to start a conversation.
-				</Text>
-			</Center>
-		);
+		return <EmptyChat disabled={listProps.isBusy} onAsk={onAsk} />;
 	}
 
-	return (
-		<ScrollArea
-			viewportRef={scrollRef}
-			offsetScrollbars
-			style={{ flex: 1 }}>
-			<Stack ref={contentRef} gap="sm">
-				{messages.map(message => (
-					<MessageBubble
-						key={message.id}
-						id={message.id}
-						content={message.content}
-						toolName={message.toolName}
-						isStreaming={message.isStreaming}
-						contextSnippets={message.contextSnippets}
-						toolLocation={message.toolLocation}
-						approval={message.approval}
-						onToolApprovalResolved={onToolApprovalResolved}
-						onBranch={
-							onBranchMessage &&
-							(() => onBranchMessage(message.id))
-						}
-					/>
-				))}
-			</Stack>
-		</ScrollArea>
-	);
+	return <ChatMessageList key={chatId} messages={messages} {...listProps} />;
 }
 
 export default ChatMessages;

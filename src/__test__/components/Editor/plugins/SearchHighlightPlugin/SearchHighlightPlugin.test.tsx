@@ -1,3 +1,5 @@
+import { ANSWER_HIDDEN_ATTRIBUTE } from "../../../../../components/Editor/plugins/ClozePlugin/ClozeTokenNode";
+import { markdownToLexicalJson } from "../../../../../components/Editor/lexicalJsonConversion";
 import { act } from "@testing-library/react";
 import { createDOMRange } from "@lexical/selection";
 import { describe, expect, it, vi } from "vitest";
@@ -145,4 +147,48 @@ describe("SearchHighlightPlugin", () => {
 			secondRange,
 		]);
 	});
+
+	it.each([
+		{ query: "city", found: ["city"] },
+		{ query: "CI", found: ["ci"] },
+		{ query: "town", found: ["town"] },
+		{ query: "Paris", found: [] },
+		{ query: "atown", found: [] },
+	])(
+		"Should highlight $found when '$query' is searched while the clozes are asked",
+		async ({ query, found }) => {
+			// Arrange
+
+			const onMatches = vi.fn();
+			const content = markdownToLexicalJson(
+				"In {{Paris::the city}} a{{Rome::town}}",
+			);
+
+			// Act
+
+			renderWithProviders(
+				<SearchHighlightRegistryContext value={searchHighlightRegistry}>
+					<div {...{ [ANSWER_HIDDEN_ATTRIBUTE]: true }}>
+						<Editor initialContent={content}>
+							<ClozeSyntaxPlugin answerHidden />
+							<SearchHighlightPlugin
+								editorKey="split"
+								query={query}
+								caseSensitive={false}
+								currentMatchLocalIndex={null}
+								onMatches={onMatches}
+							/>
+						</Editor>
+					</div>
+				</SearchHighlightRegistryContext>,
+			);
+			await act(async () => {});
+
+			// Assert
+
+			const ranges = searchHighlightRegistry.getRanges("split") ?? [];
+			expect(onMatches).toHaveBeenLastCalledWith("split", found.length);
+			expect(ranges.map(range => range?.toString())).toEqual(found);
+		},
+	);
 });

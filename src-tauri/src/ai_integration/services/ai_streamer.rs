@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use rig::ErrorReport;
 use serde::Serialize;
 use thiserror::Error;
 use uuid::Uuid;
@@ -13,7 +12,6 @@ use crate::{
         entities::message::{ToolCallContent, ToolResultContent},
         services::agent_provider::AgentProviderError,
         services::ai_client_provider::AiClientProviderError,
-        services::chat_creator::ChatCreatorError,
         services::tool_approval_resolver::ToolApprovalResolverError,
     },
     common::repository_error::RepositoryError,
@@ -66,45 +64,16 @@ pub type OnEventCallback =
 pub enum AiStreamerError {
     #[error(transparent)]
     Repository(#[from] RepositoryError),
-    #[error("HTTP {status}: {message}")]
-    ProviderHttpError { status: u16, message: String },
-    #[error("{0}")]
-    ProviderError(String),
     #[error(transparent)]
     AiClientProvider(#[from] AiClientProviderError),
     #[error(transparent)]
     OnEventCallback(#[from] OnEventCallbackError),
-    #[error(transparent)]
-    ChatCreator(#[from] ChatCreatorError),
     #[error(transparent)]
     AgentProvider(#[from] AgentProviderError),
     #[error(transparent)]
     TransactionManager(#[from] TransactionManagerError),
     #[error(transparent)]
     ToolApprovalResolver(#[from] ToolApprovalResolverError),
-}
-
-impl From<ErrorReport> for AiStreamerError {
-    fn from(report: ErrorReport) -> Self {
-        match provider_failure(&report) {
-            (Some(status), message) => AiStreamerError::ProviderHttpError { status, message },
-            (None, message) => AiStreamerError::ProviderError(message),
-        }
-    }
-}
-
-/// A failed provider call's HTTP status and the provider's own message, e.g. OpenAI's `error.message`.
-pub fn provider_failure(report: &ErrorReport) -> (Option<u16>, String) {
-    let body = report
-        .provider_response
-        .as_ref()
-        .map(|response| &response.body);
-    let message = body
-        .and_then(|body| serde_json::from_str::<serde_json::Value>(body).ok())
-        .and_then(|value| value["error"]["message"].as_str().map(String::from))
-        .or_else(|| body.filter(|body| !body.is_empty()).cloned())
-        .unwrap_or_else(|| report.message.clone());
-    (report.http_status, message)
 }
 
 #[async_trait]

@@ -7,3 +7,5 @@ export const selectPendingAiPrompt = (state: RootState) =>
 
 export const selectPendingAiPromptElementId = (state: RootState) =>
 	state.ai.pendingPromptElementId;
+
+export const selectAiViewedBlocks = (state: RootState) => state.ai.viewedBlocks;

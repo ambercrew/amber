@@ -3,6 +3,8 @@ mod block_extractor;
 mod block_range;
 mod heading_extractor;
 mod highlight_locator;
+mod images;
+mod markdown;
 mod plain_text;
 mod source_detacher;
 mod top_level_blocks;
@@ -13,7 +15,7 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::elements::utils::lexical_json::document;
+use crate::elements::utils::lexical_json::{children_of, document};
 use crate::elements::value_objects::learning_asset_block::LearningAssetBlock;
 use crate::elements::value_objects::learning_asset_heading::LearningAssetHeading;
 use anchor_locator::find_anchor_block;
@@ -21,6 +23,9 @@ use block_extractor::extract_blocks;
 use block_range::blocks_in_range;
 use heading_extractor::extract_headings;
 use highlight_locator::find_highlight_block;
+pub(crate) use images::without_image_numbers;
+use images::{images_in, number_images, place_images};
+use markdown::{block_markdowns, blocks_markdown};
 /// For a node within a document, as when taking blocks out of one.
 pub(crate) use plain_text::is_blank_node;
 use plain_text::{node_plain_text, node_plain_text_hiding_clozes};
@@ -69,6 +74,59 @@ impl LexicalDocument {
         self.parse()
             .map(|root| node_plain_text(&root))
             .unwrap_or_default()
+    }
+
+    /// Its content as Markdown with TeX math, for the AI to read; images read as `[image]`.
+    pub fn markdown(&self) -> String {
+        self.parse()
+            .map(|root| blocks_markdown(&root["root"]))
+            .unwrap_or_default()
+    }
+
+    /// Each top-level block as Markdown, blank for one that shows nothing.
+    pub fn block_markdowns(&self) -> Vec<String> {
+        self.parse()
+            .map(|root| block_markdowns(&root["root"]))
+            .unwrap_or_default()
+    }
+
+    /// Its image nodes, in order.
+    pub fn images(&self) -> Vec<Value> {
+        self.parse()
+            .map(|root| images_in(&root["root"]))
+            .unwrap_or_default()
+    }
+
+    /// A copy with each image as the text `[image 1]`, numbered on from `count`.
+    pub fn numbering_images(&self, count: &mut usize) -> Self {
+        self.map_root(|root| number_images(root, count))
+    }
+
+    /// A copy with each `[image 1]`, or `[image]`, as the image `image_for` gives for its number, if any.
+    pub fn placing_images(
+        &self,
+        mut image_for: impl FnMut(Option<usize>) -> Option<Value>,
+    ) -> Self {
+        self.map_root(|root| place_images(root, &mut image_for))
+    }
+
+    /// A copy with its root changed; the same when it isn't JSON.
+    fn map_root(&self, change: impl FnOnce(&mut Value)) -> Self {
+        let Some(mut document) = self.parse() else {
+            return self.clone();
+        };
+        change(&mut document["root"]);
+        Self(document.to_string())
+    }
+
+    /// This document's blocks, then `other`'s.
+    pub fn followed_by(&self, other: &LexicalDocument) -> Self {
+        let blocks = [self, other]
+            .into_iter()
+            .filter_map(LexicalDocument::parse)
+            .flat_map(|root| children_of(&root["root"]).to_vec())
+            .collect();
+        Self::from_blocks(blocks)
     }
 
     /// Its text with each hidden cloze as `placeholder`.

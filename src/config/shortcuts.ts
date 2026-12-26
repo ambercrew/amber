@@ -11,6 +11,8 @@ export const SHOW_SHORTCUTS_SHORTCUT = "F1";
 export const SYNC_SHORTCUT = "mod+S";
 
 // Navigation
+export const GO_HOME_SHORTCUT = "alt+H";
+export const GO_TO_BROWSER_SHORTCUT = "alt+B";
 export const GO_BACK_SHORTCUT = "alt+ArrowLeft";
 export const GO_FORWARD_SHORTCUT = "alt+ArrowRight";
 export const NEXT_TREE_ELEMENT_SHORTCUT = "alt+ArrowDown";
@@ -43,6 +45,10 @@ export const GO_TO_MARK_2_SHORTCUT = "alt+2";
 export const GO_TO_MARK_3_SHORTCUT = "alt+3";
 export const OPEN_PRIORITY_SHORTCUT = "mod+shift+P";
 export const OPEN_DUE_DATE_SHORTCUT = "mod+shift+D";
+
+// Browser
+export const SELECT_ALL_RESULTS_SHORTCUT = "mod+A";
+export const CLEAR_SELECTION_SHORTCUT = "Escape";
 
 // Study session
 export const TOGGLE_STUDY_SESSION_SHORTCUT = "mod+shift+L";
@@ -108,8 +114,9 @@ export const EDITOR_RESERVED_SHORTCUTS = [
 	"mod+V",
 ];
 
-// Reserved keys reused by full-screen modals, where Lexical never has focus to receive them.
-export const MODAL_REUSED_EDITOR_SHORTCUTS = [
+// Reserved keys reused where no Lexical editor has the focus to receive them: full-screen modals and the Browser.
+export const REUSED_EDITOR_SHORTCUTS = [
 	OCCLUSION_UNDO_SHORTCUT,
 	OCCLUSION_REDO_SHORTCUT,
+	SELECT_ALL_RESULTS_SHORTCUT,
 ];

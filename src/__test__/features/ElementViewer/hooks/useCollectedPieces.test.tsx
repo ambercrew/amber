@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import { addListener } from "@reduxjs/toolkit";
-import { Notifications } from "@mantine/notifications";
+import { Notifications, notifications } from "@mantine/notifications";
 import userEvent from "@testing-library/user-event";
 import { useCollectedPieces } from "../../../../features/ElementViewer/hooks/useCollectedPieces";
 import {
@@ -9,9 +9,12 @@ import {
 } from "../../../test-utils/renderWithProviders";
 import { paths } from "../../../../paths";
 import { createExtractAction } from "../../../../stores/elements/elementsActions";
+import { trashElementAction } from "../../../../stores/trash/trashActions";
 import { runReadingCommand } from "../../../../commands/readingCommands";
 import {
 	collectedPiecesCommitted,
+	collectionClosed,
+	highlightRemovalReadyChanged,
 	pieceCollected,
 } from "../../../../stores/collectedPieces/collectedPiecesReducer";
 import {
@@ -22,11 +25,13 @@ import { loadPendingSourceEdits } from "../../../../features/ElementViewer/utils
 import { loadCollectedPieces } from "../../../../features/ElementViewer/utils/collectedPiecesStorage";
 import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
 import { setupStore } from "../../../../stores/store";
+import { useRemoveHighlightsCommand } from "../../../../features/ElementViewer/hooks/useRemoveHighlightsCommand";
 import { CollectedPiece } from "../../../../types/elements/collectedPiece";
 import { ElementId } from "../../../../types/elements/elementId";
 import { CreateExtractDto } from "../../../../types/elements/createExtractDto";
 
 vi.mock(import("../../../../stores/elements/elementsActions"));
+vi.mock(import("../../../../stores/trash/trashActions"));
 
 const ELEMENT_ID: ElementId = { type: "learningAsset", id: "asset-1" };
 const OTHER_ID: ElementId = { type: "learningAsset", id: "asset-2" };
@@ -58,6 +63,7 @@ const PDF_PIECE: CollectedPiece = {
 
 function Host({ elementId = ELEMENT_ID }: { elementId?: ElementId }) {
 	useCollectedPieces(elementId);
+	useRemoveHighlightsCommand(elementId.id, () => {});
 	return null;
 }
 
@@ -86,7 +92,11 @@ function createdDto(): CreateExtractDto {
 
 describe("useCollectedPieces", () => {
 	beforeEach(() => localStorage.clear());
-	afterEach(() => vi.mocked(createExtractAction).mockReset());
+	afterEach(() => {
+		vi.mocked(createExtractAction).mockReset();
+		// Kept by Mantine across tests otherwise.
+		act(() => void notifications.clean());
+	});
 
 	it("Should make one extract from every piece with the PDF pieces' highlights when asked to create it", async () => {
 		// Arrange
@@ -167,6 +177,153 @@ describe("useCollectedPieces", () => {
 		);
 	});
 
+	it("Should trash the extract, remove its highlights and bring the pieces back when its creation is undone", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(trashElementAction).mockReturnValue(() =>
+			Promise.resolve(true),
+		);
+		const { store } = renderHost();
+		const commands = vi.fn();
+		store.dispatch(
+			addListener({
+				actionCreator: runReadingCommand,
+				effect: ({ payload }) => void commands(payload),
+			}),
+		);
+		await act(async () => {
+			store.dispatch(
+				runReadingCommand({ type: "create-collected-extract" }),
+			);
+		});
+
+		// Act
+
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+		// Assert
+
+		const { id } = createdDto();
+		expect(trashElementAction).toHaveBeenCalledExactlyOnceWith({
+			type: "extract",
+			id,
+		});
+		expect(commands).toHaveBeenLastCalledWith({
+			type: "remove-highlights",
+			highlightIds: [id],
+			trashed: [{ type: "extract", id }],
+		});
+		expect(
+			selectCollectedPieces(store.getState()).map(piece => piece.id),
+		).toEqual(["text-piece", "pdf-piece"]);
+	});
+
+	it("Should save the returned pieces when the element was left before the extract was trashed", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		let finishTrashing!: (trashed: boolean) => void;
+		vi.mocked(trashElementAction).mockReturnValue(
+			() => new Promise(resolve => (finishTrashing = resolve)),
+		);
+		const { store, unmount } = renderHost();
+		await act(async () => {
+			store.dispatch(
+				runReadingCommand({ type: "create-collected-extract" }),
+			);
+		});
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+		unmount();
+
+		// Act
+
+		await act(async () => finishTrashing(true));
+
+		// Assert
+
+		// The one a restart brings back: images and unsaved state aside, only local storage outlives it.
+		expect(loadCollectedPieces(ELEMENT_ID).map(({ id }) => id)).toEqual([
+			"text-piece",
+			"pdf-piece",
+		]);
+	});
+
+	it("Should keep the highlights and pieces as they are when Undo can't trash the extract", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(trashElementAction).mockReturnValue(() =>
+			Promise.resolve(false),
+		);
+		const { store } = renderHost();
+		await act(async () => {
+			store.dispatch(
+				runReadingCommand({ type: "create-collected-extract" }),
+			);
+		});
+		const commands = vi.fn();
+		store.dispatch(
+			addListener({
+				actionCreator: runReadingCommand,
+				effect: ({ payload }) => void commands(payload),
+			}),
+		);
+
+		// Act
+
+		await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+		// Assert
+
+		expect(commands).not.toHaveBeenCalled();
+		expect(selectCollectedPieces(store.getState())).toEqual([]);
+	});
+
+	it("Should offer Undo only once the view can remove highlights when the extract was made", async () => {
+		// Arrange
+
+		const { store } = renderHost();
+		act(() => void store.dispatch(highlightRemovalReadyChanged(false)));
+		await act(async () => {
+			store.dispatch(
+				runReadingCommand({ type: "create-collected-extract" }),
+			);
+		});
+		await screen.findByRole("button", { name: "Open" });
+		const offeredEarly = screen.queryByRole("button", { name: "Undo" });
+
+		// Act
+
+		act(() => void store.dispatch(highlightRemovalReadyChanged(true)));
+
+		// Assert
+
+		expect(offeredEarly).toBeNull();
+		expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+	});
+
+	it("Should offer only Open when the element the extract was made from has been left", async () => {
+		// Arrange
+
+		const { store } = renderHost();
+		await act(async () => {
+			store.dispatch(
+				runReadingCommand({ type: "create-collected-extract" }),
+			);
+		});
+		await screen.findByRole("button", { name: "Undo" });
+
+		// Act
+
+		act(() => void store.dispatch(collectionClosed()));
+
+		// Assert
+
+		expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Open" })).toBeVisible();
+	});
+
 	it("Should keep the pieces when the extract can't be created", async () => {
 		// Arrange
 
@@ -223,7 +380,7 @@ describe("useCollectedPieces", () => {
 			);
 		});
 		expect(
-			await screen.findByRole("button", { name: "Undo" }),
+			await screen.findByText("2 pieces discarded"),
 		).toBeInTheDocument();
 
 		// Act
@@ -233,7 +390,7 @@ describe("useCollectedPieces", () => {
 		// Assert
 
 		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Undo" })).toBeNull(),
+			expect(screen.queryByText("2 pieces discarded")).toBeNull(),
 		);
 		expect(selectCollectedPieces(store.getState())).toEqual([]);
 	});

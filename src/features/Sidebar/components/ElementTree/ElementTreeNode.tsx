@@ -13,11 +13,13 @@ import ElementNodeIcon from "../../../../components/ElementNodeIcon/ElementNodeI
 import { ElementNodeProps } from "../../utils/elementTreeUtils";
 import ElementTreeMenuItems from "./ElementTreeMenuItems";
 import RenameElementForm from "./RenameElementForm";
-import AppTooltip from "../../../../components/AppTooltip/AppTooltip";
+import HoverTooltip from "../../../../components/AppTooltip/HoverTooltip";
 import { indentedRowStyle } from "../../../../components/VirtualTree/indentedRowStyle";
 import DisclosureCaret from "../../../../components/DisclosureCaret/DisclosureCaret";
 
 const ICON_SIZE = 18;
+/** An `ActionIcon`'s, kept free in rows without one so that hovering moves nothing. */
+const MENU_BUTTON_SIZE = "var(--ai-size-md, 1.75rem)";
 
 interface ElementTreeNodeProps {
 	payload: RenderTreeNodePayload;
@@ -57,7 +59,6 @@ function ElementTreeNode({
 	const id = node.value;
 	const label = typeof node.label === "string" ? node.label : node.value;
 	const [isHovered, setIsHovered] = useState(false);
-	const labelRef = useRef<HTMLDivElement>(null);
 	// Only controls the menu with three dots.
 	const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -147,9 +148,8 @@ function ElementTreeNode({
 					onClose={onRenameClose}
 				/>
 			) : (
-				<>
+				<HoverTooltip label={label}>
 					<Highlight
-						ref={labelRef}
 						// Only the name: a double click on the row's buttons shouldn't rename it.
 						onDoubleClick={onRenameClick}
 						highlight={search}
@@ -158,11 +158,7 @@ function ElementTreeNode({
 						aria-label={label}>
 						{label}
 					</Highlight>
-					{/* Mounted beside the name, and only on the hovered row: one per row made scrolling slow. */}
-					{isHovered && (
-						<AppTooltip label={label} target={labelRef} />
-					)}
-				</>
+				</HoverTooltip>
 			)}
 			{coarsePointer && countBadge}
 			{/* The badge and the menu button share one cell, so hovering swaps them without moving anything. */}
@@ -184,49 +180,52 @@ function ElementTreeNode({
 					</Box>
 				)}
 				{/* Flex, not block: a block wrapper adds line-box space below the button, so it sat high. */}
-				<Box display="flex" style={{ gridArea: "1 / 1" }}>
-					{/* Opens leftwards from the row's right edge, so it never starts past the screen. */}
-					<Menu
-						withinPortal
-						position="bottom-end"
-						onOpen={() => setIsMenuOpen(true)}
-						onClose={() => setIsMenuOpen(false)}
-						shadow="lg">
-						<Menu.Target>
-							<ActionIcon
-								variant="subtle"
-								aria-label="Open actions menu"
-								// Only the focused row's, so Tab goes from a row to its menu and then out of the tree.
-								tabIndex={hasFocus ? 0 : -1}
-								style={{
-									visibility: showMenuButton
-										? "visible"
-										: "hidden",
-								}}
-								// Space would otherwise reach the row, which expands on it instead of opening the menu.
-								onKeyDown={e => {
-									if (e.code === "Space") e.stopPropagation();
-								}}
-								onClick={e => e.stopPropagation()}>
-								<MoreActionsIcon
-									size={ICON_SIZE}
-									weight="bold"
-								/>
-							</ActionIcon>
-						</Menu.Target>
-						{/* React events bubble out of the portal into the row: clicks would select the element
+				{/* Its menu opens leftwards from the row's right edge, so it never starts past the screen. */}
+				<Box
+					display="flex"
+					miw={MENU_BUTTON_SIZE}
+					mih={MENU_BUTTON_SIZE}
+					style={{ gridArea: "1 / 1" }}>
+					{/* Mounted only while shown: one per row made scrolling slow. */}
+					{showMenuButton && (
+						<Menu
+							withinPortal
+							position="bottom-end"
+							onOpen={() => setIsMenuOpen(true)}
+							onClose={() => setIsMenuOpen(false)}
+							shadow="lg">
+							<Menu.Target>
+								<ActionIcon
+									variant="subtle"
+									aria-label="Open actions menu"
+									// Only the focused row's, so Tab goes from a row to its menu and then out of the tree.
+									tabIndex={hasFocus ? 0 : -1}
+									// Space would otherwise reach the row, which expands on it instead of opening the menu.
+									onKeyDown={e => {
+										if (e.code === "Space")
+											e.stopPropagation();
+									}}
+									onClick={e => e.stopPropagation()}>
+									<MoreActionsIcon
+										size={ICON_SIZE}
+										weight="bold"
+									/>
+								</ActionIcon>
+							</Menu.Target>
+							{/* React events bubble out of the portal into the row: clicks would select the element
 					    (closing the sidebar on mobile) and arrow keys would move through the tree. */}
-						<Menu.Dropdown
-							onClick={e => e.stopPropagation()}
-							onKeyDown={e => e.stopPropagation()}>
-							<ElementTreeMenuItems
-								elementId={{ type, id }}
-								onRenameClick={onRenameClick}
-								onTrashClick={onTrashClick}
-								onAfterCreate={onAfterCreate}
-							/>
-						</Menu.Dropdown>
-					</Menu>
+							<Menu.Dropdown
+								onClick={e => e.stopPropagation()}
+								onKeyDown={e => e.stopPropagation()}>
+								<ElementTreeMenuItems
+									elementId={{ type, id }}
+									onRenameClick={onRenameClick}
+									onTrashClick={onTrashClick}
+									onAfterCreate={onAfterCreate}
+								/>
+							</Menu.Dropdown>
+						</Menu>
+					)}
 				</Box>
 			</Box>
 		</Group>

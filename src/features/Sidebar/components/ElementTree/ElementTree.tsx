@@ -5,7 +5,6 @@ import {
 	Stack,
 	TextInput,
 } from "@mantine/core";
-import { SearchIcon } from "../../../../config/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { MoveElementDto } from "../../../../api/elements/api/elementsApi";
@@ -188,8 +187,7 @@ function ElementTree({ state }: ElementTreeProps) {
 	return (
 		<Stack gap="xs" ref={containerRef}>
 			<TextInput
-				placeholder="Search..."
-				leftSection={<SearchIcon size={16} />}
+				placeholder="Filter elements..."
 				value={search}
 				onChange={e => handleSearchChange(e.currentTarget.value)}
 			/>

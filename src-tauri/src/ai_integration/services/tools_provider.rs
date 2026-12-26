@@ -18,7 +18,14 @@ pub enum ToolsProviderError {
 #[async_trait]
 pub trait ToolsProvider: Send + Sync {
     /// Captures what the tools need from the conversation, so they can be built again later.
-    fn capture_context(&self, chat_id: Uuid, element_id: Option<ElementId>) -> Value;
+    async fn capture_context(
+        &self,
+        chat_id: Uuid,
+        element_id: Option<ElementId>,
+    ) -> Result<Value, ToolsProviderError>;
+
+    /// The element that was open when `context` was captured, unless it was deleted since.
+    async fn open_element(&self, context: &Value) -> Result<Option<ElementId>, ToolsProviderError>;
 
     /// Builds every tool from a captured context; the agent keeps those applicable to its chat.
     async fn get_tools(&self, context: &Value) -> Result<AppTools, ToolsProviderError>;

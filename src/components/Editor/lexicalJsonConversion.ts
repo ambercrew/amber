@@ -24,6 +24,7 @@ import {
 	CodeHighlightExtension,
 	stripCodeThemes,
 } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
+import { prepareCodeBlocks } from "./plugins/CodePlugin/codeBlocks";
 import {
 	$liftAnchorsToBlocks,
 	anchorImportConversions,
@@ -112,8 +113,10 @@ export function domToLexicalJson(dom: Document | ParentNode): string {
 
 /** Converts Markdown (TeX math included) into serialized Lexical editor state JSON. */
 export function markdownToLexicalJson(markdown: string): string {
-	const html = markdownToHtml(markdown);
-	return htmlToLexicalJson(sanitizeHtml(html));
+	const html = sanitizeHtml(markdownToHtml(markdown));
+	const doc = new DOMParser().parseFromString(html, "text/html");
+	prepareCodeBlocks(doc);
+	return domToLexicalJson(doc);
 }
 
 /**

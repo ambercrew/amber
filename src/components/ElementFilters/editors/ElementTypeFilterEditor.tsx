@@ -1,4 +1,4 @@
-import { ElementTypeFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementTypeFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { elementTypeOptions } from "../../../utils/elementTypeOptions";
 import SelectFilterEditor from "./SelectFilterEditor";
 

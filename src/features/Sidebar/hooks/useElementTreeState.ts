@@ -5,6 +5,10 @@ import {
 	ELEMENT_CREATED_EVENT,
 	ElementCreatedEventDto,
 } from "../../../api/elements/events/elementCreatedEvent";
+import {
+	ELEMENTS_TRASHED_EVENT,
+	ElementsTrashedEventDto,
+} from "../../../api/trash/events/elementsTrashedEvent";
 import { useAppHotkeys } from "../../../commands/useAppHotkeys";
 import {
 	NEXT_TREE_ELEMENT_SHORTCUT,
@@ -82,6 +86,17 @@ export function useElementTreeState(tree: NodeDto[]) {
 			CREATED_BATCH_DELAY_MS,
 		);
 	});
+
+	// One trashed at once, by undoing the edit that made it, would otherwise be added after its removal.
+	useTauriEvent<ElementsTrashedEventDto>(
+		ELEMENTS_TRASHED_EVENT,
+		({ elementIds }) => {
+			const trashed = new Set(elementIds.map(({ id }) => id));
+			createdBatch.current = createdBatch.current.filter(
+				({ element }) => !trashed.has(element.elementId.id),
+			);
+		},
+	);
 
 	useEffect(
 		() => () => {

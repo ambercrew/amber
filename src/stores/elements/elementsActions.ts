@@ -5,6 +5,7 @@ import {
 	createLearningAsset,
 	elementExists,
 	getElementById,
+	getElementDetails,
 	getElementMeta,
 	getElementTree,
 	moveElement,
@@ -23,6 +24,7 @@ import { findTreeNode } from "../../utils/elementTree";
 import errorToString from "../../utils/errorToString";
 import { AppDispatch, RootState } from "../store";
 import { loadElementDetailsAction } from "../elementDetails/elementDetailsActions";
+import { setElementDetails } from "../elementDetails/elementDetailsReducer";
 import { resetStaleStudyScopeAction } from "../study/studyScopeActions";
 import { bumpElementRefreshCount } from "../sync/syncReducer";
 import {
@@ -47,13 +49,15 @@ export function loadCurrentElementAction(
 	return async (dispatch: AppDispatch): Promise<boolean> => {
 		const exists = await elementExists(elementId);
 		if (!exists) return false;
-		await Promise.all([
+		const [details] = await Promise.all([
+			getElementDetails(elementId),
 			getElementById(elementId).then(element => {
 				dispatch(setCurrentElement(element));
 				onShown?.();
 			}),
-			dispatch(loadElementDetailsAction(elementId)),
 		]);
+		// Only once it shows, or the element still on screen would lose its own (and its recall boxes).
+		dispatch(setElementDetails({ elementId, details }));
 		return true;
 	};
 }

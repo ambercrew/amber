@@ -97,6 +97,30 @@ describe("useReadingAnchors", () => {
 		expect(anchor).toEqual({ split: 2, block: 1 });
 	});
 
+	it("Should tell the first and last block on screen when they're in different splits", () => {
+		// Arrange
+
+		const belowViewport = {
+			top: VIEWPORT_BOTTOM_IN_PX + 10,
+			bottom: VIEWPORT_BOTTOM_IN_PX + 100,
+		};
+		const { result } = renderAnchors(
+			makeRoot([ABOVE_VIEWPORT, IN_VIEWPORT]),
+			makeRoot([IN_VIEWPORT, IN_VIEWPORT, belowViewport]),
+		);
+
+		// Act
+
+		const viewed = result.current.visibleBlocks();
+
+		// Assert
+
+		expect(viewed).toEqual({
+			first: { split: 2, block: 1 },
+			last: { split: 3, block: 1 },
+		});
+	});
+
 	it("Should resolve to the next split's first block when the header covers the rest of the top split", () => {
 		// Arrange
 

@@ -113,3 +113,24 @@ export function newTreeNode(meta: MetaNodeDto): NodeDto {
 		children: { folders: [], learningAssets: [], extracts: [], cards: [] },
 	};
 }
+
+/** The names of what each of `ids` is under, outermost first; those not in the tree are left out. */
+export function ancestorNames(
+	nodes: NodeDto[],
+	ids: ReadonlySet<string>,
+): Map<string, string[]> {
+	const found = new Map<string, string[]>();
+	const path: string[] = [];
+	function visit(list: NodeDto[]) {
+		for (const { meta, children } of list) {
+			if (found.size === ids.size) return;
+			if (ids.has(meta.elementId.id))
+				found.set(meta.elementId.id, [...path]);
+			path.push(meta.name);
+			for (const group of CHILD_GROUPS) visit(children[group]);
+			path.pop();
+		}
+	}
+	visit(nodes);
+	return found;
+}

@@ -8,7 +8,6 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::ai_integration::entities::message::Message;
-use crate::ai_integration::prompts::CLEAR_LEECH_DESCRIPTION;
 use crate::ai_integration::tools::app_tool::AppTool;
 use crate::ai_integration::tools::element_reference::element_reference;
 use crate::common::event_manager::EventManager;
@@ -17,6 +16,12 @@ use crate::elements::events::card_changed_event::emit_card_changed;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::services::learning_asset_scheduling_service::LearningAssetSchedulingError;
 use crate::study::services::leech_service::LeechService;
+
+const DESCRIPTION: &str = "\
+Clears the leech flag of the card the user has open: removes its `leech` tag and, if it's \
+suspended, resumes reviewing it. It leaves the card's text and review history as they are. Use \
+this when the user asks for it, and right after rewriting a leech, as rewriting a card doesn't \
+clear it; the user approves the call.";
 
 /// Takes nothing; the tool always acts on the card the chat was opened on.
 #[derive(Deserialize, Debug, Clone, Default, Serialize, schemars::JsonSchema)]
@@ -70,7 +75,7 @@ impl Tool for ClearLeech {
     type Output = ClearLeechOutput;
 
     fn description(&self) -> String {
-        CLEAR_LEECH_DESCRIPTION.to_string()
+        DESCRIPTION.to_string()
     }
 
     fn parameters(&self) -> Value {

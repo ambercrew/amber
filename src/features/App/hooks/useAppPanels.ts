@@ -6,7 +6,9 @@ import { useCloseSidebarOnSmallScreenNavigation } from "../../../hooks/useCloseS
 import useBackButtonPress from "../../../hooks/useBackButtonPress";
 import { BackButtonPriority } from "../../../managers/backButtonManager";
 
-const PANEL_MIN = 160;
+const SIDEBAR_MIN = 160;
+// Room for the AI chat's input, and more than its end of the title bar holds.
+const ASIDE_MIN = 240;
 // Dragging a panel narrower than this collapses it.
 const PANEL_COLLAPSE_AT = 120;
 
@@ -23,13 +25,13 @@ export function useAppPanels() {
 	>({});
 	const resize = useAppShellResize({
 		navbar: {
-			min: PANEL_MIN,
+			min: SIDEBAR_MIN,
 			max: viewportWidth ? viewportWidth * 0.4 : undefined,
 			collapseThreshold: PANEL_COLLAPSE_AT,
 			label: "Resize sidebar",
 		},
 		aside: {
-			min: PANEL_MIN,
+			min: ASIDE_MIN,
 			max: viewportWidth ? viewportWidth * 0.35 : undefined,
 			collapseThreshold: PANEL_COLLAPSE_AT,
 			label: "Resize side panel",
@@ -70,11 +72,22 @@ export function useAppPanels() {
 		BackButtonPriority.Low,
 	);
 
+	// On a small screen one panel would hide the other, so showing one closes the other.
+	const showSidebar = (shown: boolean) => {
+		setSidebarExpanded(shown);
+		if (shown && isSmallScreen) setAsideExpanded(false);
+	};
+	const showAside = (shown: boolean) => {
+		setAsideExpanded(shown);
+		if (shown && isSmallScreen) setSidebarExpanded(false);
+	};
+
 	return {
 		resize,
+		panelsCoverPage: isSmallScreen,
 		sidebarExpanded,
-		setSidebarExpanded,
+		showSidebar,
 		asideExpanded,
-		setAsideExpanded,
+		showAside,
 	};
 }

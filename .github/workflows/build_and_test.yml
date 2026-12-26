@@ -16,20 +16,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf protobuf-compiler
-          cargo install sqlx-cli
-      - name: Build Rust Project
-        run: |
-          cd src-tauri
-          cargo build --features wry
-
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf protobuf-compiler
+      - name: Build Rust Project
+        run: |
+          cd src-tauri
+          cargo build --features wry
 
       - name: Run Rust Tests
         run: |

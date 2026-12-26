@@ -19,6 +19,7 @@ import {
 } from "./appReducer";
 import { saveVirtualKeyboardSuppressed } from "./virtualKeyboardStorage";
 import { loadElementTree } from "../elements/elementsActions";
+import { resetElementsBrowser } from "../elementsBrowser/elementsBrowserActions";
 import { setCurrentElement } from "../elements/elementsReducer";
 
 export function initialLoadApplicationState() {
@@ -95,6 +96,7 @@ async function loadAppState(
 		// The previously open element may not exist in the reloaded state
 		// (e.g. after switching database directories), so clear it.
 		dispatch(setCurrentElement(null));
+		dispatch(resetElementsBrowser());
 		await navigate(paths.root());
 	}
 

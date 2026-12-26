@@ -26,17 +26,24 @@ export function loadTrash() {
 	};
 }
 
+/** Resolves to whether the element was trashed, even if the trash can't be reloaded after; a failure is reported as a trash error. */
 export function trashElementAction(elementId: ElementId) {
 	return async (dispatch: AppDispatch) => {
 		dispatch(setTrashLoading());
 		try {
 			await trashElement(elementId);
-			dispatch(removeTreeNode(elementId.id));
-			dispatch(resetStaleStudyScopeAction());
+		} catch (error) {
+			dispatch(setTrashError(errorToString(error)));
+			return false;
+		}
+		dispatch(removeTreeNode(elementId.id));
+		dispatch(resetStaleStudyScopeAction());
+		try {
 			dispatch(setTrash(await getTrash()));
 		} catch (error) {
 			dispatch(setTrashError(errorToString(error)));
 		}
+		return true;
 	};
 }
 
@@ -67,12 +74,17 @@ function forgetSplitHeights(elementIds: ElementId[]) {
 }
 
 /** Restoring and deleting can change what the element tree shows, so both are
- * reloaded together. */
+ * reloaded together. Resolves to whether the operation succeeded, even if reloading failed. */
 function withTrashRefresh(operation: () => Promise<void>) {
 	return async (dispatch: AppDispatch, getState: () => RootState) => {
 		dispatch(setTrashLoading());
 		try {
 			await operation();
+		} catch (error) {
+			dispatch(setTrashError(errorToString(error)));
+			return false;
+		}
+		try {
 			const [tree, trash] = await Promise.all([
 				fetchLatestTree(getState),
 				getTrash(),
@@ -83,5 +95,6 @@ function withTrashRefresh(operation: () => Promise<void>) {
 		} catch (error) {
 			dispatch(setTrashError(errorToString(error)));
 		}
+		return true;
 	};
 }

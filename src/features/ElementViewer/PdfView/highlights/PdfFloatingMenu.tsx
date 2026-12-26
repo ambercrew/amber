@@ -20,6 +20,7 @@ import {
 } from "../../../../stores/collectedPieces/collectedPiecesReducer";
 import { selectCollectedPiecesOf } from "../../../../stores/collectedPieces/collectedPiecesSelectors";
 import CollectedPiecesStrip from "../../components/CollectedPiecesStrip";
+import { useElementCreatedNotification } from "../../hooks/useElementCreatedNotification";
 import { piecePreview } from "../../utils/collectedPieces";
 import { saveCollectedPieces } from "../../utils/collectedPiecesStorage";
 import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
@@ -106,6 +107,7 @@ export default function PdfFloatingMenu({
 	const dispatch = useAppDispatch();
 	const store = useStore<RootState>();
 	const navigate = useNavigate();
+	const notifyCreated = useElementCreatedNotification();
 	const aiEnabled = useAppSelector(selectSettings)?.enableAi ?? false;
 	const selection = useSelection();
 	const documents = useDocuments();
@@ -200,7 +202,7 @@ export default function PdfFloatingMenu({
 		[sendSelectionToAi],
 	);
 
-	/** Highlights the selection as the element just created from it, then moves the read point and clears the selection. */
+	/** Highlights the selection as the element just created from it, then moves the read point, clears the selection and offers Undo. */
 	const highlightCreatedElement = useCallback(
 		(
 			pages: SelectedPage[],
@@ -220,8 +222,13 @@ export default function PdfFloatingMenu({
 				Math.max(...pages.map(({ pageIndex }) => pageIndex)),
 			);
 			selection.clear();
+			notifyCreated({
+				elementId: { type: kind, id: elementId },
+				source: parent,
+				message: kind === "card" ? "Cloze created" : "Extract created",
+			});
 		},
-		[addHighlights, onPassageTaken, selection],
+		[addHighlights, onPassageTaken, selection, notifyCreated, parent],
 	);
 
 	const handleCreateExtract = useCallback(() => {

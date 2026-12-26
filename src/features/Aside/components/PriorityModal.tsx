@@ -3,10 +3,7 @@ import { Text } from "@mantine/core";
 import AppModal from "../../../components/AppModal/AppModal";
 import PrioritySlider from "../../../components/PrioritySlider/PrioritySlider";
 import { usePriorityControls } from "../../../components/PrioritySlider/usePriorityControls";
-import {
-	setElementPriorityByPosition,
-	setElementPriorityByPercentile,
-} from "../../../api/elements/api/elementsApi";
+import { setElementPriorityByPosition } from "../../../api/elements/api/elementsApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { closePriorityModal } from "../../../stores/app/appReducer";
@@ -21,36 +18,28 @@ interface PriorityModalBodyProps {
 	elementId: ElementId;
 	elementName: string;
 	total: number;
-	initialPosition: number;
-	initialPercentile: number;
-	onCommitted: () => void;
+	position: number;
+	percentile: number;
+	/** Reloads the element's details. */
+	onCommitted: () => Promise<void>;
 }
 
 function PriorityModalBody({
 	elementId,
 	elementName,
 	total,
-	initialPosition,
-	initialPercentile,
+	position,
+	percentile,
 	onCommitted,
 }: PriorityModalBodyProps) {
 	const controls = usePriorityControls({
-		total,
-		initialPosition,
-		initialPercentile,
-		onPositionCommit: position => {
-			void setElementPriorityByPosition(elementId, position).then(() => {
-				window.dispatchEvent(new Event(PRIORITY_CHANGED));
-				onCommitted();
-			});
-		},
-		onPercentileCommit: percentile => {
-			void setElementPriorityByPercentile(elementId, percentile).then(
-				() => {
-					window.dispatchEvent(new Event(PRIORITY_CHANGED));
-					onCommitted();
-				},
-			);
+		elementId,
+		position,
+		percentile,
+		onCommit: async newPosition => {
+			await setElementPriorityByPosition(elementId, newPosition);
+			window.dispatchEvent(new Event(PRIORITY_CHANGED));
+			await onCommitted();
 		},
 	});
 
@@ -61,6 +50,7 @@ function PriorityModalBody({
 			position={controls.position}
 			percentile={controls.percentile}
 			percentileStep={controls.percentileStep}
+			errorMessage={controls.errorMessage}
 			onPositionChange={controls.handlePositionChange}
 			onPercentileChange={controls.handlePercentileChange}
 			onSliderChange={controls.handleSliderChange}
@@ -90,14 +80,15 @@ function PriorityModal() {
 			title="Priority">
 			{elementId && details ? (
 				<PriorityModalBody
-					key={`${elementId.id}-${details.priority.position}-${details.priority.total}`}
+					// Not by position, as remounting after each save would move the focus.
+					key={elementId.id}
 					elementId={elementId}
 					elementName={currentElement?.data.meta.name ?? ""}
 					total={details.priority.total}
-					initialPosition={details.priority.position}
-					initialPercentile={details.priority.percentile}
+					position={details.priority.position}
+					percentile={details.priority.percentile}
 					onCommitted={() =>
-						void dispatch(loadElementDetailsAction(elementId))
+						dispatch(loadElementDetailsAction(elementId))
 					}
 				/>
 			) : (

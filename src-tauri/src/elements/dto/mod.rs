@@ -1,4 +1,5 @@
 pub mod any_element_dto;
+pub mod change_element_priorities_dto;
 pub mod create_card_dto;
 pub mod create_extract_dto;
 pub mod create_folder_dto;
@@ -18,7 +19,9 @@ pub mod pdf_bytes_dto;
 pub mod pdf_highlights_dto;
 pub mod priority_info_dto;
 pub mod priority_neighbors_dto;
+pub mod resolve_priority_dto;
 pub mod set_card_type_dto;
+pub mod set_element_priorities_dto;
 pub mod split_learning_asset_dto;
 pub mod tag_dto;
 pub mod tree_dto;

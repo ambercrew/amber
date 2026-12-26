@@ -8,7 +8,9 @@ use crate::{
         dto::{
             ai_prompt_request_dto::AiPromptRequestDto, ai_prompt_response_dto::AiPromptResponseDto,
             chat_response_dto::ChatResponseDto, message_response_dto::MessageResponseDto,
-            recall_coach_dto::RecallFeedbackRequestDto, stream_ai_request_dto::StreamAiRequestDto,
+            recall_coach_dto::RecallFeedbackRequestDto,
+            resolve_tool_approval_request_dto::ResolveToolApprovalRequestDto,
+            stream_ai_request_dto::StreamAiRequestDto,
         },
         entities::{
             chat::Chat, context_snippet::group_snippets_by_message, message::MessageContent,
@@ -18,6 +20,7 @@ use crate::{
             ai_prompt_service::AiPromptService,
             ai_streamer::{AiStreamer, StreamLlmResponseEvent},
             chat_brancher::ChatBrancher,
+            chat_titler::ChatTitler,
             document_uploader::{DocumentUploader, UploadOutcome},
             recall_coach::RecallCoach,
             tool_approval_resolver::ToolApprovalResolver,
@@ -30,6 +33,8 @@ use crate::{
 use injector::injector::Injector;
 use tauri::{State, ipc::Channel};
 use uuid::Uuid;
+
+use crate::infrastructure::extensions::write_scope::WriteScopeExt;
 
 #[tauri::command]
 pub async fn stream_ai_response(
@@ -99,12 +104,11 @@ pub async fn stop_ai_generation(injector: State<'_, Arc<Injector>>) -> Result<()
 #[tauri::command]
 pub async fn resolve_tool_approval(
     injector: State<'_, Arc<Injector>>,
-    message_id: Uuid,
-    approved: bool,
+    dto: ResolveToolApprovalRequestDto,
 ) -> Result<MessageResponseDto, ApiError> {
     let scope = injector.start_scope();
     let resolver = scope.resolve::<dyn ToolApprovalResolver>().await;
-    let message = resolver.resolve(message_id, approved).await?;
+    let message = resolver.resolve(dto.message_id, dto.decision).await?;
     scope.save_changes().await?;
     let description = match message.content() {
         MessageContent::ToolCall(tool_call) => resolver.describe(tool_call).await?,
@@ -153,22 +157,45 @@ pub async fn get_chat_messages_ordered(
     let mut context_snippets_by_message =
         group_snippets_by_message(ai_repository.get_context_snippets_for_chat(id).await?);
 
-    let mut responses = Vec::with_capacity(messages.len());
-    for message in messages {
-        let context_snippets = context_snippets_by_message
-            .remove(&message.id())
-            .unwrap_or_default();
-        let description = match message.content() {
-            MessageContent::ToolCall(tool_call) => resolver.describe(tool_call).await?,
-            _ => ToolCallDescription::default(),
-        };
-        responses.push(MessageResponseDto::new(
-            message,
-            context_snippets,
-            description,
-        ));
-    }
-    Ok(responses)
+    let descriptions = resolver.describe_all(&messages).await?;
+
+    Ok(messages
+        .into_iter()
+        .zip(descriptions)
+        .map(|(message, description)| {
+            let context_snippets = context_snippets_by_message
+                .remove(&message.id())
+                .unwrap_or_default();
+            MessageResponseDto::new(message, context_snippets, description)
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn generate_ai_chat_title(
+    injector: State<'_, Arc<Injector>>,
+    id: Uuid,
+) -> Result<Option<String>, ApiError> {
+    // The scope closes before the model is asked, so no read stays open while it answers.
+    let job = {
+        let scope = injector.start_scope();
+        scope
+            .resolve::<dyn ChatTitler>()
+            .await
+            .prepare_title(id)
+            .await?
+    };
+    let Some(job) = job else { return Ok(None) };
+    let title = job.run().await?;
+
+    let scope = injector.start_write_scope().await?;
+    let saved = scope
+        .resolve::<dyn ChatTitler>()
+        .await
+        .save_title(&job, &title)
+        .await?;
+    scope.save_changes().await?;
+    Ok(saved.then_some(title))
 }
 
 #[tauri::command]

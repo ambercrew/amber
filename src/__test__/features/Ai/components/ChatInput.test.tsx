@@ -190,7 +190,7 @@ describe("ChatInput", () => {
 
 		// Assert
 
-		expect(onSend).toHaveBeenCalledWith("/quiz");
+		expect(onSend).toHaveBeenCalledWith("/quiz", false);
 	});
 
 	it("Should open the prompt library when Manage prompts is picked with the arrow keys", async () => {
@@ -237,7 +237,7 @@ describe("ChatInput", () => {
 
 		// Assert
 
-		expect(onSend).toHaveBeenCalledWith("/nothing");
+		expect(onSend).toHaveBeenCalledWith("/nothing", false);
 		expect(onManagePrompts).not.toHaveBeenCalled();
 	});
 
@@ -321,4 +321,68 @@ describe("ChatInput", () => {
 			),
 		).toBe("{topic}");
 	});
+
+	it("Should put a failed prompt back above what was typed since when sending fails", async () => {
+		// Arrange
+
+		const input = (failures: number) => (
+			<ChatInput
+				isStreaming={false}
+				onSend={vi.fn()}
+				onStop={vi.fn()}
+				onUpload={vi.fn()}
+				onManagePrompts={vi.fn()}
+				failedPrompt="Failed"
+				restoreKey={failures}
+			/>
+		);
+		const { rerender } = renderWithProviders(input(0));
+
+		// Act
+
+		rerender(input(1));
+		const intoEmpty = (textbox() as HTMLTextAreaElement).value;
+		await type("Typed since");
+		rerender(input(2));
+
+		// Assert
+
+		expect(intoEmpty).toBe("Failed");
+		expect(textbox()).toHaveValue("Failed\n\nTyped since");
+	});
+
+	it.each([
+		["Failed, edited", true],
+		["", false],
+	])(
+		"Should tell whether the prompt is the failed one when the field was changed to %j first",
+		async (edited, expected) => {
+			// Arrange
+
+			const onSend = vi.fn();
+			const input = (failures: number) => (
+				<ChatInput
+					isStreaming={false}
+					onSend={onSend}
+					onStop={vi.fn()}
+					onUpload={vi.fn()}
+					onManagePrompts={vi.fn()}
+					failedPrompt="Failed"
+					restoreKey={failures}
+				/>
+			);
+			const { rerender } = renderWithProviders(input(0));
+			rerender(input(1));
+			await type(edited);
+			await type("Sent");
+
+			// Act
+
+			fireEvent.keyDown(textbox(), { key: "Enter" });
+
+			// Assert
+
+			expect(onSend).toHaveBeenCalledExactlyOnceWith("Sent", expected);
+		},
+	);
 });

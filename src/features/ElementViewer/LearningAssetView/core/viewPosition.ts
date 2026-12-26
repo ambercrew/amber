@@ -16,5 +16,6 @@ export function landOnViewPosition({
 		const top = contentTopOf(target, scrollElement) + offset;
 		const cover = headerHidden ? headerCoverInPx(scrollElement) : 0;
 		jumpTo(scrollElement, top - cover, false);
+		return target;
 	};
 }

@@ -135,4 +135,20 @@ describe("PriorityQueueList", () => {
 			"/card/card-2",
 		);
 	});
+
+	it("Should show the whole title in a tooltip when a row is hovered", async () => {
+		// Arrange
+
+		mockRows([2]);
+		const user = userEvent.setup();
+		renderWithProviders(<PriorityQueueList queue={QUEUE} />);
+
+		// Act
+
+		await user.hover(screen.getByText("Card 2"));
+
+		// Assert
+
+		expect(await screen.findByRole("tooltip")).toHaveTextContent("Card 2");
+	});
 });

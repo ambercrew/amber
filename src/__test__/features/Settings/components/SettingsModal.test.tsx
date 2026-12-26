@@ -66,6 +66,7 @@ function renderModal(opened: boolean) {
 				headroomOverride: null,
 				pendingTreeReveal: null,
 				lastPriorityPreview: null,
+				headerSecondaryText: null,
 			},
 			settings: { settings },
 		},

@@ -9,6 +9,7 @@ import {
 	RangeSelection,
 	TextNode,
 } from "lexical";
+import { $isClozeTokenNode } from "../../../components/Editor/plugins/ClozePlugin/ClozeTokenNode";
 import { TextPieceSource } from "../utils/pendingSourceEdits";
 
 /** Stands for an equation or image, which has no text of its own, so a piece can start, end or consist of one. */
@@ -43,7 +44,9 @@ export function $readPieceText(): PieceText {
 		leaves.push({ node, start, end: text.length });
 	};
 	const walk = (node: LexicalNode) => {
-		if ($isTextNode(node)) add(node, node.getTextContent());
+		// A cloze being asked counts as its text, so a piece is still found once the answer is shown.
+		if ($isTextNode(node) || $isClozeTokenNode(node))
+			add(node, node.getTextContent());
 		else if ($isDecoratorNode(node)) add(node, OBJECT_CHARACTER);
 		else if ($isElementNode(node)) {
 			node.getChildren().forEach(walk);

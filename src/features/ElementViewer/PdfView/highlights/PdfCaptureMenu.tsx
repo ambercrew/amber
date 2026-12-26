@@ -29,6 +29,7 @@ import {
 	collectedPiecesCommitted,
 	pieceCollected,
 } from "../../../../stores/collectedPieces/collectedPiecesReducer";
+import { useElementCreatedNotification } from "../../hooks/useElementCreatedNotification";
 import CollectedPiecesStrip from "../../components/CollectedPiecesStrip";
 import {
 	COLLECT_BUTTON,
@@ -53,6 +54,7 @@ export default function PdfCaptureMenu() {
 	const { addHighlights } = usePdfHighlights();
 	const recordReadPoint = useRecordExtractReadPoint();
 	const dispatch = useAppDispatch();
+	const notifyCreated = useElementCreatedNotification();
 	const saving = useRef(false);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const [collectedSnapshot, setCollectedSnapshot] =
@@ -163,6 +165,11 @@ export default function PdfCaptureMenu() {
 			addHighlights(annotations, true);
 			recordReadPoint(pageIndex + 1, 0);
 			interaction.activateDefaultTool();
+			notifyCreated({
+				elementId: { type: "extract", id },
+				source: { type: "learningAsset", id: learningAssetId },
+				message: "Extract created",
+			});
 		} catch (error) {
 			notifications.show({
 				color: "red",

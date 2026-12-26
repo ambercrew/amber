@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import StudyProfileFilterEditor from "../../../../components/ElementFilters/editors/StudyProfileFilterEditor";
-import { StudyProfileFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { StudyProfileFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { StudyProfileDto } from "../../../../api/study/dto/studyProfileDto";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 

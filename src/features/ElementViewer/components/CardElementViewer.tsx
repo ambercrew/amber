@@ -17,15 +17,10 @@ import { CardResponseDto } from "../../../api/elements/dto/anyElementDto";
 import { FloatingMenuItem } from "../../../components/Editor/plugins/FloatingMenuPlugin";
 import { HighlightCreatedPayload } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import useApi from "../../../hooks/useApi";
-import useAppSelector from "../../../hooks/useAppSelector";
-import {
-	selectStudyCardPhase,
-	selectStudySessionElement,
-} from "../../../stores/study/studySelectors";
-import { isSameElement } from "../../../utils/elementKey";
 import { ElementId } from "../../../types/elements/elementId";
 import CollectedPiecesOverlay from "../collect/CollectedPiecesOverlay";
 import { useElementCollect } from "../collect/useElementCollect";
+import { useCardReviewState } from "../hooks/useCardReviewState";
 import { useIsCardSyncedFromAnki } from "../hooks/useIsCardSyncedFromAnki";
 import { useLineWidthContainerProps } from "../../../hooks/useLineWidthContainerProps";
 
@@ -45,12 +40,7 @@ export default function CardElementViewer({
 	onChange,
 	onHighlightCreated,
 }: CardElementViewerProps) {
-	const sessionElement = useAppSelector(selectStudySessionElement);
-	const cardPhase = useAppSelector(selectStudyCardPhase);
-	// Only the card being reviewed hides its answer, not one opened mid-session.
-	const inReview =
-		sessionElement !== null && isSameElement(sessionElement, elementId);
-	const answerHidden = inReview && cardPhase === "question";
+	const { inReview, answerHidden } = useCardReviewState(elementId);
 	const fromAnki = useIsCardSyncedFromAnki(elementId.id);
 
 	const collect = useElementCollect(elementId.id, CARD_SEQS);

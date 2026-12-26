@@ -123,6 +123,66 @@ impl CardRepository for SqliteCardRepository {
         Ok(row.into())
     }
 
+    async fn get_newest_text_cards_under(
+        &self,
+        ancestor_id: Uuid,
+        limit: u32,
+    ) -> Result<Vec<Card>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        // The ids are cut to `limit` first, so only those cards' content is read.
+        let rows = sqlx::query_as!(
+            CardRow,
+            r#"WITH RECURSIVE subtree(id) AS (
+                SELECT $1
+                UNION
+                SELECT child.element_id
+                FROM meta child JOIN subtree ON child.parent_id = subtree.id
+                WHERE child.trashed_at IS NULL
+            ),
+            newest(id) AS (
+                SELECT element_id FROM meta
+                WHERE element_id IN (SELECT id FROM subtree)
+                    AND element_type = 'card' AND trashed_at IS NULL
+                    AND NOT EXISTS (
+                        SELECT 1 FROM cards
+                        WHERE cards.id = meta.element_id AND cards.type = 'imageOcclusion'
+                    )
+                ORDER BY created_at DESC, element_id
+                LIMIT $2
+            )
+            SELECT
+                m.element_id as "id: _",
+                m.name,
+                m.position as "position: _",
+                m.priority as "priority: _",
+                m.parent_id as "parent_id: _",
+                m.parent_type,
+                m.derived_from_id as "derived_from_id: _",
+                m.derived_from_type,
+                m.study_profile_id as "study_profile_id: _",
+                m.bibliographical_source_id as "bibliographical_source_id: _",
+                m.created_at as "created_at: _",
+                m.modified_at as "modified_at: _",
+                m.name_source,
+                m.suspended as "suspended: bool",
+                coalesce(c.type, 'basic') as "type!: String",
+                -- NULL only until a sync's conversion runs, as remote rows are applied before it.
+                coalesce(c.content, '') as "content!: String"
+            FROM cards c
+            INNER JOIN meta m ON c.id = m.element_id
+            WHERE c.id IN (SELECT id FROM newest)
+            ORDER BY m.created_at DESC, m.element_id"#,
+            ancestor_id.hyphenated(),
+            limit
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
     /// Refuses a card not yet converted, as it reads as empty and its sides are its only copy.
     async fn update_content(&self, id: Uuid, content: &CardContent) -> Result<(), RepositoryError> {
         let [front_text, back_text] = search_texts(content);
@@ -346,6 +406,74 @@ mod tests {
 
     const CLOZE_FRONT: &str = r#"{"root":{"children":[{"type":"paragraph","children":[{"type":"cloze-hidden","text":"[...]","hiddenText":"Paris"},{"type":"text","text":" is big"}]}]}}"#;
     const CLOZE_BACK: &str = r#"{"root":{"children":[{"type":"paragraph","children":[{"type":"text","text":"Paris"}]},{"type":"paragraph","children":[{"type":"text","text":"A note"}]}]}}"#;
+
+    #[tokio::test]
+    async fn get_newest_text_cards_under_nested_cards_returned_the_newest_live_ones_first() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let card_repo = scope.resolve::<dyn CardRepository>().await;
+        let meta_repo = scope.resolve::<dyn MetaRepository>().await;
+        let root = learning_asset_meta();
+        let child = Meta {
+            parent: Some(root.element_id),
+            ..make_meta(ElementId::Extract(Uuid::new_v4()))
+        };
+        meta_repo.create_meta(&root).await.unwrap();
+        meta_repo.create_meta(&child).await.unwrap();
+        let mut ids = Vec::new();
+        // The last is the newest, but trashed; the first is outside the learning asset.
+        for (age, parent) in [
+            (0, None),
+            (4, Some(root.element_id)),
+            (3, Some(child.element_id)),
+            (2, Some(root.element_id)),
+            (1, Some(child.element_id)),
+        ] {
+            let meta = Meta {
+                parent,
+                created_at: Utc::now() - chrono::Duration::hours(age),
+                ..card_meta()
+            };
+            ids.push(meta.element_id.id());
+            let content = Default::default();
+            card_repo.create(Card { meta, content }).await.unwrap();
+        }
+        let tx = scope.resolve::<DbTransaction>().await;
+        sqlx::query("UPDATE meta SET trashed_at = created_at WHERE element_id = $1")
+            .bind(ids[4].hyphenated())
+            .execute(tx.lock().await.as_mut())
+            .await
+            .unwrap();
+
+        let occlusion = Card {
+            meta: Meta {
+                parent: Some(root.element_id),
+                ..card_meta()
+            },
+            content: CardContent::ImageOcclusion {
+                text: Default::default(),
+                extra: None,
+            },
+        };
+        card_repo.create(occlusion).await.unwrap();
+
+        // Act
+
+        let actual = card_repo
+            .get_newest_text_cards_under(root.element_id.id(), 2)
+            .await
+            .unwrap();
+
+        // Assert
+
+        let actual: Vec<_> = actual
+            .iter()
+            .map(|card| card.meta.element_id.id())
+            .collect();
+        assert_eq!(vec![ids[3], ids[2]], actual);
+    }
 
     #[tokio::test]
     async fn convert_cards_without_content_cards_saved_as_two_sides_get_their_content_staged() {

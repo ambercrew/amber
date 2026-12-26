@@ -14,8 +14,8 @@ import {
 
 interface ResponsiveOcclusionEditorProps {
 	modalId: string;
-	/** The modal's inset from each screen edge while not full screen. */
-	margin: string;
+	/** The modal's inset from the screen's top and bottom while not full screen. */
+	verticalMargin: string;
 	target: OcclusionEditorTarget;
 	onSaved?: (occlusionId: string) => void;
 }
@@ -23,7 +23,7 @@ interface ResponsiveOcclusionEditorProps {
 /** Keeps its modal full screen exactly while the window is small, even as it's resized. */
 export default function ResponsiveOcclusionEditor({
 	modalId,
-	margin,
+	verticalMargin,
 	target,
 	onSaved,
 }: ResponsiveOcclusionEditorProps) {
@@ -36,7 +36,7 @@ export default function ResponsiveOcclusionEditor({
 	);
 
 	// Before paint, so a small screen never sees the inset modal flash first.
-	// Full screen, it clears the status and gesture bars on mobile, as `AppModal` does.
+	// Full screen, it clears the title bar, or the status and gesture bars, as `AppModal` does.
 	useLayoutEffect(() => {
 		modals.updateModal({
 			modalId,
@@ -50,11 +50,10 @@ export default function ResponsiveOcclusionEditor({
 	return (
 		<ImageOcclusionEditor
 			target={target}
-			// The insets are 0 on desktop, where no padding is added.
 			height={
 				fullScreen
 					? `calc(100dvh - ${SAFE_AREA_TOP} - ${SAFE_AREA_BOTTOM})`
-					: `calc(100dvh - 2 * ${margin})`
+					: `calc(100dvh - 2 * ${verticalMargin})`
 			}
 			onSaved={onSaved}
 			onClose={() => modals.close(modalId)}

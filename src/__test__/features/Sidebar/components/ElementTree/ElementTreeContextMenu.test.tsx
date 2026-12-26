@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NodeDto } from "../../../../../api/elements/dto/nodeDto";
 import ElementTreeHarness from "../../../../test-utils/ElementTreeHarness";
@@ -54,7 +54,8 @@ describe("ElementTree context menu", () => {
 		// Act
 
 		await user.hover(screen.getByLabelText("Science"));
-		await user.click(
+		// Not `user.click`, whose pointer leaves the row on its way, which takes the button away.
+		fireEvent.click(
 			screen.getByRole("button", { name: "Open actions menu" }),
 		);
 

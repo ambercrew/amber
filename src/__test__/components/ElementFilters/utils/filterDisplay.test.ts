@@ -1,15 +1,19 @@
-import { describeFilter } from "../../../../components/ElementFilters/utils/filterDisplay";
+import {
+	describeFilter,
+	formatFilter,
+} from "../../../../components/ElementFilters/utils/filterDisplay";
 import {
 	BibliographicalSourceFilter,
 	DateFilter,
 	DescendantOfFilter,
+	ElementFilter,
 	ElementTypeFilter,
 	NameFilter,
 	PriorityFilter,
 	StudyProfileFilter,
 	StatusFilter,
 	TagsFilter,
-} from "../../../../api/savedSearches/dto/elementFilter";
+} from "../../../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../../../api/study/dto/studyProfileDto";
 
@@ -549,4 +553,90 @@ describe("describeFilter", () => {
 
 		expect(actual.valueLabel).toBe("failed to load");
 	});
+
+	it.each<[string, ElementFilter]>([
+		[
+			"Name does not contain draft",
+			{
+				id: "1",
+				field: "name",
+				operator: "doesNotContain",
+				value: "draft",
+			},
+		],
+		[
+			"Name outside 40.00–60.00%",
+			{
+				id: "1",
+				field: "priority",
+				operator: "outside",
+				min: 40,
+				max: 60,
+			},
+		],
+		[
+			"Name outside 1 – 3",
+			{ id: "1", field: "lapses", operator: "outside", min: 1, max: 3 },
+		],
+		[
+			"Name below 2",
+			{
+				id: "1",
+				field: "lapses",
+				operator: "outside",
+				min: 2,
+				max: null,
+			},
+		],
+		[
+			"Name is not set",
+			{
+				id: "1",
+				field: "dueDate",
+				operator: "never",
+				days: null,
+				from: null,
+				to: null,
+			},
+		],
+	])("Should read as %s when the filter excludes", (expected, filter) => {
+		// Arrange, Act
+
+		const actual = formatFilter(filter, "Name", [], []);
+
+		// Assert
+
+		expect(actual).toBe(expected);
+	});
+});
+
+describe("describeFilter with relative dates", () => {
+	it.each<[Partial<DateFilter>, string]>([
+		[{ operator: "overdue" }, "Overdue"],
+		[{ operator: "todayOrOverdue" }, "Due today or overdue"],
+		[{ operator: "moreThanDaysAgo", days: 90 }, "Due more than 90d ago"],
+	])(
+		"Should read as a sentence when the filter is %o",
+		(changes, expected) => {
+			// Arrange
+
+			const filter: DateFilter = {
+				id: "1",
+				field: "dueDate",
+				operator: "today",
+				days: null,
+				from: null,
+				to: null,
+				...changes,
+			};
+
+			// Act
+
+			const actual = formatFilter(filter, "Due", sources, profiles);
+
+			// Assert
+
+			expect(actual).toBe(expected);
+		},
+	);
 });

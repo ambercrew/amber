@@ -1,0 +1,158 @@
+name: "publish: build Android"
+
+# Compiles each architecture in its own job, then packages them into one signed APK and AAB,
+# uploaded as the `android-release` artifact.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to build as, instead of tauri.conf.json's"
+        type: string
+        default: ""
+    outputs:
+      version:
+        description: "The version it was built as"
+        value: ${{ jobs.package.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    strategy:
+      matrix:
+        include:
+          - target: aarch64
+            triple: aarch64-linux-android
+            abi: arm64-v8a
+          - target: armv7
+            triple: armv7-linux-androideabi
+            abi: armeabi-v7a
+          - target: x86_64
+            triple: x86_64-linux-android
+            abi: x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: setup node
+        uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          key: ${{ matrix.target }}
+
+      - name: setup Android
+        uses: ./.github/actions/setup_android
+
+      - name: install protoc
+        uses: taiki-e/install-action@v2
+        with:
+          tool: protoc
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: install frontend dependencies
+        run: npm ci
+
+      # The CLI compiles the library before calling Gradle, which the package job runs instead.
+      - name: compile library
+        run: |
+          printf '#!/bin/sh\nexit 0\n' > src-tauri/gen/android/gradlew
+          args=(--apk --target "${{ matrix.target }}")
+          if [ -n "$VERSION" ]; then
+            args+=(--config "{\"version\":\"$VERSION\"}")
+          fi
+          npm run android:build -- "${args[@]}"
+          git checkout -- src-tauri/gen/android/gradlew
+          mkdir -p "$RUNNER_TEMP/out/jniLibs/${{ matrix.abi }}"
+          cp "src-tauri/target/${{ matrix.triple }}/release/libamber_app_lib.so" "$RUNNER_TEMP/out/jniLibs/${{ matrix.abi }}/"
+        env:
+          VERSION: ${{ inputs.version }}
+
+      # The Gradle project the build generated, with the Tauri plugins' Android sources in ~/.cargo.
+      # Absolute paths, as tauri.settings.gradle refers to the plugins by them.
+      - name: pack Gradle project
+        if: matrix.target == 'aarch64'
+        run: |
+          android="$GITHUB_WORKSPACE/src-tauri/gen/android"
+          mapfile -t plugins < <(sed -n 's/.*new File("\(.*\)").*/\1/p' "$android/tauri.settings.gradle")
+          tar -czPf "$RUNNER_TEMP/out/gradle-project.tar.gz" --exclude="$android/app/src/main/jniLibs" \
+            "$android" "${plugins[@]}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-compiled-${{ matrix.target }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: compile
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get version
+        id: version
+        run: echo "version=${VERSION:-$(jq -r '.version' src-tauri/tauri.conf.json)}" >> $GITHUB_OUTPUT
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: setup Android
+        uses: ./.github/actions/setup_android
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: android-compiled-*
+          path: ${{ runner.temp }}/compiled
+          merge-multiple: true
+
+      - name: unpack Gradle project and libraries
+        run: |
+          tar -xzPf "$RUNNER_TEMP/compiled/gradle-project.tar.gz"
+          cp -r "$RUNNER_TEMP/compiled/jniLibs" src-tauri/gen/android/app/src/main/
+
+      - name: setup Android signing
+        run: |
+          cd src-tauri/gen/android
+          echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}" > keystore.properties
+          echo "password=${{ secrets.ANDROID_KEY_PASSWORD }}" >> keystore.properties
+          base64 -d <<< "${{ secrets.ANDROID_KEY_BASE64 }}" > $RUNNER_TEMP/keystore.jks
+          echo "storeFile=$RUNNER_TEMP/keystore.jks" >> keystore.properties
+
+      # The lists match the compile job's; the Rust task is excluded as its libraries are in place.
+      - name: package APK and AAB
+        run: |
+          cd src-tauri/gen/android
+          ./gradlew assembleUniversalRelease bundleUniversalRelease -x rustBuildUniversalRelease \
+            -PabiList=arm64-v8a,armeabi-v7a,x86_64 -ParchList=arm64,arm,x86_64 -PtargetList=aarch64,armv7,x86_64
+          mkdir "$RUNNER_TEMP/release"
+          cp app/build/outputs/apk/universal/release/*.apk \
+             app/build/outputs/bundle/universalRelease/*.aab "$RUNNER_TEMP/release/"
+
+      # A missing library would only crash on devices of that architecture.
+      - name: check every architecture is packaged
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l "$RUNNER_TEMP"/release/*.apk "lib/$abi/libamber_app_lib.so"
+            unzip -l "$RUNNER_TEMP"/release/*.aab "base/lib/$abi/libamber_app_lib.so"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 1

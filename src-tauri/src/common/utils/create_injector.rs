@@ -16,7 +16,7 @@ use crate::ai_integration::services::ai_client_provider::AiClientProvider;
 use crate::ai_integration::services::ai_streamer::AiStreamer;
 use crate::ai_integration::services::tools_provider::ToolsProvider;
 use crate::ai_integration::services::tool_approval_resolver::ToolApprovalResolver;
-use crate::ai_integration::services::chat_creator::ChatCreator;
+use crate::ai_integration::services::chat_titler::ChatTitler;
 use crate::ai_integration::services::implementations::default_recall_coach::DefaultRecallCoach;
 use crate::ai_integration::services::recall_coach::RecallCoach;
 use crate::infrastructure::repositories::sqlite::sqlite_recall_checkpoint_repository::SqliteRecallCheckpointRepository;
@@ -32,6 +32,8 @@ use crate::recall::services::recall_section_service::RecallSectionService;
 use crate::ai_integration::repositories::ai_document_repository::AiDocumentRepository;
 use crate::ai_integration::services::document_search_service::DocumentSearchService;
 use crate::ai_integration::services::document_uploader::DocumentUploader;
+use crate::ai_integration::services::element_reader::ElementReader;
+use crate::ai_integration::services::implementations::default_element_reader::DefaultElementReader;
 use crate::ai_integration::services::implementations::default_document_search_service::DefaultDocumentSearchService;
 use crate::infrastructure::repositories::sqlite::sqlite_ai_document_repository::SqliteAiDocumentRepository;
 use crate::ai_integration::services::implementations::default_agent_provider::DefaultAgentProvider;
@@ -39,7 +41,7 @@ use crate::ai_integration::services::implementations::default_ai_client_provider
 use crate::ai_integration::services::implementations::default_ai_streamer::DefaultAiStreamer;
 use crate::ai_integration::services::implementations::default_tools_provider::DefaultToolsProvider;
 use crate::ai_integration::services::implementations::default_tool_approval_resolver::DefaultToolApprovalResolver;
-use crate::ai_integration::services::implementations::default_chat_creator::DefaultChatCreator;
+use crate::ai_integration::services::implementations::default_chat_titler::DefaultChatTitler;
 use crate::ai_integration::services::implementations::default_document_uploader::DefaultDocumentUploader;
 use crate::assets::repositories::asset_repository::AssetRepository;
 use crate::assets::services::asset_service::AssetService;
@@ -120,7 +122,7 @@ use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_deferral_
 use crate::infrastructure::repositories::sqlite::sqlite_ai_prompt_repository::SqliteAiPromptRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_ai_repository::SqliteAiRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_bibliographical_source_repository::SqliteBibliographicalSourceRepository;
-use crate::infrastructure::repositories::sqlite::sqlite_saved_search_repository::SqliteSavedSearchRepository;
+use crate::infrastructure::repositories::sqlite::sqlite_saved_query_repository::SqliteSavedQueryRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_anki_card_link_repository::SqliteAnkiCardLinkRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_anki_sync_repository::SqliteAnkiSyncRepository;
 use crate::infrastructure::repositories::sqlite::sqlite_image_occlusion_repository::SqliteImageOcclusionRepository;
@@ -151,9 +153,9 @@ use crate::settings::value_objects::settings_profile::SettingsProfile;
 use crate::bibliographical_sources::repositories::bibliographical_source_repository::BibliographicalSourceRepository;
 use crate::bibliographical_sources::services::implementations::default_bibliographical_source_service::DefaultBibliographicalSourceService;
 use crate::bibliographical_sources::services::bibliographical_source_service::BibliographicalSourceService;
-use crate::saved_searches::repositories::saved_search_repository::SavedSearchRepository;
-use crate::saved_searches::services::implementations::default_saved_search_service::DefaultSavedSearchService;
-use crate::saved_searches::services::saved_search_service::SavedSearchService;
+use crate::saved_queries::repositories::saved_query_repository::SavedQueryRepository;
+use crate::saved_queries::services::implementations::default_saved_query_service::DefaultSavedQueryService;
+use crate::saved_queries::services::saved_query_service::SavedQueryService;
 use crate::statistics::repositories::statistics_repository::StatisticsRepository;
 use crate::statistics::services::implementations::default_statistics_service::DefaultStatisticsService;
 use crate::statistics::services::statistics_service::StatisticsService;
@@ -187,7 +189,9 @@ use crate::elements::services::implementations::missing_content_post_sync_task::
 use crate::trash::services::implementations::trashed_subtree_post_sync_task::TrashedSubtreePostSyncTask;
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
 use crate::study::services::learning_asset_scheduling_service::LearningAssetSchedulingService;
+use crate::study::services::due_spreading_service::DueSpreadingService;
 use crate::study::services::element_status_service::ElementStatusService;
+use crate::study::services::implementations::default_due_spreading_service::DefaultDueSpreadingService;
 use crate::study::services::implementations::default_leech_service::DefaultLeechService;
 use crate::study::services::leech_service::LeechService;
 use crate::study::services::implementations::default_element_status_service::DefaultElementStatusService;
@@ -460,6 +464,11 @@ pub async fn create_injector<R: tauri::Runtime>(
     );
     register_scope!(
         injector,
+        dyn DueSpreadingService,
+        DefaultDueSpreadingService
+    );
+    register_scope!(
+        injector,
         dyn ElementStatusService,
         DefaultElementStatusService
     );
@@ -534,14 +543,14 @@ pub async fn create_injector<R: tauri::Runtime>(
         DefaultImageOcclusionService
     );
 
-    // Saved searches
+    // Saved queries
 
     register_scope!(
         injector,
-        dyn SavedSearchRepository,
-        SqliteSavedSearchRepository
+        dyn SavedQueryRepository,
+        SqliteSavedQueryRepository
     );
-    register_scope!(injector, dyn SavedSearchService, DefaultSavedSearchService);
+    register_scope!(injector, dyn SavedQueryService, DefaultSavedQueryService);
 
     // Search
 
@@ -604,7 +613,8 @@ pub async fn create_injector<R: tauri::Runtime>(
     register_scope!(injector, dyn AiPromptRepository, SqliteAiPromptRepository);
     register_scope!(injector, dyn AiPromptService, DefaultAiPromptService);
     register_scope!(injector, dyn AiClientProvider, DefaultAiClientProvider);
-    register_scope!(injector, dyn ChatCreator, DefaultChatCreator);
+    register_scope!(injector, dyn ChatTitler, DefaultChatTitler);
+    register_scope!(injector, dyn ElementReader, DefaultElementReader);
     register_scope!(injector, dyn RecallCoach, DefaultRecallCoach);
     register_scope!(injector, dyn ChatBrancher, DefaultChatBrancher);
     register_scope!(injector, dyn AgentProvider, DefaultAgentProvider);

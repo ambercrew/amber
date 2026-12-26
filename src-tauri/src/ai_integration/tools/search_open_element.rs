@@ -7,12 +7,19 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::ai_integration::entities::message::Message;
-use crate::ai_integration::prompts::SEARCH_OPEN_ELEMENT_DESCRIPTION;
+use crate::ai_integration::services::element_reader::ElementReader;
 use crate::ai_integration::tools::app_tool::AppTool;
+use crate::ai_integration::tools::located_match::LocatedMatch;
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::search::services::content_search_service::ContentSearchService;
 use crate::search::utils::text_matches::SnippetWindow;
+
+const DESCRIPTION: &str = "\
+Finds text in the element the user has open, like find in page: every exact occurrence of the \
+query, ignoring case, each with the text on either side and its `block`, to read on from there. Use \
+this when the user asks where or whether their open element mentions something, when one passage of it \
+is enough to answer, or to find where a snippet is from by a few of its words.";
 
 /// Caps the matches one search adds to the context, whatever the model asks for.
 pub const MAX_RESULTS: u32 = 20;
@@ -33,21 +40,12 @@ pub struct SearchOpenElementArgs {
     pub max_results: u32,
 }
 
-/// One match, with up to `SNIPPET_WINDOW` characters of the text on each side.
-#[derive(Deserialize, Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchOpenElementMatch {
-    pub before: String,
-    pub text: String,
-    pub after: String,
-}
-
 #[derive(Deserialize, Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchOpenElementOutput {
     pub element_id: ElementId,
     /// Matches in reading order.
-    pub matches: Vec<SearchOpenElementMatch>,
+    pub matches: Vec<LocatedMatch>,
     /// True when the element has more matches than were returned.
     pub truncated: bool,
 }
@@ -62,6 +60,7 @@ pub enum SearchOpenElementError {
 
 pub struct SearchOpenElement {
     content_search_service: Arc<dyn ContentSearchService>,
+    element_reader: Arc<dyn ElementReader>,
     element: Option<ElementId>,
 }
 
@@ -69,6 +68,7 @@ impl SearchOpenElement {
     /// `element` is the chat's open element; the tool is only offered when it has text (not a folder or PDF).
     pub async fn new(
         content_search_service: Arc<dyn ContentSearchService>,
+        element_reader: Arc<dyn ElementReader>,
         element: Option<ElementId>,
     ) -> Result<Self, RepositoryError> {
         let element = match element {
@@ -80,6 +80,7 @@ impl SearchOpenElement {
         };
         Ok(Self {
             content_search_service,
+            element_reader,
             element,
         })
     }
@@ -93,7 +94,7 @@ impl Tool for SearchOpenElement {
     type Output = SearchOpenElementOutput;
 
     fn description(&self) -> String {
-        SEARCH_OPEN_ELEMENT_DESCRIPTION.to_string()
+        DESCRIPTION.to_string()
     }
 
     fn parameters(&self) -> Value {
@@ -113,18 +114,15 @@ impl Tool for SearchOpenElement {
             .search_element_content(element_id, &args.query, false, max_results, SNIPPET_WINDOW)
             .await?;
 
+        let matches = results
+            .elements
+            .into_iter()
+            .flat_map(|element| element.matches)
+            .collect();
         Ok(SearchOpenElementOutput {
             element_id,
-            matches: results
-                .elements
-                .into_iter()
-                .flat_map(|element| element.matches)
-                .map(|content_match| SearchOpenElementMatch {
-                    before: content_match.snippet.before,
-                    text: content_match.snippet.text,
-                    after: content_match.snippet.after,
-                })
-                .collect(),
+            matches: LocatedMatch::locate(self.element_reader.as_ref(), element_id, matches)
+                .await?,
             truncated: results.truncated,
         })
     }
@@ -139,20 +137,25 @@ impl AppTool for SearchOpenElement {
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::ai_integration) mod tests {
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::injector_scope::InjectorScope;
     use injector::{injector::Injector, register_scope};
     use uuid::Uuid;
 
+    use crate::ai_integration::services::implementations::default_element_reader::DefaultElementReader;
     use crate::elements::entities::extract::Extract;
+    use crate::elements::repositories::card_repository::CardRepository;
     use crate::elements::repositories::extract_repository::ExtractRepository;
+    use crate::elements::repositories::learning_asset_repository::LearningAssetRepository;
     use crate::elements::repositories::meta_repository::MetaRepository;
     use crate::elements::value_objects::meta::Meta;
     use crate::elements::value_objects::name_source::NameSource;
+    use crate::infrastructure::repositories::sqlite::sqlite_card_repository::SqliteCardRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_content_search_repository::SqliteContentSearchRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_extract_repository::SqliteExtractRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_repository::SqliteLearningAssetRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::search::repositories::content_search_repository::ContentSearchRepository;
     use crate::search::services::implementations::default_content_search_service::DefaultContentSearchService;
@@ -160,7 +163,7 @@ mod tests {
 
     use super::*;
 
-    async fn initialize_test_injector() -> Injector {
+    pub(in crate::ai_integration) async fn initialize_test_injector() -> Injector {
         let mut injector = create_test_injector().await;
         register_scope!(injector, dyn MetaRepository, SqliteMetaRepository);
         register_scope!(injector, dyn ExtractRepository, SqliteExtractRepository);
@@ -174,6 +177,13 @@ mod tests {
             dyn ContentSearchService,
             DefaultContentSearchService
         );
+        register_scope!(
+            injector,
+            dyn LearningAssetRepository,
+            SqliteLearningAssetRepository
+        );
+        register_scope!(injector, dyn CardRepository, SqliteCardRepository);
+        register_scope!(injector, dyn ElementReader, DefaultElementReader);
         injector
     }
 
@@ -181,12 +191,19 @@ mod tests {
         scope: &InjectorScope<'_>,
         element: Option<ElementId>,
     ) -> SearchOpenElement {
-        SearchOpenElement::new(scope.resolve::<dyn ContentSearchService>().await, element)
-            .await
-            .unwrap()
+        SearchOpenElement::new(
+            scope.resolve::<dyn ContentSearchService>().await,
+            scope.resolve::<dyn ElementReader>().await,
+            element,
+        )
+        .await
+        .unwrap()
     }
 
-    async fn create_extract(scope: &InjectorScope<'_>, text: &str) -> ElementId {
+    pub(in crate::ai_integration) async fn create_extract(
+        scope: &InjectorScope<'_>,
+        text: &str,
+    ) -> ElementId {
         let element_id = ElementId::Extract(Uuid::new_v4());
         scope
             .resolve::<dyn ExtractRepository>()
@@ -246,10 +263,12 @@ mod tests {
         assert_eq!(
             SearchOpenElementOutput {
                 element_id,
-                matches: vec![SearchOpenElementMatch {
+                matches: vec![LocatedMatch {
                     before: "The cell ".into(),
                     text: "wall".into(),
                     after: " is rigid".into(),
+                    block: Some(0),
+                    offset: None,
                 }],
                 truncated: false,
             },

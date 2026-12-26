@@ -1,6 +1,9 @@
 use rig::DynModel;
 use rig::agent::AgentBuilder;
+use rig::extractor::ExtractorBuilder;
 use rig::operation::Completion;
+use schemars::JsonSchema;
+use serde::{Serialize, de::DeserializeOwned};
 
 #[cfg(not(test))]
 use rig::providers::{
@@ -12,6 +15,7 @@ use rig::providers::{
 
 #[cfg(test)]
 use crate::ai_integration::clients::mock_client::MockClient;
+use crate::ai_integration::clients::provider_error::ExtractionError;
 
 /// Every AI call's temperature: the assistant's, title generation's and the recall coach's.
 const DEFAULT_TEMPERATURE: f64 = 0.5;
@@ -76,6 +80,25 @@ impl MultiClient {
         } else {
             builder
         }
+    }
+
+    /// Asks `model` one question whose answer is a `T`, asking again up to `retries` times if it isn't.
+    pub async fn extract<T>(
+        &self,
+        model: &str,
+        preamble: &str,
+        prompt: &str,
+        retries: usize,
+    ) -> Result<T, ExtractionError>
+    where
+        T: JsonSchema + DeserializeOwned + Serialize + Send + Sync + 'static,
+    {
+        // Added to the extractor, as it replaces the agent's own preamble with rig's.
+        let extractor = ExtractorBuilder::<T>::from_agent_builder(self.agent(model))
+            .append_preamble(preamble)
+            .retries(retries)
+            .build();
+        Ok(extractor.extract(prompt).await?.output)
     }
 
     /// OpenAI's reasoning models reject `temperature`, so it's left at the model's default.

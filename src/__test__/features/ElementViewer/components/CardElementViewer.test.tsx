@@ -1,3 +1,4 @@
+import { OPAQUE } from "../../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
 import {
 	$createParagraphNode,
 	$createTextNode,
@@ -216,6 +217,7 @@ function commitPieces(store: AppStore) {
 	);
 	store.dispatch(
 		collectedPiecesCommitted({
+			elementId: { type: "card", id: "source" },
 			extractId: "extract-1",
 			pieces,
 			pdfHighlights: [],
@@ -329,7 +331,7 @@ describe("CardElementViewer", () => {
 		expect(screen.queryByText("A note")).not.toBeInTheDocument();
 	});
 
-	it("Should not find a hidden answer when searching a cloze that's asked", async () => {
+	it("Should find the hint but not the hidden answer when searching a cloze that's asked", async () => {
 		// Arrange
 
 		render("cloze", { inReview: true });
@@ -339,13 +341,11 @@ describe("CardElementViewer", () => {
 
 		const text = editorOf(0)
 			.getEditorState()
-			.read(() => buildOffsetMap($getRoot()).text, {
-				editor: editorOf(0),
-			});
+			.read(() => buildOffsetMap($getRoot()).text);
 
 		// Assert
 
-		expect(text).toBe("city is in ...");
+		expect(text).toBe(`${OPAQUE}city${OPAQUE} is in ${OPAQUE}${OPAQUE}`);
 	});
 
 	it("Should fill the answers into the text and show the extra when a cloze's answer is shown", async () => {

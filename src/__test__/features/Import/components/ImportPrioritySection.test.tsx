@@ -1,12 +1,20 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import ImportPrioritySection from "../../../../features/Import/components/ImportPrioritySection";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
-import { getPriorityNeighbors } from "../../../../api/elements/api/elementsApi";
+import {
+	getPriorityNeighbors,
+	resolvePriority,
+} from "../../../../api/elements/api/elementsApi";
+import { fakeResolvePriority } from "../../../test-utils/fakeResolvePriority";
 
 vi.mock(import("../../../../api/elements/api/elementsApi.ts"));
 
 describe("ImportPrioritySection", () => {
-	it("Should summarize the percentile and position when collapsed", () => {
+	beforeEach(() => {
+		vi.mocked(resolvePriority).mockImplementation(fakeResolvePriority(10));
+	});
+
+	it("Should summarize the percentile and position when collapsed", async () => {
 		// Arrange
 
 		// Act
@@ -23,7 +31,9 @@ describe("ImportPrioritySection", () => {
 		// Assert
 
 		expect(
-			screen.getByRole("button", { name: /44\.44% · position 5 of 10/ }),
+			await screen.findByRole("button", {
+				name: /44\.44% · position 5 of 10/,
+			}),
 		).toBeInTheDocument();
 	});
 
@@ -85,7 +95,7 @@ describe("ImportPrioritySection", () => {
 		// Assert
 
 		expect(await screen.findByDisplayValue("44.44%")).toBeInTheDocument();
-		expect(screen.getByDisplayValue("5")).toBeInTheDocument();
+		expect(screen.getByLabelText("Position")).toHaveValue("5");
 		expect(screen.getByText("Position 5 of 10")).toBeInTheDocument();
 	});
 

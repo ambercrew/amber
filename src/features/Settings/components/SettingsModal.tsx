@@ -11,7 +11,10 @@ import SectionedModal, {
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { closeSettingsModal } from "../../../stores/app/appReducer";
-import { selectIsSettingsModalOpened } from "../../../stores/app/appSelectors";
+import {
+	selectIsSettingsModalOpened,
+	selectSettingsSection,
+} from "../../../stores/app/appSelectors";
 import AppearanceTab from "./AppearanceTab";
 import DataTab from "./DataTab";
 import AboutTab from "./AboutTab";
@@ -59,6 +62,7 @@ const SECTIONS: ModalSection[] = [
 
 function SettingsModal() {
 	const opened = useAppSelector(selectIsSettingsModalOpened);
+	const section = useAppSelector(selectSettingsSection);
 	const dispatch = useAppDispatch();
 
 	return (
@@ -68,6 +72,7 @@ function SettingsModal() {
 			title="Settings"
 			navAriaLabel="Open settings navigation"
 			sections={SECTIONS}
+			openAt={section}
 			size="xl"
 		/>
 	);

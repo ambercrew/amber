@@ -27,7 +27,7 @@ pub mod sqlite_recall_attempt_repository;
 pub mod sqlite_recall_checkpoint_repository;
 pub mod sqlite_recall_section_repository;
 pub mod sqlite_rows;
-pub mod sqlite_saved_search_repository;
+pub mod sqlite_saved_query_repository;
 pub mod sqlite_search_repository;
 pub mod sqlite_statistics_repository;
 pub mod sqlite_study_profile_repository;

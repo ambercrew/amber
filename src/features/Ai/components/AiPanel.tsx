@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActionIcon, Alert, Anchor, Group, Menu, Stack } from "@mantine/core";
+import {
+	ActionIcon,
+	Alert,
+	Button,
+	Group,
+	Menu,
+	Stack,
+	Text,
+} from "@mantine/core";
 import {
 	AiPromptLibraryIcon,
 	CautionIcon,
 	DeleteIcon,
 	EditIcon,
+	InformationIcon,
 	MoreActionsIcon,
 } from "../../../config/icons";
 import useAiChats from "../hooks/useAiChats";
@@ -22,7 +31,12 @@ import {
 	selectPendingAiPromptElementId,
 } from "../../../stores/aiContext/aiContextSelectors";
 import { clearPendingAiPrompt } from "../../../stores/aiContext/aiContextReducer";
-import { openAiPromptLibraryModal } from "../../../stores/app/appReducer";
+import {
+	openAiPromptLibraryModal,
+	openSettingsModal,
+} from "../../../stores/app/appReducer";
+import { selectSettings } from "../../../stores/settings/settingsSelectors";
+import { isAiSetUp } from "../utils/isAiSetUp";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import ChatMessages from "./ChatMessages";
 import ChatInput from "./ChatInput";
@@ -42,6 +56,8 @@ function AiPanel() {
 	const pendingPromptElementId = useAppSelector(
 		selectPendingAiPromptElementId,
 	);
+	const settings = useAppSelector(selectSettings);
+	const needsSetup = !!settings && !isAiSetUp(settings);
 	const dispatch = useAppDispatch();
 
 	const {
@@ -72,6 +88,7 @@ function AiPanel() {
 		streamError,
 		clearStreamError,
 		failedPrompt,
+		failedElementId,
 		restoreKey,
 		sendPrompt,
 		stopGeneration,
@@ -183,6 +200,11 @@ function AiPanel() {
 							}>
 							Prompt library
 						</Menu.Item>
+						<Menu.Item
+							leftSection={<InformationIcon size={14} />}
+							onClick={() => setIsCapabilitiesOpen(true)}>
+							What the AI can do
+						</Menu.Item>
 					</Menu.Dropdown>
 				</Menu>
 			</Group>
@@ -203,14 +225,29 @@ function AiPanel() {
 						clearStreamError();
 					}}
 					title="Something went wrong">
-					{errorMessage ?? streamError ?? ""}
+					<Text size="sm">{errorMessage ?? streamError}</Text>
+					{needsSetup && (
+						<Button
+							variant="default"
+							size="xs"
+							mt="xs"
+							onClick={() => dispatch(openSettingsModal("ai"))}>
+							Open AI settings
+						</Button>
+					)}
 				</Alert>
 			)}
 
 			<ChatMessages
-				chatId={selectedChatId}
+				// The one shown, as the selected one's messages may still be loading.
+				chatId={messages[0]?.chatId ?? selectedChatId}
 				messages={displayMessages}
 				onToolApprovalResolved={onToolApprovalResolved}
+				onAskForChanges={(reason, elementId) =>
+					void sendPrompt(reason, elementId, false)
+				}
+				isBusy={isStreaming || isUploading}
+				onAsk={prompt => void sendPrompt(prompt)}
 				// Messages being streamed or uploaded aren't saved yet, so there's nothing to branch from.
 				onBranchMessage={
 					selectedChatId && !isStreaming && !isUploading
@@ -221,24 +258,20 @@ function AiPanel() {
 			/>
 			<AiContextSnippets />
 			<ChatInput
-				key={restoreKey}
 				isStreaming={isStreaming}
 				isUploading={isUploading}
-				onSend={prompt => void sendPrompt(prompt)}
+				onSend={(prompt, isRestored) =>
+					void sendPrompt(
+						prompt,
+						isRestored ? failedElementId : undefined,
+					)
+				}
 				onStop={() => void stopGeneration()}
 				onUpload={path => void uploadDocumentToChat(path)}
 				onManagePrompts={() => dispatch(openAiPromptLibraryModal())}
-				initialValue={failedPrompt ?? undefined}
+				failedPrompt={failedPrompt ?? undefined}
+				restoreKey={restoreKey}
 			/>
-			<Anchor
-				component="button"
-				type="button"
-				size="xs"
-				c="dimmed"
-				mt="xs"
-				onClick={() => setIsCapabilitiesOpen(true)}>
-				What the AI can do
-			</Anchor>
 
 			<AiCapabilitiesModal
 				opened={isCapabilitiesOpen}

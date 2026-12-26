@@ -3,8 +3,6 @@ import { HighlightCreatedPayload } from "../../../../components/Editor/plugins/H
 
 /** The wiring `SplitStack`/`SplitSlot` need from the core, kept out of the plugin-facing `ReaderCore`. */
 export interface SplitStackWiring {
-	/** Whether the opening landing is done; the stack is hidden until then, so the asset's start never flashes by. */
-	opened: boolean;
 	/** The stack's measured width (rounded), which placeholder heights are estimated from; `0` until measured. */
 	contentWidth: number;
 	/** Ref for the stack's container, measured for `contentWidth`. */

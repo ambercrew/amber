@@ -23,7 +23,7 @@ interface PanelHeaderProps {
 function PanelHeader({ title, actions = [] }: PanelHeaderProps) {
 	return (
 		<Group justify="space-between" align="center">
-			<Text size="sm" fw={600} c="dimmed" tt="uppercase">
+			<Text size="sm" fw={600} c="dimmed">
 				{title}
 			</Text>
 			<Group gap="xs">
@@ -31,6 +31,8 @@ function PanelHeader({ title, actions = [] }: PanelHeaderProps) {
 					const button = (
 						<ActionIcon
 							variant="subtle"
+							color="gray"
+							c={action.disabled ? undefined : "dimmed"}
 							size="md"
 							aria-label={action.label}
 							disabled={action.disabled}

@@ -2,15 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { useWindowEvent } from "@mantine/hooks";
 import { ActionIcon, Alert, Group, Stack, Text } from "@mantine/core";
 import { DrillInIcon, StudyScopeIcon } from "../../../config/icons";
-import { listSavedSearches } from "../../../api/savedSearches/api/savedSearchesApi";
-import { SavedSearchResponseDto } from "../../../api/savedSearches/dto/savedSearchResponseDto";
+import { listSavedQueries } from "../../../api/savedQueries/api/savedQueriesApi";
+import { SavedQueryResponseDto } from "../../../api/savedQueries/dto/savedQueryResponseDto";
 import useApi from "../../../hooks/useApi";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { useRunCommand } from "../../../commands/useRunCommand";
 import { selectStudyScope } from "../../../stores/study/studySelectors";
 import { useStudyScopeLabel } from "../../../components/QueryPicker/useStudyScopeLabel";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
-import { SAVED_SEARCHES_CHANGED } from "../../../types/events/savedSearchesChangedEvent";
+import { SAVED_QUERIES_CHANGED } from "../../../types/events/savedQueriesChangedEvent";
 import {
 	defaultGlobalSyncEventManager,
 	ListenerType,
@@ -24,27 +24,27 @@ export default function StudyScopeBanner() {
 	const runCommand = useRunCommand();
 	const { callApi } = useApi();
 	const scope = useAppSelector(selectStudyScope);
-	const [savedSearches, setSavedSearches] = useState<
-		SavedSearchResponseDto[]
-	>([]);
-	const label = useStudyScopeLabel(scope, savedSearches);
-	const savedSearchId =
-		scope?.type === "savedSearch" ? scope.savedSearchId : null;
+	const [savedQueries, setSavedQueries] = useState<SavedQueryResponseDto[]>(
+		[],
+	);
+	const label = useStudyScopeLabel(scope, savedQueries);
+	const savedQueryId =
+		scope?.type === "savedQuery" ? scope.savedQueryId : null;
 
-	// Only a saved search's name needs fetching; refetch when it may be stale.
+	// Only a saved query's name needs fetching; refetch when it may be stale.
 	const refresh = useCallback(() => {
-		if (!savedSearchId) return Promise.resolve();
-		return callApi(listSavedSearches).then(result => {
-			if (result) setSavedSearches(result);
+		if (!savedQueryId) return Promise.resolve();
+		return callApi(listSavedQueries).then(result => {
+			if (result) setSavedQueries(result);
 		});
-	}, [savedSearchId, callApi]);
+	}, [savedQueryId, callApi]);
 
 	useEffect(() => {
 		void refresh();
 	}, [refresh]);
 
 	// Renamed or deleted locally, or by another device.
-	useWindowEvent(SAVED_SEARCHES_CHANGED, () => void refresh());
+	useWindowEvent(SAVED_QUERIES_CHANGED, () => void refresh());
 	useEffect(() => {
 		defaultGlobalSyncEventManager.addListener(
 			ListenerType.PostSyncComplete,

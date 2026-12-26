@@ -27,3 +27,19 @@ pub struct MoveElementResponseDto {
     /// The target's siblings got new positions too, so the tree has to be reloaded.
     pub rebalanced: bool,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveElementsBulkRequestDto {
+    pub element_ids: Vec<ElementId>,
+    /// `None` for the top level.
+    pub target_id: Option<ElementId>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveElementsBulkResponseDto {
+    pub moved: usize,
+    /// Those that are the target or hold it, so they can't go inside it.
+    pub refused: usize,
+}

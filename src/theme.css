@@ -19,6 +19,21 @@
 	}
 }
 
+/* Mantine's gray for the options that aren't selected is too faint on `--tab-track-bg` in light mode. */
+[data-mantine-color-scheme="light"]
+	.mantine-SegmentedControl-label:not(
+		[data-active],
+		[data-disabled],
+		fieldset:disabled *
+	) {
+	color: var(--mantine-color-text);
+}
+
+/* Mantine's own dark-5 is `--tab-track-bg` in dark mode. */
+[data-mantine-color-scheme="dark"] .mantine-SegmentedControl-indicator {
+	background-color: var(--sc-color, var(--mantine-color-dark-4));
+}
+
 /* From `--spotlight-hover-bg` in theme.ts; like NavLink, Spotlight's hover is a literal shade. */
 @media (hover: hover) {
 	.mantine-Spotlight-action:not([data-selected]):hover {
@@ -32,10 +47,57 @@
 	}
 }
 
+/* The title bar sits above modals, so the window can be moved and closed, but looks and acts as if it were behind
+   their overlay: darkened by its own, and without the page's controls. `modal-opened` comes from theme.ts. */
+[data-title-bar-overlay] {
+	opacity: 0;
+}
+
+:root:has(.modal-opened) [data-title-bar-overlay] {
+	opacity: 1;
+}
+
+:root:has(.modal-opened) [data-page-controls] {
+	pointer-events: none;
+}
+
+/* A highlighted option is filled with the primary color, where dimmed text (a second line) is hard
+   to read, so it takes the option's own white. */
+[data-combobox-selected] {
+	--mantine-color-dimmed: currentColor;
+}
+
 /* From `--anchor-hover-color` in theme.ts: links shift a shade on hover, not only underline. */
 @media (hover: hover) {
 	.mantine-Anchor-root:hover,
 	.mantine-Typography-root a:hover {
 		color: var(--anchor-hover-color);
+	}
+}
+
+/* From `--scrollbar-*` in theme.ts: the browser's own scrollbars (modals, code blocks, text fields…)
+   look like `ScrollArea`'s. Touch keeps its overlay ones, which styling would replace. */
+@media not (pointer: coarse) {
+	::-webkit-scrollbar {
+		width: 0.75rem;
+		height: 0.75rem;
+	}
+
+	::-webkit-scrollbar-track,
+	::-webkit-scrollbar-corner {
+		background: transparent;
+	}
+
+	::-webkit-scrollbar-thumb {
+		/* The transparent border is ScrollArea's padding, a fifth of the width. */
+		border: 0.15rem solid transparent;
+		border-radius: 0.75rem;
+		background-color: var(--scrollbar-thumb);
+		background-clip: padding-box;
+	}
+
+	::-webkit-scrollbar-thumb:hover,
+	::-webkit-scrollbar-thumb:active {
+		background-color: var(--scrollbar-thumb-hover);
 	}
 }

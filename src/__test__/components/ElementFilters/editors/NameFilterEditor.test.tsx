@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import NameFilterEditor from "../../../../components/ElementFilters/editors/NameFilterEditor";
-import { NameFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { NameFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const FILTER: NameFilter = {

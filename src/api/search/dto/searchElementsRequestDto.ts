@@ -1,8 +1,10 @@
-import { ElementFilter } from "../../savedSearches/dto/elementFilter";
-import { SearchSortDto } from "./searchSortDto";
+import { ElementFilter } from "../../savedQueries/dto/elementFilter";
+import { NameMatchSortDto, SearchSortDto } from "./searchSortDto";
 
 export interface SearchElementsRequestDto {
 	filters: ElementFilter[];
-	sort?: SearchSortDto;
+	sort?: SearchSortDto | NameMatchSortDto;
 	limit?: number;
+	/** Resolves each result's study profile, which walks the whole tree. */
+	includeStudyProfile?: boolean;
 }

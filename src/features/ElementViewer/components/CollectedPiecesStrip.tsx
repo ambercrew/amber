@@ -36,6 +36,7 @@ import {
 	selectCollectedPieces,
 	selectHoveredPieceId,
 } from "../../../stores/collectedPieces/collectedPiecesSelectors";
+import { THIN_SCROLLBAR_SIZE } from "../../../theme";
 import { CollectedPiece } from "../../../types/elements/collectedPiece";
 
 // Not under `collected-pieces.`, whose keys are elements' saved pieces.
@@ -186,7 +187,7 @@ function PieceList({
 			<ScrollArea.Autosize
 				mah={LIST_MAX_HEIGHT}
 				overscrollBehavior="contain"
-				scrollbarSize={COMPACT_SPACING}
+				scrollbarSize={THIN_SCROLLBAR_SIZE}
 				style={{ minHeight: 0 }}
 				// Else the browser scrolls along with a moved piece.
 				viewportProps={{ style: { overflowAnchor: "none" } }}>

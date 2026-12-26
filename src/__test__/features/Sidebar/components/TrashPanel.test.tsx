@@ -34,11 +34,13 @@ describe("TrashPanel", () => {
 	beforeEach(() => {
 		vi.mocked(loadTrash).mockReturnValue(() => Promise.resolve());
 		vi.mocked(restoreElementAction).mockReturnValue(() =>
-			Promise.resolve(),
+			Promise.resolve(true),
 		);
-		vi.mocked(emptyTrashAction).mockReturnValue(() => Promise.resolve());
+		vi.mocked(emptyTrashAction).mockReturnValue(() =>
+			Promise.resolve(true),
+		);
 		vi.mocked(deleteElementPermanentlyAction).mockReturnValue(() =>
-			Promise.resolve(),
+			Promise.resolve(true),
 		);
 	});
 

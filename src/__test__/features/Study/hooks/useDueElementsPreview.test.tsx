@@ -5,6 +5,7 @@ import { getDueElements } from "../../../../api/study/api/studyApi";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import { DueElementDto } from "../../../../api/study/dto/dueElementDto";
 import { ELEMENT_CREATED_EVENT } from "../../../../api/elements/events/elementCreatedEvent";
+import { ELEMENTS_RESTORED_EVENT } from "../../../../api/trash/events/elementsRestoredEvent";
 import { ELEMENTS_TRASHED_EVENT } from "../../../../api/trash/events/elementsTrashedEvent";
 import { ELEMENT_DUE_CHANGED_EVENT } from "../../../../api/study/events/elementDueChangedEvent";
 import { studyScopeChanged } from "../../../../stores/study/studyReducer";
@@ -132,6 +133,29 @@ describe("useDueElementsPreview", () => {
 		});
 	});
 
+	it("Should reload due elements when elements are restored", async () => {
+		// Arrange
+
+		vi.mocked(getDueElements).mockResolvedValue([]);
+		renderWithProviders(<HookWrapper />, {
+			preloadedState: { study: studyStateFor("editing") },
+		});
+		await waitFor(() => {
+			expect(getDueElements).toHaveBeenCalled();
+		});
+		vi.mocked(getDueElements).mockClear();
+
+		// Act
+
+		await act(async () => {
+			emitTauriEvent(ELEMENTS_RESTORED_EVENT);
+		});
+
+		// Assert
+
+		expect(getDueElements).toHaveBeenCalledTimes(1);
+	});
+
 	it("Should reload due elements once when many elements are created at once", async () => {
 		// Arrange
 
@@ -173,8 +197,8 @@ describe("useDueElementsPreview", () => {
 		act(() => {
 			store.dispatch(
 				studyScopeChanged({
-					type: "savedSearch",
-					savedSearchId: "saved-search-1",
+					type: "savedQuery",
+					savedQueryId: "saved-query-1",
 				}),
 			);
 		});
@@ -183,8 +207,8 @@ describe("useDueElementsPreview", () => {
 
 		await waitFor(() => {
 			expect(getDueElements).toHaveBeenLastCalledWith({
-				type: "savedSearch",
-				savedSearchId: "saved-search-1",
+				type: "savedQuery",
+				savedQueryId: "saved-query-1",
 			});
 		});
 	});
@@ -220,8 +244,8 @@ describe("useDueElementsPreview", () => {
 			window.dispatchEvent(new Event(STUDY_SESSION_SETTINGS_CHANGED));
 			store.dispatch(
 				studyScopeChanged({
-					type: "savedSearch",
-					savedSearchId: "saved-search-1",
+					type: "savedQuery",
+					savedQueryId: "saved-query-1",
 				}),
 			);
 		});

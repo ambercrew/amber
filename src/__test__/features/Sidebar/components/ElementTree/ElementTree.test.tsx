@@ -107,7 +107,10 @@ describe("ElementTree search", () => {
 
 		// Act
 
-		await user.type(screen.getByPlaceholderText("Search..."), "Science");
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"Science",
+		);
 
 		// Assert
 
@@ -122,7 +125,10 @@ describe("ElementTree search", () => {
 
 		// Act
 
-		await user.type(screen.getByPlaceholderText("Search..."), "Science");
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"Science",
+		);
 
 		// Assert
 
@@ -143,7 +149,10 @@ describe("ElementTree search", () => {
 
 		// Act
 
-		await user.type(screen.getByPlaceholderText("Search..."), "Science");
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"Science",
+		);
 
 		// Assert — Art does not match and must not be in the DOM at all
 
@@ -160,7 +169,7 @@ describe("ElementTree search", () => {
 		// Verifying that the element is hidden before anything is done.
 		expect(screen.queryByLabelText("Biology Basics")).toBeNull();
 
-		const input = screen.getByPlaceholderText("Search...");
+		const input = screen.getByPlaceholderText("Filter elements...");
 
 		// Expand Science before searching via its accessible expand button.
 		await user.click(screen.getAllByRole("button", { name: "Expand" })[0]);
@@ -186,7 +195,7 @@ describe("ElementTree search", () => {
 
 		const user = userEvent.setup();
 		render();
-		const input = screen.getByPlaceholderText("Search...");
+		const input = screen.getByPlaceholderText("Filter elements...");
 		await user.type(input, "Science");
 
 		// Act
@@ -371,6 +380,36 @@ describe("ElementTree search", () => {
 		expect(
 			findTreeNode(store.getState().elements.tree, "card-queued"),
 		).toBeDefined();
+	});
+
+	it("Should not add a queued element to the tree when it was trashed meanwhile", () => {
+		// Arrange
+
+		const { store, unmount } = render();
+		store.dispatch(setTree(TREE));
+		const emit = (event: string, payload: unknown) =>
+			vi
+				.mocked(listen)
+				.mock.calls.filter(([name]) => name === event)
+				.forEach(([, handler]) => handler({ event, id: 0, payload }));
+		const elementId = { type: "card", id: "card-undone" };
+		act(() =>
+			emit("elementCreated", {
+				parentId: "folder-science",
+				element: { elementId, name: "Undone", position: "9" },
+			}),
+		);
+
+		// Act
+
+		act(() => emit("elementsTrashed", { elementIds: [elementId] }));
+		unmount();
+
+		// Assert
+
+		expect(
+			findTreeNode(store.getState().elements.tree, "card-undone"),
+		).toBeFalsy();
 	});
 
 	function row(name: string) {

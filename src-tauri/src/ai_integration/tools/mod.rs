@@ -1,11 +1,18 @@
 pub mod app_tool;
 pub mod app_tools;
+pub mod approval_field;
+pub mod card_images;
+pub mod card_tool;
 pub mod clear_leech;
+mod cloze;
 pub mod create_card;
 pub mod create_cloze_card;
 pub mod element_reference;
 pub mod finish_extract;
+pub mod located_match;
+pub mod read_element;
 pub mod search_documents;
+pub mod search_library;
 pub mod search_open_element;
 pub mod update_card;
 pub mod update_cloze_card;

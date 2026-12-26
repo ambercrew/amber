@@ -4,7 +4,7 @@ import { DeleteIcon, RestoreIcon } from "../../../config/icons";
 import { memo, MouseEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { TrashedElementDto } from "../../../api/trash/dto/trashedElementDto";
-import AppTooltip from "../../../components/AppTooltip/AppTooltip";
+import HoverTooltip from "../../../components/AppTooltip/HoverTooltip";
 import ElementNodeIcon from "../../../components/ElementNodeIcon/ElementNodeIcon";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import { paths } from "../../../paths";
@@ -40,7 +40,7 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 		<NavLink
 			component="div"
 			label={
-				<AppTooltip label={item.name} multiline maw={320}>
+				<HoverTooltip label={item.name} multiline maw={320}>
 					<Anchor
 						component={Link}
 						to={path}
@@ -55,7 +55,7 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 						display="block">
 						{item.name}
 					</Anchor>
-				</AppTooltip>
+				</HoverTooltip>
 			}
 			description={
 				retentionDays > 0 ? (
@@ -71,7 +71,7 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 			}
 			rightSection={
 				<Group gap={2} wrap="nowrap">
-					<AppTooltip label="Restore">
+					<HoverTooltip label="Restore">
 						<ActionIcon
 							variant="subtle"
 							aria-label={`Restore ${item.name}`}
@@ -80,8 +80,8 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 							})}>
 							<RestoreIcon size={16} />
 						</ActionIcon>
-					</AppTooltip>
-					<AppTooltip label="Delete permanently">
+					</HoverTooltip>
+					<HoverTooltip label="Delete permanently">
 						<ActionIcon
 							variant="subtle"
 							color="red"
@@ -89,7 +89,7 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 							onClick={withoutOpening(() => onDelete(item))}>
 							<DeleteIcon size={16} />
 						</ActionIcon>
-					</AppTooltip>
+					</HoverTooltip>
 				</Group>
 			}
 			// The link handles its own clicks and marks them handled.

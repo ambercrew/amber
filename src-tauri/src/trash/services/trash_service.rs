@@ -23,7 +23,7 @@ pub trait TrashService: Send + Sync {
     async fn trash_many(&self, ids: Vec<ElementId>) -> Result<(), TrashServiceError>;
 
     /// Restores a trashed element and its subtree. An element whose ancestry
-    /// is missing or still trashed comes back at the root instead.
+    /// is missing or still trashed comes back at the root instead. Fails for one deleted permanently.
     async fn restore_element(&self, id: ElementId) -> Result<(), TrashServiceError>;
 
     /// The elements the user explicitly trashed, most recently trashed first.
@@ -42,6 +42,9 @@ pub trait TrashService: Send + Sync {
 pub enum TrashServiceError {
     #[error("Only elements that are in the trash can be deleted permanently")]
     NotInTrash,
+
+    #[error("This element has been deleted permanently")]
+    Deleted,
 
     #[error(transparent)]
     Repository(#[from] RepositoryError),

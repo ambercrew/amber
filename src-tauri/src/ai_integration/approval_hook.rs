@@ -1,34 +1,56 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rig::agent::{AgentHook, DispatchAction, DispatchEvent, HookContext};
+use serde_json::Value;
 
-use crate::ai_integration::entities::message::ApprovalStatus;
-use crate::ai_integration::prompts::approval_result_text;
+use crate::ai_integration::entities::message::ToolApproval;
+use crate::ai_integration::prompts::{approval_result_text, invalid_call_text};
+
+/// Says what's wrong with a call's arguments, for the model to fix.
+pub type ArgumentsValidator = fn(&Value) -> Result<(), String>;
 
 /// Holds back calls to tools that need approval; `ToolApprovalResolver` runs them once approved.
 #[derive(Clone, Default)]
 pub struct ApprovalHook {
-    approval_required: Arc<HashSet<&'static str>>,
+    /// The tools needing approval, by name.
+    validators: Arc<HashMap<&'static str, ArgumentsValidator>>,
 }
 
 impl ApprovalHook {
-    pub fn new(approval_required: Arc<HashSet<&'static str>>) -> Self {
-        Self { approval_required }
+    pub fn new(validators: HashMap<&'static str, ArgumentsValidator>) -> Self {
+        Self {
+            validators: Arc::new(validators),
+        }
     }
 
-    pub fn requires_approval(&self, tool_name: &str) -> bool {
-        self.approval_required.contains(tool_name)
+    /// Whether the user is asked about the call: its tool needs approval, and it could run if approved.
+    pub fn awaits_approval(&self, tool_name: &str, arguments: &Value) -> bool {
+        self.validators
+            .get(tool_name)
+            .is_some_and(|validate| validate(arguments).is_ok())
+    }
+
+    /// Whether the call went back to the model for its arguments, without running or asking the user.
+    pub fn is_invalid(&self, tool_name: &str, arguments: &Value) -> bool {
+        self.validators
+            .get(tool_name)
+            .is_some_and(|validate| validate(arguments).is_err())
     }
 }
 
 impl AgentHook for ApprovalHook {
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
-        match event.tool_name() {
-            Some(name) if self.requires_approval(name) => {
-                DispatchAction::skip(approval_result_text(ApprovalStatus::Pending, None))
-            }
-            _ => DispatchAction::Proceed,
-        }
+        let Some(validate) = event.tool_name().and_then(|name| self.validators.get(name)) else {
+            return DispatchAction::Proceed;
+        };
+        let arguments = event
+            .tool_args()
+            .and_then(|arguments| serde_json::from_str(arguments).ok())
+            .unwrap_or_default();
+        DispatchAction::skip(match validate(&arguments) {
+            Ok(()) => approval_result_text(&ToolApproval::pending(Value::Null)),
+            Err(reason) => invalid_call_text(&reason),
+        })
     }
 }

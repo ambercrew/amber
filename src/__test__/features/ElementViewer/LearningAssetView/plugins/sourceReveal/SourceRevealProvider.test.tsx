@@ -1,6 +1,11 @@
 import { StrictMode, useEffect } from "react";
-import { act, render } from "@testing-library/react";
-import { MemoryRouter, NavigateFunction, useNavigate } from "react-router";
+import { act, render, screen } from "@testing-library/react";
+import {
+	Link,
+	MemoryRouter,
+	NavigateFunction,
+	useNavigate,
+} from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import SourceRevealProvider from "../../../../../../features/ElementViewer/LearningAssetView/plugins/sourceReveal/SourceRevealProvider";
 import {
@@ -9,7 +14,10 @@ import {
 } from "../../../../../../features/ElementViewer/LearningAssetView/core/readerCoreContext";
 import { findLearningAssetHighlights } from "../../../../../../api/elements/api/elementsApi";
 import { ReadingPosition } from "../../../../../../types/elements/readingPosition";
-import { spotNavigationState } from "../../../../../../types/elements/spotNavigationState";
+import {
+	blockNavigationState,
+	spotNavigationState,
+} from "../../../../../../types/elements/spotNavigationState";
 
 vi.mock(import("../../../../../../api/elements/api/elementsApi"));
 
@@ -103,5 +111,42 @@ describe("SourceRevealProvider", () => {
 
 		expect(findLearningAssetHighlights).not.toHaveBeenCalled();
 		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("Should scroll to the block's split when opened at a block, again on each new navigation", async () => {
+		// Arrange
+
+		const land = vi.fn();
+		const core = {
+			learningAssetId: "asset-1",
+			splits: [
+				{ seq: 0, charCount: 10, blockCount: 5 },
+				{ seq: 1, charCount: 10, blockCount: 3 },
+			],
+			navigate: land,
+		} as unknown as ReaderCore;
+		const state = blockNavigationState(6);
+		render(
+			<StrictMode>
+				<MemoryRouter initialEntries={[{ pathname: "/", state }]}>
+					<ReaderCoreContext value={core}>
+						<SourceRevealProvider />
+					</ReaderCoreContext>
+					<Link to="/" state={state}>
+						Again
+					</Link>
+				</MemoryRouter>
+			</StrictMode>,
+		);
+		const opening = land.mock.calls.map(([seq]) => seq as number);
+
+		// Act
+
+		await act(async () => screen.getByText("Again").click());
+
+		// Assert
+
+		expect(opening).toEqual([1]);
+		expect(land).toHaveBeenCalledTimes(2);
 	});
 });

@@ -5,8 +5,10 @@ import {
 	ArrowLeftIcon,
 	ArrowLineUpIcon,
 	ArrowRightIcon,
+	ArrowSquareInIcon,
 	ArrowSquareOutIcon,
 	ArrowUUpLeftIcon,
+	ArrowDownIcon,
 	ArrowUpIcon,
 	ArrowsClockwiseIcon,
 	ArrowsDownUpIcon,
@@ -19,11 +21,13 @@ import {
 	ArrowsOutLineVerticalIcon,
 	BookOpenIcon,
 	BookmarkSimpleIcon,
+	FloppyDiskIcon,
 	BooksIcon,
 	BoundingBoxIcon,
 	BracketsSquareIcon,
 	BugIcon,
 	CalendarBlankIcon,
+	CalendarDotsIcon,
 	CalendarIcon,
 	CardsIcon,
 	CaretDownIcon,
@@ -37,15 +41,17 @@ import {
 	CircleHalfIcon,
 	CircleIcon,
 	ClockCounterClockwiseIcon,
+	ClockUserIcon,
 	CodeBlockIcon,
+	ColumnsIcon,
 	CommandIcon,
 	CompassIcon,
 	CopyIcon,
+	CopySimpleIcon,
 	CropIcon,
 	CursorIcon,
 	DatabaseIcon,
 	DiscordLogoIcon,
-	DotsThreeIcon,
 	DotsThreeOutlineIcon,
 	DotsThreeVerticalIcon,
 	DownloadSimpleIcon,
@@ -77,6 +83,7 @@ import {
 	LinkBreakIcon,
 	LinkIcon,
 	ListBulletsIcon,
+	ListChecksIcon,
 	ListMagnifyingGlassIcon,
 	ListNumbersIcon,
 	LockIcon,
@@ -91,10 +98,10 @@ import {
 	PaperclipIcon,
 	ParagraphIcon,
 	PauseIcon,
+	PencilLineIcon,
 	PencilSimpleIcon,
 	PlayIcon,
 	PlusIcon,
-	PlusSquareIcon,
 	QuestionIcon,
 	QueueIcon,
 	QuotesIcon,
@@ -110,6 +117,7 @@ import {
 	SlidersIcon,
 	SparkleIcon,
 	SplitVerticalIcon,
+	SquareIcon,
 	StackIcon,
 	StackPlusIcon,
 	StarIcon,
@@ -153,8 +161,12 @@ export const ImageOcclusionIcon = BoundingBoxIcon;
 
 // Element properties, e.g. the fields a search can be filtered by.
 export const NamePropertyIcon = TextAaIcon;
+export const ContentPropertyIcon = TextAlignLeftIcon;
 export const TagsPropertyIcon = TagIcon;
 export const CreatedPropertyIcon = ClockCounterClockwiseIcon;
+export const ModifiedPropertyIcon = PencilLineIcon;
+export const LastReviewedPropertyIcon = ClockUserIcon;
+export const LapsesPropertyIcon = LinkBreakIcon;
 export const ElementTypePropertyIcon = StackIcon;
 export const DescendantOfPropertyIcon = TreeViewIcon;
 export const StudyProfilePropertyIcon = GraduationCapIcon;
@@ -201,16 +213,21 @@ export const DuplicateIcon = CopyIcon;
 export const ResetIcon = ArrowCounterClockwiseIcon;
 export const RestoreIcon = ArrowCounterClockwiseIcon;
 export const RetryIcon = ArrowCounterClockwiseIcon;
+export const SaveIcon = FloppyDiskIcon;
 export const UndoIcon = ArrowCounterClockwiseIcon;
 export const RedoIcon = ArrowClockwiseIcon;
 export const ReloadIcon = ArrowClockwiseIcon;
 export const MoreActionsIcon = DotsThreeVerticalIcon;
-export const RowActionsIcon = DotsThreeIcon;
 export const OpenIcon = ArrowSquareOutIcon;
+export const MoveToFolderIcon = ArrowSquareInIcon;
 export const ProceedIcon = ArrowRightIcon;
 export const SearchIcon = MagnifyingGlassIcon;
 export const MatchCaseIcon = TextAaIcon;
 export const FilterIcon = FunnelIcon;
+/** What can be done with every selected row. */
+export const BulkActionsIcon = ListChecksIcon;
+/** Which columns a table shows. */
+export const ColumnsMenuIcon = ColumnsIcon;
 export const UploadIcon = UploadSimpleIcon;
 export const DownloadIcon = DownloadSimpleIcon;
 
@@ -231,6 +248,9 @@ export const NextMatchIcon = CaretDownIcon;
 export const SortableIcon = CaretUpDownIcon;
 export const SortAscendingIcon = CaretUpIcon;
 export const SortDescendingIcon = CaretDownIcon;
+/** The sort's direction where a dropdown's caret is beside it. */
+export const SortedAscendingIcon = ArrowUpIcon;
+export const SortedDescendingIcon = ArrowDownIcon;
 
 // Feedback
 export const InformationIcon = InfoIcon;
@@ -238,17 +258,22 @@ export const CautionIcon = WarningIcon;
 export const ErrorIcon = WarningCircleIcon;
 export const SuccessIcon = CheckCircleIcon;
 
+// Title bar
+export const MinimizeWindowIcon = MinusIcon;
+export const MaximizeWindowIcon = SquareIcon;
+export const RestoreWindowIcon = CopySimpleIcon;
+export const CloseWindowIcon = XIcon;
+
 // App shell and navigation
 export const BackIcon = ArrowLeftIcon;
 export const ForwardIcon = ArrowRightIcon;
 export const SidebarIcon = SidebarSimpleIcon;
 export const NavigatorIcon = CompassIcon;
-export const NewElementIcon = PlusSquareIcon;
+export const NewElementIcon = PlusIcon;
 export const RevealInTreeIcon = TreeStructureIcon;
 export const PriorityQueueIcon = QueueIcon;
 export const TrashBinIcon = TrashIcon;
 export const TableOfContentsIcon = ListBulletsIcon;
-export const SavedSearchIcon = BookmarkSimpleIcon;
 export const CommandsIcon = CommandIcon;
 export const SettingsIcon = GearIcon;
 export const ShortcutsIcon = KeyboardIcon;
@@ -296,6 +321,7 @@ export const SetAsDefaultIcon = StarIcon;
 export const OptimizeIcon = MagicWandIcon;
 export const SetPriorityIcon = ArrowsDownUpIcon;
 export const SetDueDateIcon = CalendarBlankIcon;
+export const SpreadDueDatesIcon = CalendarDotsIcon;
 export const RescheduleIcon = CalendarIcon;
 export const StudyTimeIcon = TimerIcon;
 export const CardFrontIcon = QuestionIcon;
@@ -345,9 +371,10 @@ export const PastedTextIcon = TextAlignLeftIcon;
 // AI chat
 export const SendMessageIcon = ArrowUpIcon;
 export const StopGeneratingIcon = StopIcon;
+export const LatestMessagesIcon = ArrowDownIcon;
 export const SnippetIcon = QuotesIcon;
 export const ApproveIcon = CheckIcon;
-export const RejectIcon = XIcon;
+export const AskForChangesIcon = ChatCircleTextIcon;
 export const ApprovalPendingIcon = ShieldIcon;
 export const ApprovedIcon = ShieldCheckIcon;
 export const RejectedIcon = ShieldSlashIcon;
@@ -387,4 +414,6 @@ export const AI_TOOL_ICONS: Record<string, Icon> = {
 	clear_leech: EraserIcon,
 	finish_extract: ELEMENT_STATUS_ICONS.finished,
 	search_open_element: SearchIcon,
+	search_library: SearchIcon,
+	read_element: BookOpenIcon,
 };

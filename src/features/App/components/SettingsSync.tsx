@@ -7,7 +7,12 @@ import { selectSettings } from "../../../stores/settings/settingsSelectors";
 import SettingsDto, { Theme } from "../../../api/settings/dto/settingsDto";
 import { syncBeforeClose } from "../../../stores/sync/syncActions";
 import { defaultCloseRequestedEventManager } from "../../../managers/closeRequestedEventManager";
-import { tryGetCurrentWebView, isMobile } from "../../../utils/tauriUtils";
+import { placeMacOSWindowButtons } from "../../../api/systemChrome/api/systemChromeApi";
+import {
+	tryGetCurrentWebView,
+	isMacOS,
+	isMobile,
+} from "../../../utils/tauriUtils";
 import { applyFontVariable } from "../utils/fontCssUtils";
 import { applySystemChrome, syncThemeColorMeta } from "../utils/systemChrome";
 
@@ -42,7 +47,9 @@ async function applySettings(settings: SettingsDto, dispatch: AppDispatch) {
 		document.body.classList.remove("mobile");
 	}
 
-	await tryGetCurrentWebView()?.setZoom(settings.zoomPercentage / 100);
+	const zoom = settings.zoomPercentage / 100;
+	await tryGetCurrentWebView()?.setZoom(zoom);
+	if (isMacOS()) await placeMacOSWindowButtons(zoom);
 
 	// Adding the event to the close manager is done here,
 	// however sync on start is done on app start.

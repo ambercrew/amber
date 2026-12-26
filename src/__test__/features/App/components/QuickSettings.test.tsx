@@ -429,9 +429,9 @@ describe("QuickSettingsPanel", () => {
 });
 
 describe("QuickSettings", () => {
-	function renderButton() {
+	function renderButton({ mobile = false } = {}) {
 		vi.mocked(useIsCoarsePointer).mockReturnValue(false);
-		vi.mocked(isMobile).mockReturnValue(false);
+		vi.mocked(isMobile).mockReturnValue(mobile);
 		const { store } = renderWithProviders(<QuickSettings />);
 		return {
 			button: screen.getByRole("button", { name: "Quick settings" }),
@@ -439,7 +439,25 @@ describe("QuickSettings", () => {
 		};
 	}
 
-	it("Should close the card when the header scrolls away", async () => {
+	it("Should close the card when the header scrolls away on mobile", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { button, store } = renderButton({ mobile: true });
+		await user.click(button);
+
+		// Act
+
+		act(() => {
+			store.dispatch(mainScrollPinnedChanged(false));
+		});
+
+		// Assert
+
+		expect(screen.queryByText("Commands")).not.toBeInTheDocument();
+	});
+
+	it("Should keep the card open when the page scrolls on desktop, where the header stays", async () => {
 		// Arrange
 
 		const user = userEvent.setup();
@@ -454,7 +472,7 @@ describe("QuickSettings", () => {
 
 		// Assert
 
-		expect(screen.queryByText("Commands")).not.toBeInTheDocument();
+		expect(screen.queryByText("Commands")).toBeInTheDocument();
 	});
 
 	it("Should open the card when the button is clicked", async () => {

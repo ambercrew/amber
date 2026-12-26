@@ -3,7 +3,10 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import CollapsibleSidebar, {
 	SidebarTab,
 } from "../../../components/CollapsibleSidebar/CollapsibleSidebar";
+import { isMobile } from "../../../utils/tauriUtils";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
+
+vi.mock(import("../../../utils/tauriUtils"));
 
 const TABS: SidebarTab[] = [
 	{ value: "first", title: "First", icon: "1", panel: "First panel" },
@@ -93,4 +96,29 @@ describe("CollapsibleSidebar", () => {
 
 		expect(panelFadeBox("Second panel")).toHaveStyle({ opacity: "1" });
 	});
+
+	it.each([
+		{ platform: "a phone", mobile: true, buttons: 1 },
+		{ platform: "desktop", mobile: false, buttons: 0 },
+	])(
+		"Should have $buttons close buttons when on $platform",
+		({ mobile, buttons }) => {
+			// Arrange
+
+			vi.mocked(isMobile).mockReturnValue(mobile);
+
+			// Act
+
+			renderSidebar();
+
+			// Assert
+
+			expect(
+				screen.queryAllByRole("button", {
+					name: "Close sidebar",
+					hidden: true,
+				}),
+			).toHaveLength(buttons);
+		},
+	);
 });

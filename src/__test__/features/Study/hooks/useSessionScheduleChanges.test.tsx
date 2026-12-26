@@ -7,6 +7,7 @@ import {
 } from "../../../../api/study/api/studyApi";
 import { CardReviewDto } from "../../../../api/study/dto/cardReviewDto";
 import { AnyElementDto } from "../../../../api/elements/dto/anyElementDto";
+import { ELEMENTS_RESTORED_EVENT } from "../../../../api/trash/events/elementsRestoredEvent";
 import { ELEMENTS_TRASHED_EVENT } from "../../../../api/trash/events/elementsTrashedEvent";
 import { ELEMENT_DUE_CHANGED_EVENT } from "../../../../api/study/events/elementDueChangedEvent";
 import { StudyState } from "../../../../stores/study/studyReducer";
@@ -121,6 +122,32 @@ describe("useSessionScheduleChanges", () => {
 				store.getState().study.queue.map(item => item.elementId.id),
 			).toEqual(["2"]);
 		});
+	});
+
+	it("Should add a due element to the session queue when it is restored", async () => {
+		// Arrange
+
+		vi.mocked(getDueElements).mockResolvedValue([
+			...STUDYING_STATE.queue,
+			{ elementId: { type: "extract", id: "3" }, title: "Extract 3" },
+		]);
+		const { store } = renderWithProviders(<HookWrapper />, {
+			preloadedState: { study: STUDYING_STATE },
+		});
+
+		// Act
+
+		await act(async () => {
+			emitTauriEvent(ELEMENTS_RESTORED_EVENT, {
+				elementIds: [{ type: "extract", id: "3" }],
+			});
+		});
+
+		// Assert
+
+		expect(
+			store.getState().study.queue.map(item => item.elementId.id),
+		).toContain("3");
 	});
 
 	it("Should leave the session queue untouched when the current element is still due", async () => {

@@ -1,7 +1,7 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PriorityFilterEditor from "../../../../components/ElementFilters/editors/PriorityFilterEditor";
-import { PriorityFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { PriorityFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const FILTER: PriorityFilter = {

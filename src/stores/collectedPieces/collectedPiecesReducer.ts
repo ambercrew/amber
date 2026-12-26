@@ -16,6 +16,8 @@ export interface CollectedPiecesState {
 	creating: string[];
 	/** The open element's pieces last discarded, for Undo. */
 	discarded: CollectedPiece[];
+	/** Whether the open view's highlights are loaded, so it can remove them on request. */
+	highlightRemovalReady: boolean;
 }
 
 export const elementKey = ({ type, id }: ElementId) => `${type}.${id}`;
@@ -27,6 +29,7 @@ const initialState: CollectedPiecesState = {
 	others: {},
 	creating: [],
 	discarded: [],
+	highlightRemovalReady: false,
 };
 
 function isOpen(state: CollectedPiecesState, elementId: ElementId) {
@@ -37,11 +40,24 @@ function isOpen(state: CollectedPiecesState, elementId: ElementId) {
 }
 
 /** Whether `a` and `b` were taken from the same place, as the menu stays open after collecting. */
-function isSamePiece(a: CollectedPiece, b: CollectedPiece) {
+export function isSamePiece(
+	a: Pick<CollectedPiece, "preview" | "source">,
+	b: Pick<CollectedPiece, "preview" | "source">,
+) {
 	return (
 		a.preview === b.preview &&
 		JSON.stringify(a.source) === JSON.stringify(b.source)
 	);
+}
+
+/** `returned` ahead of the pieces collected since, perhaps from the same places. */
+function withReturned(pieces: CollectedPiece[], returned: CollectedPiece[]) {
+	return [
+		...returned,
+		...pieces.filter(
+			piece => !returned.some(other => isSamePiece(other, piece)),
+		),
+	];
 }
 
 const collectedPiecesSlice = createSlice({
@@ -121,16 +137,31 @@ const collectedPiecesSlice = createSlice({
 		},
 		/** Undoes the last discard, but for the pieces an extract was made from since. */
 		discardUndone: state => {
-			const { discarded } = state;
-			state.pieces = [
-				...discarded,
-				// Collected since, perhaps from the same place as one that was discarded.
-				...state.pieces.filter(
-					piece =>
-						!discarded.some(other => isSamePiece(other, piece)),
-				),
-			];
+			state.pieces = withReturned(state.pieces, state.discarded);
 			state.discarded = [];
+		},
+		/** Brings back an element's pieces after the extract made from them was undone; it may have been left since. */
+		extractUndone: (
+			state,
+			{
+				payload: { elementId, pieces },
+			}: PayloadAction<{
+				elementId: ElementId;
+				pieces: CollectedPiece[];
+			}>,
+		) => {
+			if (isOpen(state, elementId)) {
+				state.pieces = withReturned(state.pieces, pieces);
+				return;
+			}
+			const key = elementKey(elementId);
+			state.others[key] = withReturned(state.others[key] ?? [], pieces);
+		},
+		highlightRemovalReadyChanged: (
+			state,
+			action: PayloadAction<boolean>,
+		) => {
+			state.highlightRemovalReady = action.payload;
 		},
 		/** Takes away the pieces an extract was made from, leaving any collected meanwhile; their element may have been left since. */
 		piecesCommitted: (
@@ -177,6 +208,8 @@ export const {
 	pieceRemoved,
 	pieceMoved,
 	discardUndone,
+	extractUndone,
+	highlightRemovalReadyChanged,
 	piecesCommitted,
 	extractCreationStarted,
 	extractCreationEnded,
@@ -186,6 +219,8 @@ export const {
 
 /** Sent once the extract made from `pieces` exists, so each view highlights its pieces as that extract. */
 export const collectedPiecesCommitted = createAction<{
+	/** The element they were collected from. */
+	elementId: ElementId;
 	extractId: string;
 	pieces: CollectedPiece[];
 	/** The PDF pieces' highlights, already saved with the extract. */

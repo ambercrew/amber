@@ -7,6 +7,10 @@ import { CreateFolderDto } from "../../../types/elements/createFolderDto";
 import { CreateLearningAssetDto } from "../../../types/elements/createLearningAssetDto";
 import { ElementId } from "../../../types/elements/elementId";
 import { MoveElementResponseDto } from "../dto/moveElementResponseDto";
+import {
+	MoveElementsBulkRequestDto,
+	MoveElementsBulkResponseDto,
+} from "../dto/moveElementsBulkDto";
 import { CardContent } from "../../../types/elements/cardContent";
 import { SetCardTypeDto } from "../../../types/elements/setCardTypeDto";
 import { UpdateCardDto } from "../../../types/elements/updateCardDto";
@@ -34,6 +38,19 @@ import {
 import { SplitLearningAssetRequestDto } from "../dto/splitLearningAssetRequestDto";
 import { FindLearningAssetAnchorRequestDto } from "../dto/findLearningAssetAnchorRequestDto";
 import { NewElementPriorityDto } from "../dto/newElementPriorityDto";
+import {
+	ChangeElementPrioritiesRequestDto,
+	PreviewElementPrioritiesRequestDto,
+	PriorityPlanResponseDto,
+} from "../dto/changeElementPrioritiesDto";
+import {
+	PriorityPlacementDto,
+	SetElementPrioritiesRequestDto,
+} from "../dto/setElementPrioritiesRequestDto";
+import {
+	ResolvePriorityRequestDto,
+	ResolvedPriorityResponseDto,
+} from "../dto/resolvePriorityDto";
 import { PriorityNeighborsResponseDto } from "../dto/priorityNeighborsDto";
 
 export function getElementTree(): Promise<NodeDto[]> {
@@ -220,6 +237,12 @@ export function moveElement(
 	return invoke("move_element", { dto });
 }
 
+export function moveElementsBulk(
+	dto: MoveElementsBulkRequestDto,
+): Promise<MoveElementsBulkResponseDto> {
+	return invoke("move_elements_bulk", { dto });
+}
+
 export function updateElementTags(
 	elementId: ElementId,
 	tags: string[],
@@ -262,14 +285,29 @@ export function setElementPriorityByPosition(
 	return invoke("set_element_priority_by_position", { elementId, position });
 }
 
-export function setElementPriorityByPercentile(
-	elementId: ElementId,
-	percentile: number,
-): Promise<void> {
-	return invoke("set_element_priority_by_percentile", {
-		elementId,
-		percentile,
-	});
+export function resolvePriority(
+	dto: ResolvePriorityRequestDto,
+): Promise<ResolvedPriorityResponseDto> {
+	return invoke("resolve_priority", { dto });
+}
+
+export function previewElementPriorities(
+	dto: PreviewElementPrioritiesRequestDto,
+): Promise<PriorityPlanResponseDto> {
+	return invoke("preview_element_priorities", { dto });
+}
+
+/** Returns the elements' old positions, for `setElementPriorities` to undo it. */
+export function changeElementPriorities(
+	dto: ChangeElementPrioritiesRequestDto,
+): Promise<PriorityPlacementDto[]> {
+	return invoke("change_element_priorities", { dto });
+}
+
+export function setElementPriorities(
+	dto: SetElementPrioritiesRequestDto,
+): Promise<PriorityPlacementDto[]> {
+	return invoke("set_element_priorities", { dto });
 }
 
 export function getPriorityNeighbors(

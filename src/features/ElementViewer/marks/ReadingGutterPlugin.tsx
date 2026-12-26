@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { useBlockTop } from "../../../components/Editor/plugins/useBlockTop";
+import BlockLevelBox from "../../../components/Editor/plugins/BlockLevelBox";
 import { MarkSlot } from "../../../types/elements/learningAssetMark";
 import GutterMarkers from "./GutterMarkers";
 import { useGutterWidth } from "./useGutterWidth";
@@ -9,20 +9,6 @@ export interface MarkBlock {
 	slot: MarkSlot;
 	/** Index of the anchored block among the editor root's children. */
 	block: number;
-}
-
-interface BlockMarkersProps {
-	block: number;
-	gutterWidth: number | null;
-	readPoint: boolean;
-	slots: MarkSlot[];
-	blurred: boolean;
-}
-
-function BlockMarkers({ block, ...markers }: BlockMarkersProps) {
-	const top = useBlockTop(block);
-	if (top === null) return null;
-	return <GutterMarkers top={top} {...markers} />;
 }
 
 interface ReadingGutterPluginProps {
@@ -57,13 +43,14 @@ export default function ReadingGutterPlugin({
 	}
 
 	return [...slotsByBlock].map(([block, slots]) => (
-		<BlockMarkers
-			key={block}
-			block={block}
-			gutterWidth={gutterWidth}
-			readPoint={block === readPointBlock}
-			slots={slots}
-			blurred={blurred}
-		/>
+		<BlockLevelBox key={block} block={block}>
+			<GutterMarkers
+				top={0}
+				gutterWidth={gutterWidth}
+				readPoint={block === readPointBlock}
+				slots={slots}
+				blurred={blurred}
+			/>
+		</BlockLevelBox>
 	));
 }

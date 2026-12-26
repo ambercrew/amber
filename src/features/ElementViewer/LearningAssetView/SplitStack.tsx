@@ -18,8 +18,8 @@ export default function SplitStack({
 	plugins,
 	children,
 }: SplitStackProps) {
-	const { splits } = useReaderCore();
-	const { opened, contentWidth, containerRef } = useSplitStackWiring();
+	const { splits, opened } = useReaderCore();
+	const { contentWidth, containerRef } = useSplitStackWiring();
 	const containerProps = useLineWidthContainerProps();
 
 	return (

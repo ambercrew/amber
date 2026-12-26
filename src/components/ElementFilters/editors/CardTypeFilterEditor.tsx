@@ -1,4 +1,4 @@
-import { CardTypeFilter } from "../../../api/savedSearches/dto/elementFilter";
+import { CardTypeFilter } from "../../../api/savedQueries/dto/elementFilter";
 import { cardTypeOptions } from "../../../utils/cardTypeOptions";
 import SelectFilterEditor from "./SelectFilterEditor";
 

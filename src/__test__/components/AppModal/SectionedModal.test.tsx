@@ -170,4 +170,28 @@ describe("SectionedModal", () => {
 			screen.getByRole("tab", { name: "First" }).id,
 		);
 	});
+
+	it("Should show the section it's asked to open at when opened again", () => {
+		// Arrange
+
+		const modal = (opened: boolean, openAt?: string) => (
+			<SectionedModal
+				opened={opened}
+				onClose={vi.fn()}
+				title="Title"
+				navAriaLabel="Open navigation"
+				sections={sections}
+				openAt={openAt}
+			/>
+		);
+		const { rerender } = renderWithProviders(modal(false));
+
+		// Act
+
+		rerender(modal(true, "b"));
+
+		// Assert
+
+		expect(screen.getByRole("tabpanel")).toHaveTextContent("Second body");
+	});
 });

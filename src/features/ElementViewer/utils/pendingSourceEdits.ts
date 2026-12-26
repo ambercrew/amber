@@ -41,6 +41,13 @@ export function savePendingSourceEdits(elementId: string, edits: SourceEdit[]) {
 	}
 }
 
+export function addPendingSourceEdits(elementId: string, edits: SourceEdit[]) {
+	savePendingSourceEdits(elementId, [
+		...loadPendingSourceEdits(elementId),
+		...edits,
+	]);
+}
+
 /** Whether a split saved as `content` has `edit` in it, so nothing is left to do. */
 export function isSourceEditSaved(edit: SourceEdit, content: string) {
 	return edit.kind === "highlight"
@@ -56,6 +63,24 @@ export function dropPendingSourceEdits(
 	savePendingSourceEdits(
 		elementId,
 		loadPendingSourceEdits(elementId).filter(edit => !isDone(edit)),
+	);
+}
+
+/** Keeps the pending removals `isAffected` picks from removing these highlights, dropping any with none left. */
+export function keepHighlights(
+	elementId: string,
+	highlightIds: string[],
+	isAffected: (edit: SourceEdit) => boolean,
+) {
+	savePendingSourceEdits(
+		elementId,
+		loadPendingSourceEdits(elementId).flatMap(edit => {
+			if (edit.kind === "highlight" || !isAffected(edit)) return [edit];
+			const left = edit.highlightIds.filter(
+				id => !highlightIds.includes(id),
+			);
+			return left.length > 0 ? [{ ...edit, highlightIds: left }] : [];
+		}),
 	);
 }
 

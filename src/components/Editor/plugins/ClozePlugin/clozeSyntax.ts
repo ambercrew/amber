@@ -9,12 +9,12 @@ export interface ClozeMatch {
 	hint: { start: number; end: number } | null;
 }
 
-const OPEN = "{{";
+export const OPEN = "{{";
 export const CLOSE = "}}";
 export const HINT_SEPARATOR = "::";
 /** Anki's cloze number, as in `{{c1::Paris}}`; a card hides all of its clozes together. */
 const ANKI_NUMBER = /^c\d+::/;
-/** What a hint not written yet holds, so it can be typed over; it stands for none, as a blank one does. */
+/** What stands for a hint that isn't there; written, it still counts as none, as a blank one does. */
 export const EMPTY_HINT = "...";
 
 export const isEmptyHint = (hint: string) => /^[\s.…]*$/.test(hint);
@@ -30,6 +30,14 @@ export function findEscapes(text: string): number[] {
 			escapes.push(index++);
 	}
 	return escapes;
+}
+
+/** `text` as read, without the `\`s escaping what follows them. */
+export function unescapeCloze(text: string): string {
+	const escapes = new Set(findEscapes(text));
+	return [...text.split("")]
+		.filter((_, index) => !escapes.has(index))
+		.join("");
 }
 
 /** `text` with a `\` before each `\` that would escape, and before what `escaped` says must stay text. */
@@ -64,6 +72,12 @@ export const escapeClozeAnswer = (text: string) =>
 			(text[index] === ":" &&
 				(text[index - 1] === ":" || text[index + 1] === ":")),
 	);
+
+/** A cloze's hint written from elsewhere: as an answer's text, and so it doesn't join the `::` before it or escape
+ * the `}}` after it. */
+export const escapeClozeHint = (text: string) =>
+	escapeClozeAnswer(text).replace(/^:/, "\\:") +
+	(text.endsWith("\\") ? "\\" : "");
 
 /** Stands for what isn't plain text (an equation, code), so no syntax starts or ends inside it. */
 export const OPAQUE = "￼";

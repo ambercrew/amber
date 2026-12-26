@@ -1,17 +1,21 @@
 import {
 	BibliographicalSourcePropertyIcon,
 	CardElementIcon,
+	ContentPropertyIcon,
 	CreatedPropertyIcon,
 	DescendantOfPropertyIcon,
 	DuePropertyIcon,
 	ElementTypePropertyIcon,
+	LapsesPropertyIcon,
+	LastReviewedPropertyIcon,
+	ModifiedPropertyIcon,
 	NamePropertyIcon,
 	PriorityPropertyIcon,
 	StudyProfilePropertyIcon,
 	StatusPropertyIcon,
 	TagsPropertyIcon,
 } from "../../../config/icons";
-import { ElementFilterField } from "../../../api/savedSearches/dto/elementFilter";
+import { ElementFilterField } from "../../../api/savedQueries/dto/elementFilter";
 
 export interface FilterFieldMeta {
 	field: ElementFilterField;
@@ -36,6 +40,11 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				icon: size => <NamePropertyIcon size={size} />,
 			},
 			{
+				field: "content",
+				label: "Content",
+				icon: size => <ContentPropertyIcon size={size} />,
+			},
+			{
 				field: "tags",
 				label: "Tags",
 				icon: size => <TagsPropertyIcon size={size} />,
@@ -44,6 +53,11 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				field: "createdDate",
 				label: "Created",
 				icon: size => <CreatedPropertyIcon size={size} />,
+			},
+			{
+				field: "modifiedDate",
+				label: "Last modified",
+				icon: size => <ModifiedPropertyIcon size={size} />,
 			},
 			{
 				field: "elementType",
@@ -79,6 +93,16 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				field: "status",
 				label: "Status",
 				icon: size => <StatusPropertyIcon size={size} />,
+			},
+			{
+				field: "lastReviewedDate",
+				label: "Last reviewed",
+				icon: size => <LastReviewedPropertyIcon size={size} />,
+			},
+			{
+				field: "lapses",
+				label: "Lapses",
+				icon: size => <LapsesPropertyIcon size={size} />,
 			},
 		],
 	},

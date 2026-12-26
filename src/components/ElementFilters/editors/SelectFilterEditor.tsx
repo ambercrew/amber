@@ -1,5 +1,5 @@
 import { MultiSelect, Stack } from "@mantine/core";
-import { SelectFilterOperator } from "../../../api/savedSearches/dto/elementFilter";
+import { SelectFilterOperator } from "../../../api/savedQueries/dto/elementFilter";
 import { FILTER_EDITOR_WIDTH } from "../constants";
 import { selectOperatorLabels } from "../utils/filterDisplay";
 import FilterOperatorSelect from "./FilterOperatorSelect";

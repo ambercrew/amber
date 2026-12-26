@@ -1,13 +1,10 @@
 import { useState } from "react";
-import {
-	Alert,
-	Box,
-	Divider,
-	FloatingIndicator,
-	NavLink,
-	Stack,
-} from "@mantine/core";
+import { Alert, Box, FloatingIndicator, NavLink, Stack } from "@mantine/core";
 import { BrowserIcon, HomeIcon, NewElementIcon } from "../../../config/icons";
+import {
+	GO_HOME_SHORTCUT,
+	GO_TO_BROWSER_SHORTCUT,
+} from "../../../config/shortcuts";
 import { Link, useLocation } from "react-router";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -20,6 +17,8 @@ import PanelHeader from "./PanelHeader";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { ElementTreeState } from "../hooks/useElementTreeState";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
+import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
+import { COMPACT_SPACING } from "../../../components/FloatingMenuBar/floatingMenuBarItems";
 
 const NAV_ICON_SIZE = 18;
 
@@ -36,6 +35,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 		null,
 	);
 	const motionDuration = useMotionDuration();
+	const coarsePointer = useIsCoarsePointer();
 
 	const navLinks = [
 		{
@@ -43,6 +43,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 			tooltip: "Open your root folder",
 			icon: <HomeIcon size={NAV_ICON_SIZE} />,
 			path: paths.root(),
+			shortcut: GO_HOME_SHORTCUT,
 		},
 		{
 			label: "Browser",
@@ -50,6 +51,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 				"Search and filter every element in your collection. Save the queries you use often, and act on the results in bulk.",
 			icon: <BrowserIcon size={NAV_ICON_SIZE} />,
 			path: paths.browser(),
+			shortcut: GO_TO_BROWSER_SHORTCUT,
 		},
 	];
 
@@ -67,6 +69,7 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 			{/* Isolated so the indicator's and rows' z-index stay under the panel's scrollbar. */}
 			<Box
 				ref={setNavRef}
+				mx="sm"
 				style={{ position: "relative", isolation: "isolate" }}>
 				{/* Slides between rows in place of the active row's own background; hidden when neither is active. */}
 				{/* Remounts on reappearing so it lands on the row instead of sliding from the top. */}
@@ -76,13 +79,17 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 					parent={navRef}
 					transitionDuration={motionDuration}
 					style={{
-						backgroundColor: "var(--mantine-primary-color-light)",
+						backgroundColor: "var(--selected-row-bg)",
+						borderRadius: "var(--mantine-radius-default)",
 					}}
 				/>
 				{navLinks.map(link => {
 					const active = location.pathname === link.path;
 					return (
-						<AppTooltip key={link.path} label={link.tooltip}>
+						<AppTooltip
+							key={link.path}
+							label={link.tooltip}
+							shortcut={link.shortcut}>
 							<NavLink
 								component={Link}
 								to={link.path}
@@ -91,9 +98,20 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 								leftSection={link.icon}
 								active={active}
 								aria-current={active ? "page" : undefined}
+								px="xs"
+								// As large as the elements' names below.
+								styles={{
+									label: {
+										fontSize: "var(--mantine-font-size-md)",
+									},
+								}}
+								// Taller on touch, to be easier to tap.
+								py={coarsePointer ? undefined : COMPACT_SPACING}
 								style={{
 									position: "relative",
 									zIndex: 1,
+									borderRadius:
+										"var(--mantine-radius-default)",
 									...(active && {
 										"--nl-bg": "transparent",
 										"--nl-hover": "transparent",
@@ -104,8 +122,6 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 					);
 				})}
 			</Box>
-
-			<Divider />
 
 			<Stack gap={4} px="sm">
 				<PanelHeader

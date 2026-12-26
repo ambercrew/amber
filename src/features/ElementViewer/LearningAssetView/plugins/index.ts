@@ -7,6 +7,7 @@ import { searchPlugin } from "./search";
 import { sourceRevealPlugin } from "./sourceReveal";
 import { tableOfContentsPlugin } from "./tableOfContents";
 import { LearningAssetPlugin } from "./types";
+import { viewedBlocksPlugin } from "./viewedBlocks";
 
 /** Every learning asset plugin, in nesting order: a plugin may read the contexts of those before it. */
 export const learningAssetPlugins: LearningAssetPlugin[] = [
@@ -18,4 +19,5 @@ export const learningAssetPlugins: LearningAssetPlugin[] = [
 	anchorsPlugin,
 	recallCheckpointsPlugin,
 	collectPlugin,
+	viewedBlocksPlugin,
 ];

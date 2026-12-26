@@ -1,6 +1,7 @@
 pub mod card_grading_service;
 pub mod card_memory_state_service;
 pub mod due_elements_service;
+pub mod due_spreading_service;
 pub mod element_status_service;
 pub mod fsrs_optimization_service;
 pub mod implementations;

@@ -3,9 +3,11 @@ import { modals } from "@mantine/modals";
 import type { OcclusionEditorTarget } from "./ImageOcclusionEditor";
 import ResponsiveOcclusionEditor from "./ResponsiveOcclusionEditor";
 import { ModalHotkeysContext } from "../../../commands/useAppHotkeys";
+import { offsetClearOfSafeArea } from "../../../utils/safeArea";
 
 // Inset on big screens, so the editor's close button isn't mistaken for the window's own.
 const SCREEN_MARGIN = "var(--mantine-spacing-xl)";
+const VERTICAL_SCREEN_MARGIN = offsetClearOfSafeArea(SCREEN_MARGIN);
 
 /** Opens the mask editor (full screen on small screens); usable outside React (e.g. from a command). */
 export function openImageOcclusionEditor(
@@ -18,7 +20,7 @@ export function openImageOcclusionEditor(
 		centered: true,
 		size: "100%",
 		xOffset: SCREEN_MARGIN,
-		yOffset: SCREEN_MARGIN,
+		yOffset: VERTICAL_SCREEN_MARGIN,
 		withCloseButton: false,
 		// Only Cancel or Save close it, so a stray key or click can't discard unsaved masks.
 		closeOnEscape: false,
@@ -30,7 +32,7 @@ export function openImageOcclusionEditor(
 				<FocusTrap.InitialFocus />
 				<ResponsiveOcclusionEditor
 					modalId={modalId}
-					margin={SCREEN_MARGIN}
+					verticalMargin={VERTICAL_SCREEN_MARGIN}
 					target={target}
 					onSaved={onSaved}
 				/>

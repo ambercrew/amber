@@ -14,7 +14,6 @@ import {
 	$isHighlightNode,
 	HighlightNode,
 } from "../../../components/Editor/plugins/HighlightPlugin/HighlightNode";
-import { runReadingCommand } from "../../../commands/readingCommands";
 import { paths } from "../../../paths";
 import { CLOZE_COLOR, EXTRACT_COLOR } from "../utils/highlightColors";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -28,7 +27,6 @@ import { requestFocus } from "../../../hooks/useFocusRequest";
 import { CONVERT_SNIPPET_TO_CARDS_PROMPT } from "../../Ai/utils/aiPrompts";
 import { existsInTree } from "../../../stores/elements/elementsActions";
 import { RootState } from "../../../stores/store";
-import { trashElementAction } from "../../../stores/trash/trashActions";
 import { ElementId } from "../../../types/elements/elementId";
 import {
 	ADD_AI_CONTEXT_BUTTON,
@@ -40,6 +38,8 @@ import {
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../utils/highlightFloatingMenuButtons";
+import { trashMadeElements } from "../utils/elementHistoryEffects";
+import { removeHighlights } from "../utils/removeHighlights";
 import CollectedPiecesStrip from "../components/CollectedPiecesStrip";
 import { COLLECT_SELECTION_COMMAND } from "../collect/collectCommands";
 
@@ -106,8 +106,8 @@ export interface PendingHighlightRemoval {
 	elementIds: ElementId[];
 }
 
-/** The editor selection menu's items, the same in every text view. */
-export function useElementViewerButtons() {
+/** The editor selection menu's items for the open element `source`, the same in every text view. */
+export function useElementViewerButtons(source: ElementId) {
 	const navigate = useNavigate();
 	const dispatch = useAppDispatch();
 	const store = useStore<RootState>();
@@ -115,24 +115,26 @@ export function useElementViewerButtons() {
 	const [pendingHighlightRemoval, setPendingHighlightRemoval] =
 		useState<PendingHighlightRemoval | null>(null);
 
-	// The view handles it, in all its editors, as one extract can have highlights in several.
-	const removeHighlights = useCallback(
-		(highlightIds: string[]) => {
-			dispatch(
-				runReadingCommand({ type: "remove-highlights", highlightIds }),
-			);
-		},
-		[dispatch],
-	);
-
 	const confirmHighlightRemoval = useCallback(() => {
 		if (!pendingHighlightRemoval) return;
 		const { highlightIds, elementIds } = pendingHighlightRemoval;
-		removeHighlights(highlightIds);
-		for (const elementId of elementIds) {
-			void dispatch(trashElementAction(elementId));
-		}
-	}, [pendingHighlightRemoval, dispatch, removeHighlights]);
+		void trashMadeElements(dispatch, elementIds).then(trashed => {
+			// One that couldn't be trashed keeps its highlights.
+			const kept = new Set(
+				elementIds
+					.filter(elementId => !trashed.includes(elementId))
+					.map(({ id }) => id),
+			);
+			const removed = highlightIds.filter(id => !kept.has(id));
+			if (removed.length > 0)
+				dispatch(
+					removeHighlights(source, {
+						highlightIds: removed,
+						trashed,
+					}),
+				);
+		});
+	}, [pendingHighlightRemoval, dispatch, source]);
 
 	const cancelHighlightRemoval = useCallback(
 		() => setPendingHighlightRemoval(null),
@@ -249,10 +251,13 @@ export function useElementViewerButtons() {
 					);
 					// Nothing would be trashed, so there's nothing to confirm.
 					if (elementIds.length === 0) {
-						removeHighlights(highlightIds);
+						dispatch(removeHighlights(source, { highlightIds }));
 						return;
 					}
-					setPendingHighlightRemoval({ highlightIds, elementIds });
+					setPendingHighlightRemoval({
+						highlightIds,
+						elementIds,
+					});
 				},
 			},
 			{
@@ -261,7 +266,7 @@ export function useElementViewerButtons() {
 				Content: CollectedPiecesStrip,
 			},
 		],
-		[navigate, dispatch, store, aiEnabled, removeHighlights],
+		[navigate, dispatch, store, aiEnabled, source],
 	);
 
 	return {

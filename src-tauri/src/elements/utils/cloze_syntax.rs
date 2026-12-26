@@ -172,6 +172,20 @@ pub fn find_clozes(written: &[char]) -> Vec<ClozeMatch> {
     matches
 }
 
+/// Whether a `{{` outside `clozes`, found in the same text, opens none: one left open, empty or around another.
+pub fn has_stray_opening(written: &[char], clozes: &[ClozeMatch]) -> bool {
+    let text = without_escaped(written);
+    let mut open = find(&text, OPEN, 0);
+    while let Some(start) = open {
+        let cloze = clozes.iter().find(|cloze| cloze.start == start);
+        if cloze.is_none() && !is_tex_argument(&text[..start]) {
+            return true;
+        }
+        open = find(&text, OPEN, cloze.map_or(start + 1, |cloze| cloze.end));
+    }
+    false
+}
+
 /// The cloze whose `{{` is at `open`, closed by the first `}}` leaving its braces paired.
 fn cloze_from(text: &[char], open: usize) -> Option<ClozeMatch> {
     let content_start = open + 2;
@@ -411,6 +425,26 @@ mod tests {
         assert!(clozes(&escaped_text).is_empty());
         assert_eq!(text, unescape_cloze_text(&escaped_text));
         assert_eq!(answer, unescape_cloze_text(&escaped_answer));
+    }
+
+    #[test]
+    fn has_stray_opening_only_when_braces_open_no_cloze() {
+        // Arrange
+
+        let stray = ["{{a}} {{b", "{{ }} {{a}}", "{{a {{b}} c}}"];
+        let none = ["{{a}} b", r"$\frac{{a}}{b}$ {{c}}", r"\{\{a\}\} {{b}}"];
+
+        // Act
+
+        let has_stray = |text: &str| {
+            let chars: Vec<char> = text.chars().collect();
+            has_stray_opening(&chars, &find_clozes(&chars))
+        };
+
+        // Assert
+
+        assert_eq!([true; 3], stray.map(has_stray));
+        assert_eq!([false; 3], none.map(has_stray));
     }
 
     #[test]

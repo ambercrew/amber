@@ -1,22 +1,20 @@
-import { NavLink, Text } from "@mantine/core";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useState } from "react";
-import { Link } from "react-router";
 import { DueElementDto } from "../../../api/study/dto/dueElementDto";
-import ElementNodeIcon from "../../../components/ElementNodeIcon/ElementNodeIcon";
-import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useElementParams } from "../../../hooks/useElementParams";
 import { useFocusedRow } from "../../../hooks/useFocusedRow";
+import DeferredRow from "../../../components/DeferredRow/DeferredRow";
+import { useFastScroll } from "../../../hooks/useFastScroll";
 import { useVirtualListScroll } from "../../../hooks/useVirtualListScroll";
-import { paths } from "../../../paths";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectStudyReviewedElement } from "../../../stores/study/studySelectors";
-import { REVIEW_NAVIGATION_STATE } from "../../../types/study/reviewNavigationState";
+import PriorityQueueRow from "./PriorityQueueRow";
 
-const ICON_SIZE = 18;
-/** Only a first guess: rows are measured once mounted. */
-const ESTIMATED_ROW_HEIGHT = 38;
+/** Rows are measured once mounted, but a guess that is off shifts them as they fill in after a fast scroll. */
+const ESTIMATED_ROW_HEIGHT = 36;
 const OVERSCAN_ROWS = 10;
+/** `NavLink`'s padding, its 18px icon and the space after it. */
+const NAME_INDENT = "calc(var(--mantine-spacing-sm) * 2 + 18px)";
 
 function dueElementId(element: DueElementDto) {
 	return element.elementId.id;
@@ -43,6 +41,8 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 		(index: number) => queue[index].elementId.id,
 		[queue],
 	);
+	const { fastScrolling, observeElementOffset } =
+		useFastScroll<HTMLDivElement>();
 	// eslint-disable-next-line react-hooks/incompatible-library -- skipped by the directive above
 	const virtualizer = useVirtualizer({
 		count: queue.length,
@@ -52,6 +52,9 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 		scrollMargin,
 		getItemKey,
 		rangeExtractor,
+		observeElementOffset,
+		// Or resizing the list as its rows are measured logs a ResizeObserver loop, as the scroll area watches it.
+		useAnimationFrameWithResizeObserver: true,
 	});
 
 	return (
@@ -63,7 +66,8 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 				position: "relative",
 			}}>
 			{virtualizer.getVirtualItems().map(item => {
-				const { elementId, title } = queue[item.index];
+				const element = queue[item.index];
+				const { elementId } = element;
 				const isSelected =
 					selected?.type === elementId.type &&
 					selected?.id === elementId.id;
@@ -80,26 +84,16 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 							width: "100%",
 							transform: `translateY(${item.start - scrollMargin}px)`,
 						}}>
-						<NavLink
-							component={Link}
-							to={paths.element(elementId.type, elementId.id)}
-							state={REVIEW_NAVIGATION_STATE}
-							label={
-								<AppTooltip label={title} multiline maw={320}>
-									<Text size="sm" truncate="end">
-										{title}
-									</Text>
-								</AppTooltip>
-							}
-							active={isSelected}
-							aria-current={isSelected ? "true" : undefined}
-							leftSection={
-								<ElementNodeIcon
-									type={elementId.type}
-									size={ICON_SIZE}
-								/>
-							}
-						/>
+						<DeferredRow
+							fastScrolling={fastScrolling}
+							name={element.title}
+							height={item.size}
+							indent={NAME_INDENT}>
+							<PriorityQueueRow
+								element={element}
+								active={isSelected}
+							/>
+						</DeferredRow>
 					</div>
 				);
 			})}

@@ -1,0 +1,3 @@
+[env]
+# SQLite's memory statistics, which nothing reads, take a process-wide lock on every allocation, so parallel tests crawl.
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"

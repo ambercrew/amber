@@ -266,8 +266,9 @@ const studySlice = createSlice({
 			state.summary = null;
 		},
 		// Lets the sidebar preview due elements before a session starts,
-		// without affecting status/counts/etc.
+		// without affecting status/counts/etc. One that loads after a session started is out of date.
 		queueLoaded: (state, action: PayloadAction<DueElementDto[]>) => {
+			if (state.status === "studying") return;
 			state.queue = action.payload;
 		},
 		studyScopeChanged: (

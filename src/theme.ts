@@ -8,9 +8,13 @@ import {
 	createTheme,
 	Fieldset,
 	lighten,
+	rem,
 	Mark,
 	Menu,
 	MultiSelect,
+	Drawer,
+	Modal,
+	SegmentedControl,
 	Select,
 	Switch,
 	CSSVariablesResolver,
@@ -20,7 +24,9 @@ import {
 } from "@mantine/core";
 import { generateColors } from "@mantine/colors-generator";
 import { Dropzone } from "@mantine/dropzone";
+import { TITLE_BAR_HEIGHT } from "./config/layout";
 import { MOTION_DURATION_MS } from "./config/motion";
+import { isMobile } from "./utils/tauriUtils";
 
 // Ramps generated from one brand seed each; the seed lands at the shade matching
 // its own lightness, so these all sit near the dark end of their tuple.
@@ -159,6 +165,9 @@ const outlinedWhileDisabled = (props: {
 // Mantine color of search matches: the sidebar's filter, the editor's find in page and the PDF's.
 export const SEARCH_MATCH_COLOR = "violet";
 
+/** In px, for dropdowns and other small or narrow lists; others keep Mantine's 12 px. */
+export const THIN_SCROLLBAR_SIZE = 4;
+
 // The selected row of the sidebar's file tree and the table of contents, per color scheme.
 // Mantine's primary `light` variant, its light fill pushed a third of the way to amber-2.
 const SELECTED_ROW_COLORS = {
@@ -171,6 +180,9 @@ const SELECTED_ROW_COLORS = {
 		dark: "var(--mantine-primary-color-light-color)",
 	},
 };
+
+const markOpened = (_theme: MantineTheme, { opened }: { opened: boolean }) =>
+	opened ? { root: "modal-opened" } : {};
 
 export const theme = createTheme({
 	primaryColor: "amber",
@@ -191,6 +203,12 @@ export const theme = createTheme({
 				root: { "--ai-color": subtlePrimaryColor(theme, props) },
 			}),
 			styles: (_theme, props) => outlinedWhileDisabled(props),
+		}),
+		// For the title bar's own overlay in theme.css; `CommandPalette` marks itself.
+		Modal: Modal.extend({ classNames: markOpened }),
+		Drawer: Drawer.extend({ classNames: markOpened }),
+		SegmentedControl: SegmentedControl.extend({
+			styles: { root: { backgroundColor: "var(--tab-track-bg)" } },
 		}),
 		// The disabled track defaults to the popover's own shade in dark mode, where it would vanish.
 		Switch: Switch.extend({
@@ -315,6 +333,10 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 	variables: {
 		"--selection-bg": "var(--mantine-color-blue-8)",
 		"--selection-color": "var(--mantine-color-white)",
+		// `SAFE_AREA_TOP`.
+		"--safe-area-top": isMobile()
+			? "env(safe-area-inset-top)"
+			: rem(TITLE_BAR_HEIGHT),
 	},
 	light: {
 		"--selected-row-bg": SELECTED_ROW_COLORS.background.light,
@@ -334,9 +356,15 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		"--pdf-viewport-bg": "#e8e5dc",
 		// Mantine's gray-0 hover (nav links, tabs) is the sidebar's own background, so it never shows there.
 		"--sidebar-hover-bg": "var(--mantine-color-gray-2)",
+		// What the sidebars' tabs and every `SegmentedControl` sit in.
+		"--tab-track-bg": "var(--mantine-color-gray-2)",
+		"--tab-track-hover-bg": "var(--mantine-color-gray-3)",
 		// Spotlight's gray-0 hover is 1.09:1 on the palette's near-white surface.
 		"--spotlight-hover-bg": "var(--mantine-color-gray-2)",
 		"--subtle-primary-color": "var(--mantine-color-amber-light-color)",
+		// The browser's own scrollbars, in the colors of Mantine's `ScrollArea`.
+		"--scrollbar-thumb": "rgba(0, 0, 0, 0.4)",
+		"--scrollbar-thumb-hover": "rgba(0, 0, 0, 0.5)",
 
 		// Mantine's stock teal is the one cool color here; green-8 is closest to the brand seed.
 		"--mantine-color-success": "var(--mantine-color-green-8)",
@@ -371,11 +399,16 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
 		"--pdf-viewport-bg": "var(--mantine-color-body)",
 		// dark-6 is 1.14:1 on the sidebar; dark-5 matches Spotlight's hover below.
 		"--sidebar-hover-bg": "var(--mantine-color-dark-5)",
+		// Lighter than what it's on, as Mantine's dark-8 is 1.11:1 on the body.
+		"--tab-track-bg": "var(--mantine-color-dark-5)",
+		"--tab-track-hover-bg": "var(--mantine-color-dark-4)",
 		// One step above Spotlight's own dark-6, which sits 1.27:1 on the body.
 		"--spotlight-hover-bg": "var(--mantine-color-dark-5)",
 		// Amber softened a fifth toward dimmed text: full amber on every icon button is loud, halfway read khaki.
 		"--subtle-primary-color":
 			"color-mix(in srgb, var(--mantine-color-amber-4) 80%, var(--mantine-color-dimmed))",
+		"--scrollbar-thumb": "rgba(255, 255, 255, 0.4)",
+		"--scrollbar-thumb-hover": "rgba(255, 255, 255, 0.5)",
 		// amber-6 reads 3.4:1 on hovered rows; amber-5 clears 4.5:1 on them and 6.5:1 on the sidebar.
 		"--primary-text-color": "var(--mantine-color-amber-5)",
 

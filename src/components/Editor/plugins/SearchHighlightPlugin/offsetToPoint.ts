@@ -1,12 +1,16 @@
 import { $isElementNode, $isTextNode, LexicalNode, TextNode } from "lexical";
-import { $isHiddenInCloze } from "../ClozePlugin/ClozeSyntaxPlugin";
+import { OPAQUE } from "../ClozePlugin/clozeSyntax";
+import {
+	$isClozeTokenNode,
+	ClozeTokenNode,
+} from "../ClozePlugin/ClozeTokenNode";
 
 // Keep in step with `TEXT_BLOCK_TYPES` in `lexical_json.rs`, so both sides count
 // matches in the same string.
 const BLOCK_NODE_TYPES = new Set(["paragraph", "heading", "listitem", "quote"]);
 
 export interface OffsetMapEntry {
-	node: TextNode;
+	node: TextNode | ClozeTokenNode;
 	start: number;
 	end: number;
 }
@@ -21,8 +25,15 @@ export function buildOffsetMap(root: LexicalNode): OffsetMap {
 	let text = "";
 
 	const walk = (node: LexicalNode) => {
-		// What a card being asked hides can't be found.
-		if ($isTextNode(node) && $isHiddenInCloze(node)) return;
+		// Only a cloze's hint is found while it's asked, apart from the text on its two sides.
+		if ($isClozeTokenNode(node)) {
+			text += OPAQUE;
+			const start = text.length;
+			text += node.getHintText();
+			entries.push({ node, start, end: text.length });
+			text += OPAQUE;
+			return;
+		}
 		if ($isTextNode(node)) {
 			const start = text.length;
 			text += node.getTextContent();
@@ -45,13 +56,13 @@ export function buildOffsetMap(root: LexicalNode): OffsetMap {
 }
 
 export interface OffsetPoint {
-	node: TextNode;
+	node: TextNode | ClozeTokenNode;
 	offset: number;
 }
 
 /**
  * Resolves a plain-text character offset (as produced by `buildOffsetMap`)
- * to the text node and local offset it falls within.
+ * to the text node, or the cloze whose hint it's in, and local offset it falls within.
  */
 export function offsetToPoint(
 	entries: OffsetMapEntry[],

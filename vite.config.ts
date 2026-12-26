@@ -23,6 +23,31 @@ function injectDevTools() {
 	};
 }
 
+/** Imports each icon from its own file in tests, as the package's index loads about 3,000 files per test file. */
+function importIconsDirectly() {
+	return {
+		name: "import-icons-directly",
+		enforce: "pre" as const,
+		transform: {
+			filter: { id: /\/src\/config\/icons\.ts$/ },
+			handler: (code: string) =>
+				code.replace(
+					/import \{([^}]*)\} from "@phosphor-icons\/react";/,
+					(_, names: string) =>
+						names
+							.split(",")
+							.map(name => name.trim())
+							.filter(Boolean)
+							.map(
+								name =>
+									`import { ${name} } from "@phosphor-icons/react/dist/csr/${name.replace(/Icon$/, "")}";`,
+							)
+							.join(" "),
+				),
+		},
+	};
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
 	plugins: [
@@ -31,6 +56,7 @@ export default defineConfig({
 			presets: [reactCompilerPreset()],
 		}),
 		injectDevTools(),
+		...(process.env.VITEST ? [importIconsDirectly()] : []),
 	],
 
 	// Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
@@ -58,6 +84,11 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "jsdom",
+		// Shares a worker between files, each still isolated in its own VM context.
+		pool: "vmThreads",
+		// Contexts leak memory, so a worker past this is replaced.
+		vmMemoryLimit: "500MB",
+		fsModuleCache: true,
 		setupFiles: "./src/__test__/setup.ts",
 		css: true,
 		// Mantine + userEvent component tests regularly need more than the 5s

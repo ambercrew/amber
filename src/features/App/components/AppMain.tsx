@@ -1,10 +1,8 @@
 import { Outlet } from "react-router";
 import { AppShell, ScrollArea } from "@mantine/core";
-import useAppSelector from "../../../hooks/useAppSelector";
 import { useChromeInsets } from "../../../hooks/useChromeInsets";
-import { selectStudyStatus } from "../../../stores/study/studySelectors";
+import { useChromeSpace } from "../../../hooks/useChromeSpace";
 import { searchHighlightHostProps } from "../../../components/Editor/plugins/SearchHighlightPlugin/searchHighlightHost";
-import { SAFE_AREA_BOTTOM } from "../../../utils/safeArea";
 
 interface AppMainProps {
 	onMainScrollElement: (element: HTMLElement | null) => void;
@@ -16,15 +14,10 @@ export default function AppMain({
 	onMainScrollElement,
 	onVisibleAreaElement,
 }: AppMainProps) {
-	const studying = useAppSelector(selectStudyStatus) === "studying";
 	const insets = useChromeInsets();
 
-	// Chrome floats above the scroll viewport; these reserve its space via the fixed *-height variables
-	// (not *-offset), so hiding it never reflows the content.
-	const headerSpace = "var(--app-shell-header-height, 0px)";
-	const footerSpace = `calc(${
-		studying ? "var(--app-shell-footer-height, 0px)" : "0px"
-	} + ${SAFE_AREA_BOTTOM})`;
+	// Chrome floats above the scroll viewport, so its space is padding there.
+	const { header: headerSpace, footer: footerSpace } = useChromeSpace();
 
 	return (
 		<AppShell.Main

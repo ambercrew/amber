@@ -1,10 +1,8 @@
 import { useEffect } from "react";
 import { useStore } from "react-redux";
-import { useNavigate } from "react-router";
 import { Button, Group, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useReadingCommand } from "../../../commands/readingCommands";
-import { paths } from "../../../paths";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import {
@@ -32,11 +30,12 @@ import {
 	EXTRACT_HIGHLIGHT_COLOR,
 } from "../PdfView/highlights/pdfHighlightAnnotations";
 import { combinePieceContents } from "../utils/collectedPieces";
+import { useElementCreatedNotification } from "./useElementCreatedNotification";
 import {
+	addPendingSourceEdits,
 	highlightEditsFor,
-	loadPendingSourceEdits,
-	savePendingSourceEdits,
 } from "../utils/pendingSourceEdits";
+import { returnPieces } from "../utils/collectedPiecesActions";
 import {
 	loadCollectedPieces,
 	saveCollectedPieces,
@@ -44,7 +43,6 @@ import {
 
 const UNDO_AUTO_CLOSE_IN_MILLISECONDS = 6000;
 const DISCARD_NOTIFICATION_ID = "collected-pieces-discarded";
-const CREATED_NOTIFICATION_ID = "collected-pieces-extract-created";
 
 function pieceCount(count: number) {
 	return count === 1 ? "1 piece" : `${count} pieces`;
@@ -56,7 +54,7 @@ function pieceCount(count: number) {
  */
 export function useCollectedPieces(elementId: ElementId) {
 	const dispatch = useAppDispatch();
-	const navigate = useNavigate();
+	const notifyCreated = useElementCreatedNotification();
 	const store = useStore<RootState>();
 
 	const openPieces = useAppSelector(selectCollectedPieces);
@@ -118,15 +116,16 @@ export function useCollectedPieces(elementId: ElementId) {
 		)
 			.then(created => {
 				if (!created) return;
-				savePendingSourceEdits(elementId.id, [
-					...loadPendingSourceEdits(elementId.id),
-					...highlightEditsFor(id, pieces),
-				]);
+				addPendingSourceEdits(
+					elementId.id,
+					highlightEditsFor(id, pieces),
+				);
 				const open = selectCollectedPiecesElementId(store.getState());
 				// Left meanwhile, the open view isn't the pieces' source; theirs highlights them once it's opened again.
 				if (open?.type === elementId.type && open.id === elementId.id)
 					dispatch(
 						collectedPiecesCommitted({
+							elementId,
 							extractId: id,
 							pieces,
 							pdfHighlights: pdfRegions,
@@ -146,25 +145,11 @@ export function useCollectedPieces(elementId: ElementId) {
 					elementId,
 					selectCollectedPiecesOf(store.getState(), elementId),
 				);
-				notifications.hide(CREATED_NOTIFICATION_ID);
-				notifications.show({
-					id: CREATED_NOTIFICATION_ID,
-					message: (
-						<Group justify="space-between" wrap="nowrap">
-							<Text size="sm">
-								{`Extract created from ${pieceCount(pieces.length)}`}
-							</Text>
-							<Button
-								size="compact-sm"
-								variant="subtle"
-								onClick={() => {
-									notifications.hide(CREATED_NOTIFICATION_ID);
-									void navigate(paths.element("extract", id));
-								}}>
-								Open
-							</Button>
-						</Group>
-					),
+				notifyCreated({
+					elementId: { type: "extract", id },
+					source: elementId,
+					message: `Extract created from ${pieceCount(pieces.length)}`,
+					onUndo: () => dispatch(returnPieces(elementId, pieces)),
 				});
 			})
 			.finally(() => {

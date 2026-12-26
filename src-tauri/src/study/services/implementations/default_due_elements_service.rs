@@ -13,7 +13,7 @@ use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
-use crate::saved_searches::value_objects::element_scope::ElementScope;
+use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::search::services::search_service::SearchService;
 use crate::study::repositories::card_review_log_repository::CardReviewLogRepository;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
@@ -413,14 +413,14 @@ mod tests {
             sqlite_synced_configuration_repository::SqliteSyncedConfigurationRepository,
         },
         infrastructure::repositories::sqlite::{
-            sqlite_saved_search_repository::SqliteSavedSearchRepository,
+            sqlite_saved_query_repository::SqliteSavedQueryRepository,
             sqlite_search_repository::SqliteSearchRepository,
         },
-        saved_searches::entities::{
-            saved_search::SavedSearch,
-            saved_search_filter::{SavedSearchFilter, StringFilterOperator},
+        saved_queries::entities::{
+            saved_query::SavedQuery,
+            saved_query_filter::{SavedQueryFilter, StringFilterOperator},
         },
-        saved_searches::repositories::saved_search_repository::SavedSearchRepository,
+        saved_queries::repositories::saved_query_repository::SavedQueryRepository,
         search::repositories::search_repository::SearchRepository,
         search::services::implementations::default_search_service::DefaultSearchService,
         study::entities::card_review::CardReview,
@@ -434,7 +434,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::saved_searches::entities::saved_search_filter::ElementFilter;
+    use crate::saved_queries::entities::saved_query_filter::ElementFilter;
 
     async fn initialize_test_injector() -> Injector {
         let mut injector = create_test_injector().await;
@@ -468,8 +468,8 @@ mod tests {
         );
         register_scope!(
             injector,
-            dyn SavedSearchRepository,
-            SqliteSavedSearchRepository
+            dyn SavedQueryRepository,
+            SqliteSavedQueryRepository
         );
         register_scope!(injector, dyn PriorityService, DefaultPriorityService);
         register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
@@ -798,53 +798,54 @@ mod tests {
         assert_eq!("Capital of Spain", actual[0].name);
     }
 
-    async fn create_saved_search(
-        saved_search_repo: &Arc<dyn SavedSearchRepository>,
+    async fn create_saved_query(
+        saved_query_repo: &Arc<dyn SavedQueryRepository>,
         name: &str,
         filters: Vec<ElementFilter>,
     ) -> Uuid {
-        let saved_search = SavedSearch {
+        let saved_query = SavedQuery {
             id: Uuid::new_v4(),
             created_at: Utc::now(),
             modified_at: Utc::now(),
             name: name.into(),
             sort: None,
+            columns: None,
         };
-        saved_search_repo.create(&saved_search).await.unwrap();
-        let filters: Vec<SavedSearchFilter> = filters
+        saved_query_repo.create(&saved_query).await.unwrap();
+        let filters: Vec<SavedQueryFilter> = filters
             .into_iter()
             .enumerate()
-            .map(|(index, filter)| SavedSearchFilter {
+            .map(|(index, filter)| SavedQueryFilter {
                 index: index as i64,
                 filter,
             })
             .collect();
-        saved_search_repo
-            .replace_filters(saved_search.id, &filters)
+        saved_query_repo
+            .replace_filters(saved_query.id, &filters)
             .await
             .unwrap();
-        saved_search.id
+        saved_query.id
     }
 
     #[tokio::test]
-    async fn get_due_elements_saved_search_scope_returns_only_matching_due_elements() {
+    async fn get_due_elements_saved_query_scope_returns_only_matching_due_elements() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let card_repo = scope.resolve::<dyn CardRepository>().await;
-        let saved_search_repo = scope.resolve::<dyn SavedSearchRepository>().await;
+        let saved_query_repo = scope.resolve::<dyn SavedQueryRepository>().await;
         let service = scope.resolve::<dyn DueElementsService>().await;
 
         let matching = create_new_card(&card_repo, "Rust ownership").await;
         let other = create_new_card(&card_repo, "French verbs").await;
-        let saved_search_id =
-            create_saved_search(&saved_search_repo, "Rust", vec![name_contains("Rust")]).await;
+        let saved_query_id =
+            create_saved_query(&saved_query_repo, "Rust", vec![name_contains("Rust")]).await;
 
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(ElementScope::SavedSearch(saved_search_id)))
+            .get_due_elements(Some(ElementScope::SavedQuery(saved_query_id)))
             .await
             .unwrap());
 
@@ -877,7 +878,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_due_elements_deleted_saved_search_scope_returns_every_due_element() {
+    async fn get_due_elements_deleted_saved_query_scope_returns_every_due_element() {
         // Arrange
 
         let injector = initialize_test_injector().await;
@@ -890,7 +891,7 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(ElementScope::SavedSearch(Uuid::new_v4())))
+            .get_due_elements(Some(ElementScope::SavedQuery(Uuid::new_v4())))
             .await
             .unwrap());
 

@@ -1,0 +1,50 @@
+name: "publish: Google Play only"
+
+# Builds the Android app and uploads it to Google Play alone, run by hand: no GitHub release and
+# no `latest` tag, so the desktop updater never sees it. publish.yml does this for a full release.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, never uploaded to Play before (empty: tauri.conf.json's)"
+        required: false
+      track:
+        description: "Track (alpha is closed testing)"
+        required: true
+        default: internal
+        type: choice
+        options: [internal, alpha]
+      status:
+        description: "completed rolls out to the track's testers, draft waits in Play Console"
+        required: true
+        default: completed
+        type: choice
+        options: [completed, draft]
+
+jobs:
+  # Tauri derives the version code from the version, so the override gives the bundle a fresh one.
+  build-android:
+    uses: ./.github/workflows/publish_build_android.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
+
+  publish-google-play:
+    needs: build-android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-release
+          path: android-release
+
+      # Same as publish.yml's step, minus continue-on-error, so a failure shows.
+      - name: Publish to Google Play
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: dev.amberapp.amber
+          releaseFiles: android-release/*.aab
+          tracks: ${{ inputs.track }}
+          releaseName: ${{ needs.build-android.outputs.version }}
+          status: ${{ inputs.status }}

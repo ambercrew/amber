@@ -65,6 +65,8 @@ interface MarkScrollbarTicksProps {
 	trackBottom: string;
 	/** Animates inset changes to match a track that animates its own; omit for one that snaps. */
 	trackTransition?: string;
+	/** Keeps the ticks unseen until their places are final; they're measured again as they show. */
+	hidden?: boolean;
 	/** The read point shown in the reading, ticked in its own color; `null` when there is none. */
 	readPoint?: ReadingPosition | null;
 	/**
@@ -81,6 +83,7 @@ export default function MarkScrollbarTicks({
 	trackTop,
 	trackBottom,
 	trackTransition,
+	hidden = false,
 	readPoint,
 	landingScrollTopOf,
 }: MarkScrollbarTicksProps) {
@@ -113,7 +116,10 @@ export default function MarkScrollbarTicks({
 	const [positions, setPositions] = useState<Record<string, number | null>>(
 		{},
 	);
+	// Set along with the positions, so the ticks first show where they were just measured.
+	const [shown, setShown] = useState(false);
 	const measure = useCallback(() => {
+		setShown(!hidden);
 		const next: Record<string, number | null> = {};
 		if (readPoint) next[READ_POINT_KEY] = positionOf(readPoint);
 		for (const { slot, anchor } of marks) next[slot] = positionOf(anchor);
@@ -124,7 +130,7 @@ export default function MarkScrollbarTicks({
 				? current
 				: next;
 		});
-	}, [readPoint, marks, positionOf]);
+	}, [hidden, readPoint, marks, positionOf]);
 	// Measured a frame after any change, per frame while scrolling refines split height estimates, and as the track resizes with the chrome.
 	useEffect(() => {
 		if (!hasTicks) return;
@@ -172,6 +178,7 @@ export default function MarkScrollbarTicks({
 				pointerEvents: "none",
 				zIndex: 1,
 				transition: trackTransition,
+				visibility: shown ? undefined : "hidden",
 			}}>
 			{readPoint && readPointPosition !== null && (
 				<ScrollbarTick

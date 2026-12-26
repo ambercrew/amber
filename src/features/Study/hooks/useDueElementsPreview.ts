@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useDebouncedCallback, useWindowEvent } from "@mantine/hooks";
 import { ELEMENT_CREATED_EVENT } from "../../../api/elements/events/elementCreatedEvent";
 import { ELEMENT_DUE_CHANGED_EVENT } from "../../../api/study/events/elementDueChangedEvent";
+import { ELEMENTS_RESTORED_EVENT } from "../../../api/trash/events/elementsRestoredEvent";
 import { ELEMENTS_TRASHED_EVENT } from "../../../api/trash/events/elementsTrashedEvent";
 import { getDueElements } from "../../../api/study/api/studyApi";
 import useApi from "../../../hooks/useApi";
@@ -18,7 +19,7 @@ import {
 	ListenerType,
 } from "../../../managers/syncEventManager";
 import { PRIORITY_CHANGED } from "../../../types/events/priorityChangedEvent";
-import { SAVED_SEARCHES_CHANGED } from "../../../types/events/savedSearchesChangedEvent";
+import { SAVED_QUERIES_CHANGED } from "../../../types/events/savedQueriesChangedEvent";
 import { STUDY_SESSION_SETTINGS_CHANGED } from "../../../types/events/studySessionSettingsChangedEvent";
 
 /** A big import announces elements by the thousand; they share one refresh. */
@@ -66,6 +67,12 @@ export function useDueElementsPreview() {
 		refresh();
 	});
 
+	// Nor did a restored one's, which may be due again.
+	useTauriEvent(ELEMENTS_RESTORED_EVENT, () => {
+		if (isStudying) return;
+		refresh();
+	});
+
 	useWindowEvent(PRIORITY_CHANGED, () => {
 		if (isStudying) return;
 		refresh();
@@ -81,9 +88,9 @@ export function useDueElementsPreview() {
 		refresh();
 	});
 
-	// A saved-search scope's filters may have changed, or it may be gone.
-	useWindowEvent(SAVED_SEARCHES_CHANGED, () => {
-		if (isStudying || scope?.type !== "savedSearch") return;
+	// A saved-query scope's filters may have changed, or it may be gone.
+	useWindowEvent(SAVED_QUERIES_CHANGED, () => {
+		if (isStudying || scope?.type !== "savedQuery") return;
 		refresh();
 	});
 

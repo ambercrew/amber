@@ -8,6 +8,7 @@ const EMPTY = {
 	snippets: [],
 	pendingPrompt: null,
 	pendingPromptElementId: null,
+	viewedBlocks: null,
 };
 
 describe("aiContextReducer", () => {

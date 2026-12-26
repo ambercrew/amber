@@ -1,8 +1,11 @@
 import { useEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $getRoot, COMMAND_PRIORITY_LOW } from "lexical";
+import { $getRoot } from "lexical";
 import { createDOMRange } from "@lexical/selection";
-import { HIDDEN_CLOZES_CHANGED_COMMAND } from "../ClozePlugin/ClozeSyntaxPlugin";
+import {
+	$isClozeTokenNode,
+	createHintRange,
+} from "../ClozePlugin/ClozeTokenNode";
 import { findMatches } from "./findMatches";
 import { buildOffsetMap, offsetToPoint } from "./offsetToPoint";
 import { useSearchHighlightRegistry } from "./searchHighlightRegistryContext";
@@ -41,57 +44,46 @@ export default function SearchHighlightPlugin({
 				return;
 			}
 
-			// Named, as `$isHiddenInCloze` looks the cloze's DOM up through the editor.
-			editor.getEditorState().read(
-				() => {
-					const { text, entries } = buildOffsetMap($getRoot());
-					const matches = findMatches(text, query, caseSensitive);
+			editor.getEditorState().read(() => {
+				const { text, entries } = buildOffsetMap($getRoot());
+				const matches = findMatches(text, query, caseSensitive);
 
-					// One entry per match, so a match's local index points at its own range.
-					const ranges = matches.map(match => {
-						const anchor = offsetToPoint(entries, match.start);
-						const focus = offsetToPoint(entries, match.end);
-						if (!anchor || !focus) return null;
-						return createDOMRange(
-							editor,
-							anchor.node,
+				// One entry per match, so a match's local index points at its own range.
+				const ranges = matches.map(match => {
+					const anchor = offsetToPoint(entries, match.start);
+					const focus = offsetToPoint(entries, match.end);
+					if (!anchor || !focus) return null;
+					if ($isClozeTokenNode(anchor.node))
+						return createHintRange(
+							editor.getElementByKey(anchor.node.getKey()),
 							anchor.offset,
-							focus.node,
 							focus.offset,
 						);
-					});
+					return createDOMRange(
+						editor,
+						anchor.node,
+						anchor.offset,
+						focus.node,
+						focus.offset,
+					);
+				});
 
-					// Counted from the text, not the ranges: those are missing while the editor's DOM mounts or unmounts.
-					onMatches(editorKey, matches.length);
+				// Counted from the text, not the ranges: those are missing while the editor's DOM mounts or unmounts.
+				onMatches(editorKey, matches.length);
 
-					const currentRange =
-						currentMatchLocalIndex !== null
-							? (ranges[currentMatchLocalIndex] ?? null)
-							: null;
+				const currentRange =
+					currentMatchLocalIndex !== null
+						? (ranges[currentMatchLocalIndex] ?? null)
+						: null;
 
-					searchHighlightRegistry.setAll(editorKey, ranges);
-					if (currentRange)
-						searchHighlightRegistry.setCurrent(currentRange);
-				},
-				{ editor },
-			);
+				searchHighlightRegistry.setAll(editorKey, ranges);
+				if (currentRange)
+					searchHighlightRegistry.setCurrent(currentRange);
+			});
 		};
 
 		recompute();
-		const unregisterUpdate = editor.registerUpdateListener(recompute);
-		// Hidden clozes are skipped, and whether they're hidden shows only in the DOM.
-		const unregisterHidden = editor.registerCommand(
-			HIDDEN_CLOZES_CHANGED_COMMAND,
-			() => {
-				recompute();
-				return false;
-			},
-			COMMAND_PRIORITY_LOW,
-		);
-		return () => {
-			unregisterUpdate();
-			unregisterHidden();
-		};
+		return editor.registerUpdateListener(recompute);
 	}, [
 		editor,
 		editorKey,

@@ -7,6 +7,7 @@ import {
 	useSpotlightActions,
 } from "./useSpotlightActions";
 import { SPOTLIGHT_SHORTCUT } from "../config/shortcuts";
+import { TITLE_BAR_Z_INDEX } from "../config/layout";
 import { useAppHotkeys } from "./useAppHotkeys";
 import useBackButtonPress from "../hooks/useBackButtonPress";
 import { BackButtonPriority } from "../managers/backButtonManager";
@@ -35,6 +36,10 @@ function CommandPalette() {
 				}}
 				onSpotlightClose={() => setOpened(false)}
 				overlayProps={{ blur: 0 }}
+				// As theme.ts marks modals, which it is not themed as.
+				classNames={{ root: opened ? "modal-opened" : undefined }}
+				// Like a modal, it leaves the title bar uncovered; Mantine would put it above everything.
+				zIndex={TITLE_BAR_Z_INDEX - 1}
 				nothingFound="No matching commands"
 				searchProps={{
 					leftSection: <SearchIcon size={18} />,

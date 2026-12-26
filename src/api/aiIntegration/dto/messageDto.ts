@@ -16,6 +16,8 @@ export interface ToolCallContentDto {
 	name: string;
 	arguments: unknown;
 	approval?: ToolApprovalDto;
+	/** Whether its arguments were wrong, so it never ran and the user wasn't asked. */
+	invalid?: boolean;
 }
 
 export type ApprovalStatus = "pending" | "approved" | "rejected";
@@ -25,10 +27,14 @@ export interface ToolApprovalDto {
 	context: unknown;
 	status: ApprovalStatus;
 	output?: string;
+	/** What the user wants changed, if they said so when rejecting it. */
+	rejectionReason?: string;
+	rejectedAt?: string;
 }
 
 export interface ToolResultContentDto {
 	id: string;
+	/** Empty in a saved chat's messages, as it's never shown. */
 	text: string;
 }
 
@@ -41,4 +47,6 @@ export default interface MessageDto {
 	toolLocation?: ElementId;
 	approvalMarkdown?: string;
 	approvalResultMarkdown?: string;
+	/** What was open when a call awaiting approval was made. */
+	approvalOpenElement?: ElementId;
 }

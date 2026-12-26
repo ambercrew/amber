@@ -1,16 +1,11 @@
-import {
-	useStickToBottom,
-	type StickToBottomInstance,
-} from "use-stick-to-bottom";
+import { fireEvent } from "@testing-library/react";
 import ChatMessages from "../../../../features/Ai/components/ChatMessages";
 import { DisplayMessage } from "../../../../features/Ai/utils/buildDisplayMessages";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
-
-vi.mock(import("use-stick-to-bottom"));
-
-function makeRefCallback() {
-	return vi.fn() as unknown as StickToBottomInstance["scrollRef"];
-}
+import {
+	virtualizerScrollToEnd,
+	virtualizerScrollToIndex,
+} from "../../../test-utils/virtualizerScrollToIndex";
 
 function makeMessage(id: string): DisplayMessage {
 	return { id, content: { type: "human", value: `message ${id}` } };
@@ -21,25 +16,9 @@ function renderChatMessages(
 	chatId: string | null = "chat-1",
 ) {
 	return renderWithProviders(
-		<ChatMessages chatId={chatId} messages={messages} />,
+		<ChatMessages chatId={chatId} messages={messages} onAsk={vi.fn()} />,
 	);
 }
-
-const scrollToBottomMock = vi.fn();
-
-beforeEach(() => {
-	scrollToBottomMock.mockClear();
-	vi.mocked(useStickToBottom).mockReturnValue({
-		scrollRef: makeRefCallback(),
-		contentRef: makeRefCallback(),
-		scrollToBottom: scrollToBottomMock,
-		stopScroll: vi.fn(),
-		isAtBottom: true,
-		isNearBottom: true,
-		escapedFromLock: false,
-		state: {} as ReturnType<typeof useStickToBottom>["state"],
-	});
-});
 
 describe("ChatMessages", () => {
 	it("Should render every message", () => {
@@ -71,7 +50,7 @@ describe("ChatMessages", () => {
 		).toBeInTheDocument();
 	});
 
-	it("Should jump to the bottom instantly on mount", () => {
+	it("Should open at its end when mounted", () => {
 		// Arrange
 
 		// Act
@@ -80,35 +59,35 @@ describe("ChatMessages", () => {
 
 		// Assert
 
-		expect(scrollToBottomMock).toHaveBeenCalledWith({
-			animation: "instant",
-		});
+		expect(virtualizerScrollToEnd).toHaveBeenCalledOnce();
 	});
 
-	it("Should jump to the bottom instantly when switching chats", () => {
+	it("Should open at its end when switching chats", () => {
 		// Arrange
 
 		const { rerender } = renderChatMessages([makeMessage("1")], "chat-1");
-		scrollToBottomMock.mockClear();
+		virtualizerScrollToEnd.mockClear();
 
 		// Act
 
 		rerender(
-			<ChatMessages chatId="chat-2" messages={[makeMessage("2")]} />,
+			<ChatMessages
+				chatId="chat-2"
+				messages={[makeMessage("2")]}
+				onAsk={vi.fn()}
+			/>,
 		);
 
 		// Assert
 
-		expect(scrollToBottomMock).toHaveBeenCalledWith({
-			animation: "instant",
-		});
+		expect(virtualizerScrollToEnd).toHaveBeenCalledOnce();
 	});
 
-	it("Should not jump to the bottom again when the same chat receives a new message", () => {
+	it("Should leave the scroll position alone when the same chat receives a new message", () => {
 		// Arrange
 
 		const { rerender } = renderChatMessages([makeMessage("1")], "chat-1");
-		scrollToBottomMock.mockClear();
+		virtualizerScrollToEnd.mockClear();
 
 		// Act
 
@@ -116,11 +95,54 @@ describe("ChatMessages", () => {
 			<ChatMessages
 				chatId="chat-1"
 				messages={[makeMessage("1"), makeMessage("2")]}
+				onAsk={vi.fn()}
 			/>,
 		);
 
 		// Assert
 
-		expect(scrollToBottomMock).not.toHaveBeenCalled();
+		expect(virtualizerScrollToEnd).not.toHaveBeenCalled();
+	});
+
+	it("Should scroll to the rejected call when the message asking to change it is clicked", () => {
+		// Arrange
+
+		const call: DisplayMessage = {
+			id: "call-1",
+			content: {
+				type: "toolCall",
+				value: { id: "tc-1", name: "create_card", arguments: {} },
+			},
+			approval: {
+				messageId: "m-1",
+				status: "rejected",
+				markdown: "The card",
+				rejectionReason: "Shorter",
+			},
+		};
+		const { getByRole } = renderChatMessages([
+			makeMessage("1"),
+			call,
+			{
+				...makeMessage("2"),
+				rejectedCall: {
+					messageId: "m-1",
+					toolName: "create_card",
+					text: "Why?",
+				},
+			},
+		]);
+
+		// Act
+
+		fireEvent.click(
+			getByRole("button", { name: "Rejected creating a card: Why?" }),
+		);
+
+		// Assert
+
+		expect(virtualizerScrollToIndex).toHaveBeenCalledWith(1, {
+			align: "center",
+		});
 	});
 });

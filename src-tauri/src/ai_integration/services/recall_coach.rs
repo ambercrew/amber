@@ -1,12 +1,10 @@
 use async_trait::async_trait;
-use rig::ErrorReport;
 use thiserror::Error;
 
-use crate::SourceError;
 use crate::ai_integration::clients::multi_client::multiclient::MultiClient;
+use crate::ai_integration::clients::provider_error::ExtractionError;
 use crate::ai_integration::dto::recall_coach_dto::RecallFeedbackRequestDto;
 use crate::ai_integration::services::ai_client_provider::AiClientProviderError;
-use crate::ai_integration::services::ai_streamer::provider_failure;
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::learning_asset_block::LearningAssetBlock;
 
@@ -16,23 +14,10 @@ pub enum RecallCoachError {
     AiClientProvider(#[from] AiClientProviderError),
     #[error(transparent)]
     Repository(#[from] RepositoryError),
-    #[error("HTTP {status}: {message}")]
-    ProviderHttpError { status: u16, message: String },
-    #[error("{0}")]
-    ProviderError(String),
-    #[error("The AI's answer couldn't be read: {0}")]
-    Extraction(#[source] SourceError),
+    #[error(transparent)]
+    Extraction(#[from] ExtractionError),
     #[error("The section has no text saved yet")]
     EmptySection,
-}
-
-impl From<ErrorReport> for RecallCoachError {
-    fn from(report: ErrorReport) -> Self {
-        match provider_failure(&report) {
-            (Some(status), message) => RecallCoachError::ProviderHttpError { status, message },
-            (None, message) => RecallCoachError::ProviderError(message),
-        }
-    }
 }
 
 /// The AI behind recall checkpoints: it checks a recall against its section in one structured call.

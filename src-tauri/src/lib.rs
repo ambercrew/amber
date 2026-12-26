@@ -14,7 +14,7 @@ mod infrastructure;
 mod local_configurations;
 mod main_window;
 mod recall;
-mod saved_searches;
+mod saved_queries;
 mod search;
 mod secrets;
 mod settings;
@@ -42,13 +42,17 @@ use elements::elements_api::*;
 use image_occlusion::image_occlusion_api::*;
 use import::import_api::*;
 use recall::recall_api::*;
-use saved_searches::saved_searches_api::*;
+use saved_queries::saved_queries_api::*;
 use search::search_api::*;
 use settings::settings_api::*;
 use statistics::statistics_api::*;
 use study::study_api::*;
 use study::study_profile_api::*;
 use sync::sync_api::*;
+#[cfg(all(target_os = "linux", feature = "cef"))]
+use system_chrome::linux_window_drag::*;
+#[cfg(desktop)]
+use system_chrome::macos_window_buttons::*;
 use system_chrome::system_chrome_api::set_system_chrome_theme;
 use trash::trash_api::*;
 
@@ -75,10 +79,27 @@ type AppRuntime = tauri_runtime_cef::CefRuntime;
 #[cfg(not(feature = "cef"))]
 type AppRuntime = tauri_runtime_wry::WryRuntime;
 
+/// A development build can be driven from outside on the port in `AMBER_DEBUG_PORT`, as the `run-amber` skill does.
+#[cfg(feature = "cef")]
+fn cef_runtime() -> tauri_runtime_cef::Cef {
+    let runtime = tauri_runtime_cef::Cef::default();
+    #[cfg(debug_assertions)]
+    if let Some(port) = std::env::var("AMBER_DEBUG_PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+    {
+        return runtime.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
+            port,
+            allowed_origins: Vec::new(),
+        });
+    }
+    runtime
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub async fn run() {
     #[cfg(feature = "cef")]
-    let runtime = tauri_runtime_cef::Cef::default();
+    let runtime = cef_runtime();
     #[cfg(not(feature = "cef"))]
     let runtime = tauri_runtime_wry::Wry::default();
 
@@ -201,13 +222,17 @@ pub async fn run() {
             element_exists,
             get_element_name,
             move_element,
+            move_elements_bulk,
             update_element_tags,
             search_tags,
             add_tag_bulk,
             remove_tag_bulk,
             set_derived_from,
             set_element_priority_by_position,
-            set_element_priority_by_percentile,
+            resolve_priority,
+            preview_element_priorities,
+            change_element_priorities,
+            set_element_priorities,
             get_priority_queue_size,
             get_priority_neighbors,
             get_priority_position_for_new_element,
@@ -256,6 +281,9 @@ pub async fn run() {
             set_elements_status,
             set_element_due,
             set_element_due_bulk,
+            preview_due_spread,
+            spread_due_dates,
+            undo_due_spread,
             reset_repetitions_bulk,
             get_fuzz_factor,
             set_fuzz_factor,
@@ -287,14 +315,14 @@ pub async fn run() {
             find_image_occlusion_by_source,
             create_image_occlusion,
             update_image_occlusion,
-            // Saved searches
-            list_saved_searches,
-            get_saved_search_filters,
-            create_saved_search,
-            rename_saved_search,
-            update_saved_search_filters,
-            duplicate_saved_search,
-            delete_saved_search,
+            // Saved queries
+            list_saved_queries,
+            get_saved_query_filters,
+            create_saved_query,
+            rename_saved_query,
+            update_saved_query_filters,
+            duplicate_saved_query,
+            delete_saved_query,
             // Search
             search_elements,
             search_content,
@@ -315,6 +343,10 @@ pub async fn run() {
             // App Info
             is_store_installed,
             set_system_chrome_theme,
+            #[cfg(all(target_os = "linux", feature = "cef"))]
+            drag_linux_window,
+            #[cfg(desktop)]
+            place_macos_window_buttons,
             // AI
             create_ai_chat,
             branch_ai_chat,
@@ -324,6 +356,7 @@ pub async fn run() {
             get_all_ai_chats_sorted_by_date_desc,
             delete_ai_chat,
             get_chat_messages_ordered,
+            generate_ai_chat_title,
             rename_ai_chat,
             upload_document,
             list_ai_prompts,

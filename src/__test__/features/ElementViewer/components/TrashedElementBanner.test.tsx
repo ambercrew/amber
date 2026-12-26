@@ -56,7 +56,7 @@ function render(currentElement: AnyElementDto | null, tree: NodeDto[] = []) {
 describe("TrashedElementBanner", () => {
 	beforeEach(() => {
 		vi.mocked(restoreElementAction).mockReturnValue(() =>
-			Promise.resolve(),
+			Promise.resolve(true),
 		);
 	});
 

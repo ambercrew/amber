@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { listStudyProfiles } from "../api/study/api/studyProfileApi";
+import { STUDY_PROFILES_CHANGED_EVENT } from "../api/study/events/studyProfilesChangedEvent";
 import { StudyProfileDto } from "../api/study/dto/studyProfileDto";
 import {
 	defaultGlobalSyncEventManager,
@@ -10,10 +11,11 @@ import { selectBibliographicalSources } from "../stores/bibliographicalSources/b
 import useApi from "./useApi";
 import useAppDispatch from "./useAppDispatch";
 import useAppSelector from "./useAppSelector";
+import { useTauriEvent } from "./useTauriEvent";
 
 /**
  * The sources and study profiles `ElementFilters` offers, loaded once `enabled`.
- * Profiles reload after a sync; sources live in the store, which `usePostSyncRefresh` refreshes.
+ * Profiles reload after a sync or a change to them; sources live in the store, which `usePostSyncRefresh` refreshes.
  */
 export function useFilterOptions(enabled = true) {
 	const dispatch = useAppDispatch();
@@ -53,6 +55,10 @@ export function useFilterOptions(enabled = true) {
 				loadProfiles,
 			);
 	}, [enabled, loadProfiles]);
+
+	useTauriEvent(STUDY_PROFILES_CHANGED_EVENT, () => {
+		if (enabled) void loadProfiles();
+	});
 
 	return { sources, profiles, errorMessage };
 }

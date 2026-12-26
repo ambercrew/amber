@@ -24,6 +24,9 @@ pub struct MessageResponseDto {
     /// Added by the tool once an approved call ran; never stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     approval_result_markdown: Option<String>,
+    /// What was open when a call awaiting approval was made; never stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval_open_element: Option<ElementId>,
 }
 
 impl MessageResponseDto {
@@ -36,15 +39,50 @@ impl MessageResponseDto {
             Some(ApprovalMarkdown { request, result }) => (Some(request), result),
             None => (None, None),
         };
+        let mut content = message.content().clone();
+        // Never shown, and what the AI read or found can be long.
+        if let MessageContent::ToolResult(result) = &mut content {
+            result.text.clear();
+        }
         Self {
             id: message.id(),
             created_date: message.created_date(),
             chat_id: message.chat_id(),
-            content: message.content().clone(),
+            content,
             context_snippets,
             tool_location: description.location,
             approval_markdown,
             approval_result_markdown,
+            approval_open_element: description.open_element,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ai_integration::entities::message::ToolResultContent;
+
+    use super::*;
+
+    #[test]
+    fn new_tool_result_left_out_its_text() {
+        // Arrange
+
+        let result = |text: &str| {
+            MessageContent::ToolResult(ToolResultContent {
+                id: "tc-1".to_string(),
+                name: "read_element".to_string(),
+                text: text.to_string(),
+            })
+        };
+        let message = Message::new(None, Uuid::new_v4(), result("A whole chapter"));
+
+        // Act
+
+        let actual = MessageResponseDto::new(message, Vec::new(), ToolCallDescription::default());
+
+        // Assert
+
+        assert_eq!(result(""), actual.content);
     }
 }

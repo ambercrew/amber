@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { StudyScopeDto } from "../../api/study/dto/studyScopeDto";
-import { SavedSearchResponseDto } from "../../api/savedSearches/dto/savedSearchResponseDto";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { SavedQueryResponseDto } from "../../api/savedQueries/dto/savedQueryResponseDto";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
 import { listStudyProfiles } from "../../api/study/api/studyProfileApi";
@@ -145,11 +145,11 @@ export function useCustomQueryLabels(queries: ElementFilter[][]): string[] {
 
 /**
  * A scope's display name, or `null` when it studies everything — including a
- * deleted saved search or a filterless query, which the backend treats the same way.
+ * deleted saved query or a filterless query, which the backend treats the same way.
  */
 export function useStudyScopeLabel(
 	scope: StudyScopeDto | null,
-	savedSearches: SavedSearchResponseDto[],
+	savedQueries: SavedQueryResponseDto[],
 ): string | null {
 	const queries = useMemo(
 		() => (scope?.type === "custom" ? [scope.filters] : []),
@@ -162,7 +162,7 @@ export function useStudyScopeLabel(
 		return scope.filters.length > 0 ? customLabel : null;
 	}
 	return (
-		savedSearches.find(search => search.id === scope.savedSearchId)?.name ??
+		savedQueries.find(query => query.id === scope.savedQueryId)?.name ??
 		null
 	);
 }

@@ -96,6 +96,7 @@ export default function ReaderCoreProvider({
 		registerSlot,
 		lockTo,
 		unlock,
+		settled,
 		notifySplitReady: notifyWindowSplitReady,
 	} = useSplitMountWindow({ splits, initialSeq, keptSeqs });
 	const { getHeight, observeSplit } = useSplitHeights(
@@ -241,6 +242,8 @@ export default function ReaderCoreProvider({
 			getSplitBox,
 			navigate,
 			restoredRef,
+			opened,
+			settled,
 			getViewportTop,
 			anchors,
 			getViewPosition,
@@ -263,6 +266,8 @@ export default function ReaderCoreProvider({
 			getSplitBox,
 			navigate,
 			restoredRef,
+			opened,
+			settled,
 			getViewportTop,
 			anchors,
 			getViewPosition,
@@ -276,7 +281,6 @@ export default function ReaderCoreProvider({
 	);
 	const wiring = useMemo<SplitStackWiring>(
 		() => ({
-			opened,
 			contentWidth,
 			containerRef,
 			slotRef,
@@ -289,7 +293,6 @@ export default function ReaderCoreProvider({
 			onHighlightCreated,
 		}),
 		[
-			opened,
 			contentWidth,
 			containerRef,
 			slotRef,

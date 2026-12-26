@@ -27,7 +27,7 @@ export function scrollElementIntoView(
 		return;
 	}
 	const flushTop = contentTopOf(target, scrollElement);
-	// Past the header's fixed zone, a jump hides the header, so the block goes flush with the top (below a phone's status bar).
+	// Past the header's fixed zone, a jump hides the header, so the block goes flush with the top (below the title bar or a phone's status bar).
 	const hidesHeader = !opening && hidesHeaderAt(flushTop);
 	jumpTo(
 		scrollElement,

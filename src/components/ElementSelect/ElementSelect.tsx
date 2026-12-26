@@ -12,23 +12,30 @@ import {
 import { useDebouncedValue } from "@mantine/hooks";
 import { searchElements } from "../../api/search/api/searchApi";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
-import { ElementFilter } from "../../api/savedSearches/dto/elementFilter";
+import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { ElementId } from "../../types/elements/elementId";
 import { ElementNodeType } from "../../types/elements/elementNodeType";
+import AppTooltip from "../AppTooltip/AppTooltip";
 import ElementNodeIcon from "../ElementNodeIcon/ElementNodeIcon";
 import useApi from "../../hooks/useApi";
 import useElementName from "../../hooks/useElementName";
+import useAppSelector from "../../hooks/useAppSelector";
+import { selectElementTree } from "../../stores/elements/elementsSelectors";
+import { SearchIcon, SelectedIcon } from "../../config/icons";
 import { elementKey } from "../../utils/elementKey";
+import { ancestorNames } from "../../utils/elementTree";
 
 const DEFAULT_LIMIT = 20;
 const SEARCH_DEBOUNCE_MS = 200;
+/** Shows nearly every name in full, while one very long name can't fill the list. */
+const NAME_MAX_LINES = 4;
 
 export interface ElementSelectProps {
 	value: ElementId | null;
 	onChange: (value: ElementId | null) => void;
 	/** Restricts the selectable elements to these types. */
 	types?: ElementNodeType[];
-	/** Maximum number of options fetched per search, highest priority first. */
+	/** Maximum number of options fetched per search, best name matches first, then by priority. */
 	limit?: number;
 	label?: ReactNode;
 	placeholder?: string;
@@ -98,11 +105,32 @@ export default function ElementSelect({
 	const [result, setResult] = useState<SearchResult | null>(null);
 	const { callApi, errorMessage } = useApi();
 	const selected = useElementName(value);
+	// Shown until the name is fetched, so the field doesn't go empty on picking.
+	const [picked, setPicked] = useState<SearchElementResultDto | null>(null);
+	const selectedName =
+		selected.name ??
+		(value && picked?.id === value.id ? picked.name : null);
 	const latestRequestKey = useRef<string | null>(null);
 	const typesKey = types?.join(",");
 	const opened = combobox.dropdownOpened;
 	const requestKey = JSON.stringify([debouncedSearch, typesKey, limit]);
 	const options = result?.options ?? [];
+	const tree = useAppSelector(selectElementTree);
+	const locations = ancestorNames(
+		tree,
+		new Set([
+			...(opened ? options.map(option => option.id) : []),
+			...(value ? [value.id] : []),
+		]),
+	);
+
+	/** Where an element is, as others can have the same name; `undefined` until the tree has it. */
+	function locationOf(id: string): string | undefined {
+		const names = locations.get(id);
+		return names && (names.join(" › ") || "Top level");
+	}
+
+	const location = value ? locationOf(value.id) : undefined;
 	const isSearching = opened && result?.requestKey !== requestKey;
 
 	useEffect(() => {
@@ -111,6 +139,7 @@ export default function ElementSelect({
 		void callApi(() =>
 			searchElements({
 				filters: buildFilters(debouncedSearch, types),
+				sort: { column: "nameMatch", direction: "asc" },
 				limit,
 			}),
 		).then(results => {
@@ -121,9 +150,34 @@ export default function ElementSelect({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [opened, requestKey, callApi]);
 
+	const isTyping = search !== null;
+	const typedSearch = search?.trim() ?? "";
+	const showsTypedResults =
+		typedSearch !== "" && typedSearch === debouncedSearch && !isSearching;
+
+	const { selectFirstOption, targetRef } = combobox;
+
+	// Enter then picks the best match.
+	useEffect(() => {
+		if (showsTypedResults) selectFirstOption();
+	}, [showsTypedResults, search, result, selectFirstOption]);
+
+	// The picked name is replaced by typing, also when it loads or changes while focused.
+	useEffect(() => {
+		const input = targetRef.current;
+		if (
+			!isTyping &&
+			input instanceof HTMLInputElement &&
+			input === document.activeElement
+		) {
+			input.select();
+		}
+	}, [isTyping, selectedName, targetRef]);
+
 	function handleOptionSubmit(key: string) {
 		const option = options.find(o => elementKey(o) === key);
 		if (option) {
+			setPicked(option);
 			onChange({ type: option.type, id: option.id });
 		}
 		combobox.closeDropdown();
@@ -153,12 +207,31 @@ export default function ElementSelect({
 					disabled={disabled}
 					autoFocus={autoFocus}
 					data-autofocus={autoFocus ? true : undefined}
+					inputContainer={input => (
+						// Always wrapped, as adding the tooltip later would remount the focused input.
+						<AppTooltip
+							label={
+								<>
+									{selectedName}
+									<br />
+									{location}
+								</>
+							}
+							multiline
+							maw={320}
+							disabled={!location || opened}>
+							<div>{input}</div>
+						</AppTooltip>
+					)}
 					error={search === null ? selected.errorMessage : undefined}
-					value={search ?? selected.name ?? ""}
+					value={search ?? selectedName ?? ""}
 					leftSection={
-						value && search === null ? (
+						// Always there, so the text doesn't shift when typing or picking.
+						value && !isTyping ? (
 							<ElementNodeIcon type={value.type} size={16} />
-						) : undefined
+						) : (
+							<SearchIcon size={16} />
+						)
 					}
 					rightSection={rightSection}
 					rightSectionPointerEvents={
@@ -167,42 +240,72 @@ export default function ElementSelect({
 					onChange={event => {
 						setSearch(event.currentTarget.value);
 						combobox.openDropdown();
-						combobox.updateSelectedOptionIndex();
+						// Until the new results arrive, Enter would pick from the old ones.
+						combobox.resetSelectedOption();
 					}}
-					onClick={() => combobox.openDropdown()}
-					onFocus={() => combobox.openDropdown()}
+					onClick={event => {
+						// A click places the caret after the focus selected the name.
+						if (!isTyping) event.currentTarget.select();
+						combobox.openDropdown();
+					}}
+					onFocus={event => {
+						event.currentTarget.select();
+						combobox.openDropdown();
+					}}
 					onBlur={() => combobox.closeDropdown()}
 				/>
 			</Combobox.Target>
 			<Combobox.Dropdown>
 				<Combobox.Options mah={280} style={{ overflowY: "auto" }}>
 					{options.length > 0 ? (
-						options.map(option => (
-							<Combobox.Option
-								key={elementKey(option)}
-								value={elementKey(option)}
-								active={
-									value?.id === option.id &&
-									value.type === option.type
-								}>
-								<Group gap="xs" wrap="nowrap">
-									{/* Keeps long, truncated names from squeezing the icon. */}
-									<Box
-										style={{
-											flexShrink: 0,
-											display: "flex",
-										}}>
-										<ElementNodeIcon
-											type={option.type}
-											size={16}
-										/>
-									</Box>
-									<Text size="sm" truncate>
-										{option.name}
-									</Text>
-								</Group>
-							</Combobox.Option>
-						))
+						options.map(option => {
+							const isPicked =
+								value?.id === option.id &&
+								value.type === option.type;
+							return (
+								<Combobox.Option
+									key={elementKey(option)}
+									value={elementKey(option)}
+									active={isPicked}>
+									<Group gap="xs" wrap="nowrap">
+										{/* Keeps long, truncated names from squeezing the icon. */}
+										<Box
+											style={{
+												flexShrink: 0,
+												display: "flex",
+											}}>
+											<ElementNodeIcon
+												type={option.type}
+												size={16}
+											/>
+										</Box>
+										<Box miw={0} flex={1}>
+											{/* Wraps, as similar names often differ only at the end. */}
+											<Text
+												size="sm"
+												lineClamp={NAME_MAX_LINES}
+												style={{
+													overflowWrap: "anywhere",
+												}}>
+												{option.name}
+											</Text>
+											<Text
+												size="xs"
+												c="dimmed"
+												lineClamp={2}>
+												{locationOf(option.id)}
+											</Text>
+										</Box>
+										{isPicked && (
+											<SelectedIcon
+												size={14}
+												style={{ flexShrink: 0 }}
+											/>
+										)}
+									</Group>
+								</Combobox.Option>
+							);
+						})
 					) : (
 						<Combobox.Empty>
 							{isSearching

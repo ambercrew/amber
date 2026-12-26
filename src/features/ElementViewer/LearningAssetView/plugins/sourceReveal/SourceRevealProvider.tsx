@@ -7,12 +7,15 @@ import useApi from "../../../../../hooks/useApi";
 import { landOnBlock } from "../../core/landOnBlock";
 import { ReadingPosition } from "../../../../../types/elements/readingPosition";
 import { useReaderCore } from "../../core/readerCoreContext";
+import { positionOfBlock } from "./positionOfBlock";
 
-/** Scrolls to the highlight an opening asks for, such as the passage a card was made from. */
+/** Scrolls to the highlight or block an opening asks for, such as the passage a card was made from or an AI link's. */
 export default function SourceRevealProvider({ children }: PropsWithChildren) {
-	const { learningAssetId, navigate } = useReaderCore();
+	const { learningAssetId, splits, navigate } = useReaderCore();
 	const location = useLocation();
-	const { revealHighlightOf } = readSpotNavigationState(location.state);
+	const { revealHighlightOf, revealBlock } = readSpotNavigationState(
+		location.state,
+	);
 	// Back or forward to an entry already revealed returns to where it was left (`anchors`) instead.
 	const [revealedKeys] = useState(() => new Set<string>());
 	const { callApi, errorMessage, clearErrorMessage } = useApi();
@@ -50,6 +53,16 @@ export default function SourceRevealProvider({ children }: PropsWithChildren) {
 		revealHighlightOf,
 		revealedKeys,
 	]);
+
+	const revealBlockAt = useEffectEvent((block: number) => {
+		const position = positionOfBlock(splits, block);
+		if (position) reveal(position);
+	});
+	useEffect(() => {
+		if (revealBlock === undefined || revealedKeys.has(location.key)) return;
+		revealedKeys.add(location.key);
+		revealBlockAt(revealBlock);
+	}, [location.key, revealBlock, revealedKeys]);
 
 	return children;
 }

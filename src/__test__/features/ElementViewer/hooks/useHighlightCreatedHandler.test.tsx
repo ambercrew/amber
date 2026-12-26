@@ -1,3 +1,4 @@
+import { createEditor } from "lexical";
 import { findClozes } from "../../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
 import { useHighlightCreatedHandler } from "../../../../features/ElementViewer/hooks/useHighlightCreatedHandler";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
@@ -36,7 +37,12 @@ function renderHandler() {
 	renderWithProviders(
 		<HookWrapper capture={handler => (handleHighlightCreated = handler)} />,
 	);
-	return handleHighlightCreated;
+	// The editor calls it inside the update that makes the highlight.
+	const editor = createEditor();
+	return (payload: HighlightCreatedPayload) =>
+		editor.update(() => handleHighlightCreated(payload), {
+			discrete: true,
+		});
 }
 
 // Serialized-node fixture builders, standing in for what

@@ -29,8 +29,7 @@ injector = { path = "./injector" }
 injector_derive = { path = "./injector_derive" }
 log = "0.4.35"
 markdown = "1.0.0"
-# TODO: switch back to main branch when release version 0.3.79
-pdf_oxide = { git = "https://github.com/yfedoseev/pdf_oxide", branch = "release-v0.3.79" }
+pdf_oxide = "0.3.82"
 prost = "0.14.6"
 prost-types = "0.14.6"
 rand = "0.10.5"
@@ -107,10 +106,14 @@ tauri-plugin-single-instance = "3.0.0-alpha.3"
 tauri-plugin-updater = "3.0.0-alpha.3"
 tauri-plugin-window-state = "3.0.0-alpha.2"
 
+# Only for `linux_window_drag.rs`; must be the version Tauri uses, as it's handed Tauri's own window.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { package = "gtk4", version = "0.11.4", optional = true }
+
 [features]
 store = []
 wry = ["dep:tauri-runtime-wry"]
-cef = ["dep:tauri-runtime-cef"]
+cef = ["dep:tauri-runtime-cef", "dep:gtk"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 openssl = { version = "*", features = ["vendored"] }
@@ -120,3 +123,7 @@ members = [
     "injector",
     "injector_derive"
 ]
+
+# Every database test replays the migrations, which unoptimized SQLite takes over twice as long for.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3

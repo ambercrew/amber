@@ -1,37 +1,69 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { Alert, Container, Paper, Stack } from "@mantine/core";
-import PageTitle from "../../../components/PageTitle/PageTitle";
-import { BrowserIcon } from "../../../config/icons";
-import { ElementFilter } from "../../../api/savedSearches/dto/elementFilter";
-import { ElementsBrowserLocationState } from "../../../types/elements/elementsBrowserLocationState";
-import { useSavedSearchList } from "../../../hooks/useSavedSearchList";
+import {
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { Alert, Container, Stack, VisuallyHidden } from "@mantine/core";
+import { useWindowEvent } from "@mantine/hooks";
+import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
+import { useSavedQueryList } from "../../../hooks/useSavedQueryList";
 import { useFilterOptions } from "../../../hooks/useFilterOptions";
 import { useElementSearch } from "../../../hooks/useElementSearch";
-import { ElementId } from "../../../types/elements/elementId";
+import useAppDispatch from "../../../hooks/useAppDispatch";
+import useAppSelector from "../../../hooks/useAppSelector";
 import { elementKey } from "../../../utils/elementKey";
-import { DEFAULT_SEARCH_SORT } from "../../../utils/searchSort";
-import { SearchSortDto } from "../../../api/search/dto/searchSortDto";
+import { resultCountText } from "../../../utils/resultCountLabel";
+import { useHeaderSecondaryText } from "../../../hooks/useHeaderSecondaryText";
+import { queryScope } from "../../../utils/queryScope";
 import ElementFilters from "../../../components/ElementFilters/ElementFilters";
-import SavedSearchSelector from "../../../components/SavedSearchSelector/SavedSearchSelector";
+import SavedQuerySelector from "../../../components/SavedQuerySelector/SavedQuerySelector";
+import SearchResultsPanel from "../../../components/SearchResultsTable/SearchResultsPanel";
+import ResultsLoader from "../../../components/SearchResultsTable/ResultsLoader";
 import SearchResultsTable from "../../../components/SearchResultsTable/SearchResultsTable";
-import { useLineWidthContainerProps } from "../../../hooks/useLineWidthContainerProps";
+import {
+	browserColumnsChanged,
+	browserFiltersChanged,
+	browserNarrowColumnPicked,
+	browserResultsLeft,
+	browserRowsLeft,
+	browserSavedQueryLoaded,
+	browserSelectionChanged,
+	browserSortChanged,
+} from "../../../stores/elementsBrowser/elementsBrowserReducer";
+import { selectElementsBrowser } from "../../../stores/elementsBrowser/elementsBrowserSelectors";
+import { saveBrowserSearch } from "../../../stores/elementsBrowser/elementsBrowserStorage";
+import { PRIORITY_CHANGED } from "../../../types/events/priorityChangedEvent";
+import { useChromeSpace } from "../../../hooks/useChromeSpace";
+import { SearchResultColumn } from "../../../components/SearchResultsTable/searchResultColumns";
+import { useNarrowTable } from "../../../components/SearchResultsTable/useNarrowTable";
+import { useTableFillsPage } from "../hooks/useTableFillsPage";
+import { useSelectionHotkeys } from "../hooks/useSelectionHotkeys";
+import { useElementChangesRefresh } from "../hooks/useElementChangesRefresh";
+import { useBrowserScroll } from "../hooks/useBrowserScroll";
+import StudyResultsMenuItem from "./StudyResultsMenuItem";
 import BulkActionsBar from "./BulkActions/BulkActionsBar";
+import ResultsContextMenu from "./BulkActions/ResultsContextMenu";
+import ColumnsMenu from "../../../components/SearchResultsTable/ColumnsMenu";
+
+/** In a short window, where the page scrolls too: the table's horizontal scrollbar still fits in view. */
+const RESULTS_MAX_HEIGHT = "60dvh";
 
 export default function ElementsBrowser() {
-	const location = useLocation();
-	const navigate = useNavigate();
-	// Follows the line width, but a table of six columns needs Medium's room even on Narrow.
-	const lineWidthSize = useLineWidthContainerProps().size;
-	const containerSize = lineWidthSize === "sm" ? "md" : lineWidthSize;
-	const locationState = location.state as ElementsBrowserLocationState | null;
-
-	const [filters, setFilters] = useState<ElementFilter[]>(
-		locationState?.elementsBrowser?.filters ?? [],
-	);
-	const [loadedSavedSearchId, setLoadedSavedSearchId] = useState<
-		string | null
-	>(locationState?.elementsBrowser?.loadedSavedSearchId ?? null);
+	const dispatch = useAppDispatch();
+	const {
+		filters,
+		sort,
+		columns,
+		narrowColumnPick,
+		loadedSavedQueryId: storedSavedQueryId,
+		selectedIds: storedSelectedIds,
+		results: leftResults,
+		rowMeasurements,
+		resets,
+	} = useAppSelector(selectElementsBrowser);
+	const [initialResets] = useState(resets);
 	const [loadedFilters, setLoadedFilters] = useState<ElementFilter[] | null>(
 		null,
 	);
@@ -41,103 +73,234 @@ export default function ElementsBrowser() {
 		profiles,
 		errorMessage: optionsError,
 	} = useFilterOptions();
-	const { savedSearches, setSavedSearches } = useSavedSearchList();
-	const [sort, setSort] = useState<SearchSortDto>(
-		locationState?.elementsBrowser?.sort ?? DEFAULT_SEARCH_SORT,
-	);
-	const [selectedIds, setSelectedIds] = useState<ElementId[]>(
-		locationState?.elementsBrowser?.selectedIds ?? [],
-	);
+	const {
+		savedQueries,
+		setSavedQueries,
+		loaded: savedQueriesLoaded,
+	} = useSavedQueryList();
+	// One deleted meanwhile, maybe on another device, leaves its filters as an untitled query.
+	const loadedSavedQueryId =
+		savedQueriesLoaded &&
+		!savedQueries.some(query => query.id === storedSavedQueryId)
+			? null
+			: storedSavedQueryId;
 	const {
 		results,
+		shownColumns,
+		loaded,
+		slow,
 		errorMessage,
 		rerun: runSearch,
-	} = useElementSearch(filters, sort);
-
-	function updateFilters(next: ElementFilter[]) {
-		setFilters(next);
-		setSelectedIds([]);
-	}
+	} = useElementSearch(filters, sort, columns, {
+		initialResults: leftResults,
+	});
+	const keepResults = useEffectEvent(() => {
+		if (loaded)
+			dispatch(
+				browserResultsLeft({ resets: initialResets, value: results }),
+			);
+	});
+	useLayoutEffect(() => () => keepResults(), []);
+	useHeaderSecondaryText(
+		loaded ? { ...resultCountText(results.length), loading: slow } : {},
+	);
+	const [tableScroller, setTableScroller] = useState<HTMLElement | null>(
+		null,
+	);
+	useBrowserScroll(loaded, tableScroller);
+	const fillsPage = useTableFillsPage();
+	const chromeSpace = useChromeSpace();
+	// Exactly what the main content leaves, so only the table scrolls.
+	const pageHeight = `calc(100dvh - ${chromeSpace.header} - ${chromeSpace.footer} - 2 * var(--app-shell-padding))`;
+	useWindowEvent(PRIORITY_CHANGED, () => void runSearch());
+	useElementChangesRefresh(() => void runSearch());
 
 	useEffect(() => {
-		void navigate(location.pathname, {
-			replace: true,
-			state: {
-				elementsBrowser: {
-					filters,
-					loadedSavedSearchId,
-					selectedIds,
-					sort,
-				},
-			},
-		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [filters, loadedSavedSearchId, selectedIds, sort]);
+		saveBrowserSearch({ filters, sort, columns, loadedSavedQueryId });
+	}, [filters, sort, columns, loadedSavedQueryId]);
 
+	function updateFilters(next: ElementFilter[]) {
+		dispatch(browserFiltersChanged(next));
+	}
+
+	function updateColumns(next: SearchResultColumn[]) {
+		dispatch(browserColumnsChanged(next));
+	}
+
+	function loadSavedQuery(id: string | null) {
+		dispatch(browserSavedQueryLoaded(id));
+	}
+
+	function clearSelection() {
+		dispatch(browserSelectionChanged([]));
+	}
+
+	// Rows that no longer match (edited, deleted or synced away meanwhile) drop out of the selection.
+	const resultKeys = new Set(results.map(elementKey));
+	const selectedIds = storedSelectedIds.filter(id =>
+		resultKeys.has(elementKey(id)),
+	);
+	// Really deselected, or they'd come back ticked on matching again.
+	const forgetDroppedRows = useEffectEvent(() => {
+		if (loaded && selectedIds.length < storedSelectedIds.length)
+			dispatch(browserSelectionChanged(selectedIds));
+	});
+	useEffect(() => forgetDroppedRows(), [loaded, results]);
 	const selectedKeys = new Set(selectedIds.map(elementKey));
 	const selectedResults = results.filter(r =>
 		selectedKeys.has(elementKey(r)),
 	);
+	const browserRef = useRef<HTMLDivElement>(null);
+	useSelectionHotkeys(browserRef, {
+		hasSelection: selectedIds.length > 0,
+		onClear: clearSelection,
+		onSelectAll: () =>
+			dispatch(
+				browserSelectionChanged(
+					results.map(({ type, id }) => ({ type, id })),
+				),
+			),
+	});
+	const profileNames = new Map(profiles.map(({ id, name }) => [id, name]));
+	const sourceTitles = new Map(sources.map(({ id, title }) => [id, title]));
+	const { narrowLayout, detailsSheet } = useNarrowTable({
+		columns: shownColumns,
+		sort,
+		pick: narrowColumnPick,
+		onPick: next => dispatch(browserNarrowColumnPicked(next)),
+		profileNames,
+		sourceTitles,
+	});
 
 	return (
-		<Container size={containerSize} py="lg">
-			<Paper withBorder p="md">
-				<Stack gap="sm">
-					<PageTitle
-						icon={<BrowserIcon />}
-						title="Browser"
-						description="Search and filter every element in your collection. Save the queries you use often, and select results to act on them in bulk."
-					/>
-					<SavedSearchSelector
-						filters={filters}
-						onFiltersChange={updateFilters}
-						sort={sort}
-						onSortChange={setSort}
-						loadedSavedSearchId={loadedSavedSearchId}
-						onLoadedSavedSearchIdChange={setLoadedSavedSearchId}
-						loadedFilters={loadedFilters}
-						onLoadedFiltersChange={setLoadedFilters}
-						savedSearches={savedSearches}
-						onSavedSearchesChange={setSavedSearches}
-					/>
-					<ElementFilters
-						filters={filters}
-						onChange={updateFilters}
-						sources={sources}
-						profiles={profiles}
-					/>
-					{optionsError && (
-						<Alert
-							color="red"
-							title="Couldn't load the filter options">
-							{optionsError}
-						</Alert>
+		// Wide whatever the line width setting, which is for reading: the columns need the room.
+		<Container
+			ref={browserRef}
+			size="lg"
+			px={0}
+			py={fillsPage ? 0 : "lg"}
+			h={fillsPage ? pageHeight : undefined}>
+			{/* The app header already shows it; this is for screen readers. */}
+			<VisuallyHidden component="h2">Browser</VisuallyHidden>
+			<Stack gap="sm" mah="100%">
+				{optionsError && (
+					<Alert color="red" title="Couldn't load the filter options">
+						{optionsError}
+					</Alert>
+				)}
+				{errorMessage && (
+					<Alert color="red" title="Search failed">
+						{errorMessage}
+					</Alert>
+				)}
+				<SearchResultsPanel
+					query={
+						<SavedQuerySelector
+							filters={filters}
+							onFiltersChange={updateFilters}
+							sort={sort}
+							onSortChange={next =>
+								dispatch(browserSortChanged(next))
+							}
+							columns={columns}
+							onColumnsChange={updateColumns}
+							loadedSavedQueryId={loadedSavedQueryId}
+							onLoadedSavedQueryIdChange={loadSavedQuery}
+							loadedFilters={loadedFilters}
+							onLoadedFiltersChange={setLoadedFilters}
+							savedQueries={savedQueries}
+							onSavedQueriesChange={setSavedQueries}
+							queryActions={
+								<StudyResultsMenuItem
+									scope={queryScope(
+										filters,
+										loadedSavedQueryId,
+										loadedFilters,
+									)}
+									hasResults={results.length > 0}
+								/>
+							}
+						/>
+					}
+					filters={
+						<ElementFilters
+							filters={filters}
+							onChange={updateFilters}
+							sources={sources}
+							profiles={profiles}
+						/>
+					}
+					actions={
+						<BulkActionsBar
+							resultCount={results.length}
+							selectedResults={selectedResults}
+							profiles={profiles}
+							sources={sources}
+							onClearSelection={clearSelection}
+							onActionComplete={() => void runSearch()}
+						/>
+					}
+					columnsMenu={
+						<ColumnsMenu
+							columns={columns}
+							onChange={updateColumns}
+						/>
+					}>
+					{narrow => (
+						<>
+							{!loaded && slow && <ResultsLoader />}
+							{loaded && (
+								<ResultsContextMenu
+									results={results}
+									selectedResults={selectedResults}
+									profiles={profiles}
+									sources={sources}
+									onClearSelection={clearSelection}
+									onActionComplete={() => void runSearch()}>
+									<SearchResultsTable
+										results={results}
+										sort={sort}
+										onSortChange={next =>
+											dispatch(browserSortChanged(next))
+										}
+										columns={shownColumns}
+										narrow={
+											narrow ? narrowLayout : undefined
+										}
+										maxHeight={
+											fillsPage
+												? undefined
+												: RESULTS_MAX_HEIGHT
+										}
+										viewportRef={setTableScroller}
+										profileNames={profileNames}
+										sourceTitles={sourceTitles}
+										initialMeasurements={rowMeasurements}
+										onRowsUnmount={measurements =>
+											dispatch(
+												browserRowsLeft({
+													resets: initialResets,
+													value: measurements,
+												}),
+											)
+										}
+										selection={{
+											selectedIds,
+											onSelectionChange: ids =>
+												dispatch(
+													browserSelectionChanged(
+														ids,
+													),
+												),
+										}}
+									/>
+								</ResultsContextMenu>
+							)}
+						</>
 					)}
-					{errorMessage && (
-						<Alert color="red" title="Search failed">
-							{errorMessage}
-						</Alert>
-					)}
-					<BulkActionsBar
-						selectedIds={selectedIds}
-						selectedResults={selectedResults}
-						resultCount={results.length}
-						profiles={profiles}
-						sources={sources}
-						onClearSelection={() => setSelectedIds([])}
-						onActionComplete={() => void runSearch()}
-					/>
-					<SearchResultsTable
-						results={results}
-						sort={sort}
-						onSortChange={setSort}
-						selection={{
-							selectedIds,
-							onSelectionChange: setSelectedIds,
-						}}
-					/>
-				</Stack>
-			</Paper>
+				</SearchResultsPanel>
+				{detailsSheet}
+			</Stack>
 		</Container>
 	);
 }

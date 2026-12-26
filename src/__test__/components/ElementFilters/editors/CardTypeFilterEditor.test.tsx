@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CardTypeFilterEditor from "../../../../components/ElementFilters/editors/CardTypeFilterEditor";
-import { CardTypeFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { CardTypeFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 const FILTER: CardTypeFilter = {

@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BibliographicalSourceFilterEditor from "../../../../components/ElementFilters/editors/BibliographicalSourceFilterEditor";
-import { BibliographicalSourceFilter } from "../../../../api/savedSearches/dto/elementFilter";
+import { BibliographicalSourceFilter } from "../../../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 

@@ -12,6 +12,7 @@ import { TableExtension } from "@lexical/table";
 import { CodeHighlightExtension } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
 import { ClozeHiddenNode } from "./plugins/ClozePlugin/ClozeHiddenNode";
 import { ClozePartNode } from "./plugins/ClozePlugin/ClozePartNode";
+import { ClozeTokenNode } from "./plugins/ClozePlugin/ClozeTokenNode";
 import { EquationNode } from "./plugins/EquationPlugin/EquationNode";
 import { HighlightNode } from "./plugins/HighlightPlugin/HighlightNode";
 import { ImageNode } from "./plugins/ImagePlugin/ImageNode";
@@ -25,6 +26,7 @@ export const editorNodes = [
 	EquationNode,
 	HighlightNode,
 	ClozePartNode,
+	ClozeTokenNode,
 	ClozeHiddenNode,
 	ImageNode,
 ];

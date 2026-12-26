@@ -5,6 +5,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::ai_integration::approval_hook::ApprovalHook;
+use crate::ai_integration::dto::stream_ai_request_dto::ViewedBlocks;
 use crate::ai_integration::entities::message::Message;
 use crate::ai_integration::services::ai_client_provider::AiClientProviderError;
 use crate::ai_integration::services::tools_provider::ToolsProviderError;
@@ -36,5 +37,6 @@ pub trait AgentProvider: Send + Sync {
         chat_id: Uuid,
         messages: &[Message],
         element_id: Option<ElementId>,
+        viewed_blocks: Option<ViewedBlocks>,
     ) -> Result<AppAgent, AgentProviderError>;
 }

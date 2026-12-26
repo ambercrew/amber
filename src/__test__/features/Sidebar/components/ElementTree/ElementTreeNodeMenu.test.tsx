@@ -37,21 +37,25 @@ describe("ElementTreeNode actions menu", () => {
 
 		// Assert
 
-		expect(actual.style.visibility).toBe("visible");
+		expect(actual).toBeVisible();
 	});
 
-	it("Should hide the actions menu until hovered when the pointer is fine", () => {
+	it("Should hide the actions menu until hovered when the pointer is fine", async () => {
 		// Arrange
 
 		vi.mocked(useIsCoarsePointer).mockReturnValue(false);
+		const user = userEvent.setup();
+		renderWithProviders(<ElementTreeHarness tree={TREE} />);
+		const before = screen.queryByLabelText("Open actions menu");
 
 		// Act
 
-		const actual = renderMenuButton();
+		await user.hover(screen.getByLabelText("Science"));
 
 		// Assert
 
-		expect(actual.style.visibility).toBe("hidden");
+		expect(before).toBeNull();
+		expect(screen.getByLabelText("Open actions menu")).toBeVisible();
 	});
 
 	it("Should open the actions when the menu button is clicked", async () => {
@@ -126,13 +130,13 @@ describe("ElementTreeNode actions menu", () => {
 		// Act
 
 		await user.tab();
-		const menuButton = document.activeElement;
+		const menuButton = document.activeElement?.getAttribute("aria-label");
 		await user.tab();
 
 		// Assert
 
 		expect([menuButton, document.activeElement]).toEqual([
-			screen.getByLabelText("Open actions menu"),
+			"Open actions menu",
 			screen.getByText("After"),
 		]);
 	});

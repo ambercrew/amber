@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ElementScopeDto } from "../../../api/savedSearches/dto/elementScopeDto";
+import { ElementScopeDto } from "../../../api/savedQueries/dto/elementScopeDto";
 import { searchContent } from "../../../api/search/api/searchApi";
 import { SearchContentResponseDto } from "../../../api/search/dto/searchContentResponseDto";
 import useApi from "../../../hooks/useApi";

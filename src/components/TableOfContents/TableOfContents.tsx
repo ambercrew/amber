@@ -39,6 +39,8 @@ const EXPANDED_STORAGE_KEY = "table-of-contents-expanded";
 const MAX_REMEMBERED_TABLES = 50;
 const NOTHING_EXPANDED: Record<string, boolean> = {};
 const CARET_SIZE = 16;
+/** The caret's button and the gap after it. */
+const LABEL_INDENT = 26;
 
 interface TableOfContentsProps {
 	entries: TableOfContentsEntry[];
@@ -284,6 +286,7 @@ function EntryTreeView({
 				</Group>
 			)}
 			<VirtualTree
+				labelIndent={LABEL_INDENT}
 				ref={virtualTreeRef}
 				rows={rows}
 				rowIndexes={rowIndexes}

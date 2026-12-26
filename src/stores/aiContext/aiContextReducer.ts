@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { ElementId } from "../../types/elements/elementId";
+import { ViewedBlocks } from "../../types/elements/viewedBlocks";
 
 export interface AiContextSnippet {
 	id: string;
@@ -12,12 +13,15 @@ export interface AiContextState {
 	pendingPrompt: string | null;
 	/** The element the pending prompt is about, sent in place of the open one, which may not have loaded yet. */
 	pendingPromptElementId: ElementId | null;
+	/** What was on screen when last asked for, as a prompt is sent; not kept up to date. */
+	viewedBlocks: (ViewedBlocks & { learningAssetId: string }) | null;
 }
 
 const initialState: AiContextState = {
 	snippets: [],
 	pendingPrompt: null,
 	pendingPromptElementId: null,
+	viewedBlocks: null,
 };
 
 const aiSlice = createSlice({
@@ -57,6 +61,12 @@ const aiSlice = createSlice({
 			state.pendingPrompt = null;
 			state.pendingPromptElementId = null;
 		},
+		viewedBlocksReported: (
+			state,
+			action: PayloadAction<AiContextState["viewedBlocks"]>,
+		) => {
+			state.viewedBlocks = action.payload;
+		},
 		clearAiContextSnippets: state => {
 			state.snippets = [];
 		},
@@ -78,4 +88,5 @@ export const {
 	clearPendingAiPrompt,
 	clearAiContextSnippets,
 	restoreAiContextSnippets,
+	viewedBlocksReported,
 } = aiSlice.actions;

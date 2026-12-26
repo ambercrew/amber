@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../../../../test-utils/searchResultDefaults";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import RemoveTagModal from "../../../../../../features/ElementsBrowser/components/BulkActions/modals/RemoveTagModal";
@@ -19,6 +20,7 @@ const SELECTED_RESULTS: SearchElementResultDto[] = [
 		priority: { position: 1, total: 2, percentile: 100 },
 		due: null,
 		tags: ["math", "science"],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 	{
 		type: "learningAsset",
@@ -27,6 +29,7 @@ const SELECTED_RESULTS: SearchElementResultDto[] = [
 		priority: { position: 2, total: 2, percentile: 50 },
 		due: null,
 		tags: ["math"],
+		...SEARCH_RESULT_DEFAULTS,
 	},
 ];
 

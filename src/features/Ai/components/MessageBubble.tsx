@@ -16,52 +16,85 @@ import {
 	useLocalStorage,
 	useMergedRef,
 } from "@mantine/hooks";
+import type { Icon } from "@phosphor-icons/react";
 import { createElement, CSSProperties, ReactNode } from "react";
 import {
 	AI_TOOL_ICONS,
+	AskForChangesIcon,
 	BranchAiChatIcon,
 	CopiedIcon,
 	CopyTextIcon,
+	ErrorIcon,
 	GenericFileIcon,
 	SearchIcon,
 } from "../../../config/icons";
 import { MessageContentDto } from "../../../api/aiIntegration/dto/messageDto";
-import { DisplayMessage } from "../utils/buildDisplayMessages";
+import { DisplayMessage, ToolCallState } from "../utils/buildDisplayMessages";
 import AiMarkdown from "./AiMarkdown";
-import ToolApprovalCard, { OnToolApprovalResolved } from "./ToolApprovalCard";
+import ToolApprovalCard, {
+	OnAskForChanges,
+	OnToolApprovalResolved,
+} from "./ToolApprovalCard";
 import ToolCallLocation from "./ToolCallLocation";
 import DisclosureCaret from "../../../components/DisclosureCaret/DisclosureCaret";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
 import { MOTION_EASING } from "../../../config/motion";
+import { toolWording, uncapitalize } from "../utils/toolWording";
+import { ElementId } from "../../../types/elements/elementId";
+import { RejectedCall } from "../utils/linkRejectedCalls";
 
 interface MessageBubbleProps {
 	id: string;
 	content: MessageContentDto;
-	/** Name of the tool a `toolCall`/`toolResult` bubble belongs to. */
-	toolName?: string;
+	/** Whether a `toolCall` has its result. */
+	callState?: ToolCallState;
 	/** Whether this is the assistant reply currently being streamed in. */
 	isStreaming?: boolean;
 	/** Text snippets the user selected as additional context, for `human` messages. */
 	contextSnippets?: string[];
 	toolLocation?: DisplayMessage["toolLocation"];
 	approval?: DisplayMessage["approval"];
+	rejectedCall?: DisplayMessage["rejectedCall"];
+	/** Scrolls to the call with this message id. */
+	onShowCall?: (messageId: string) => void;
 	onToolApprovalResolved?: OnToolApprovalResolved;
+	onAskForChanges?: OnAskForChanges;
+	/** Whether the AI is still replying. */
+	isBusy?: boolean;
 	/** Copies the chat up to and including this message into a new chat; omitted while it can't be branched. */
 	onBranch?: () => void;
 }
 
-function toolLabel(toolName: string | undefined, done: boolean): string {
-	const readable = toolName?.replace(/_/g, " ") ?? "tool";
-	return done ? `Ran ${readable}` : `Running ${readable}…`;
-}
-
-function toolIcon(toolName: string | undefined, done: boolean) {
-	const Component = done
-		? CopiedIcon
-		: ((toolName ? AI_TOOL_ICONS[toolName] : null) ?? SearchIcon);
-	return createElement(Component, { size: 12 });
+/** The tool's icon and what it does, the same line while it runs and once it's done. */
+function ToolLine({
+	toolName,
+	state,
+	location,
+}: {
+	toolName: string;
+	state: ToolCallState;
+	location?: ElementId;
+}) {
+	const { action, running, done } = toolWording(toolName);
+	const text = {
+		running: `${running}…`,
+		done,
+		interrupted: `Couldn't ${action}`,
+	}[state];
+	const icon = (AI_TOOL_ICONS[toolName] as Icon | undefined) ?? SearchIcon;
+	return (
+		<Group gap={4} wrap="nowrap" c="dimmed">
+			{state === "running" ? (
+				<Loader size={14} color="gray" />
+			) : (
+				createElement(icon, { size: 14, style: { flexShrink: 0 } })
+			)}
+			<Text size="xs">{text}</Text>
+			{location && <ToolCallLocation location={location} />}
+		</Group>
+	);
 }
 
 function ContextSnippets({ id, snippets }: { id: string; snippets: string[] }) {
@@ -101,6 +134,35 @@ function ContextSnippets({ id, snippets }: { id: string; snippets: string[] }) {
 				</Stack>
 			</Collapse>
 		</Box>
+	);
+}
+
+/** The rejected call a message asks to change, as a reply quotes what it answers; a click shows the call. */
+function RejectedCallLink({
+	call: { messageId, toolName, text },
+	onShow,
+}: {
+	call: RejectedCall;
+	onShow?: (messageId: string) => void;
+}) {
+	const { running } = toolWording(toolName);
+	return (
+		<UnstyledButton
+			px="xs"
+			py={4}
+			onClick={() => onShow?.(messageId)}
+			style={{
+				cursor: "pointer",
+				borderRadius: "var(--mantine-radius-sm)",
+				background: "rgba(0, 0, 0, 0.18)",
+			}}>
+			<Group gap={4} wrap="nowrap">
+				<AskForChangesIcon size={14} style={{ flexShrink: 0 }} />
+				<Text size="xs" truncate>
+					{`Rejected ${uncapitalize(running)}${text ? `: ${text}` : ""}`}
+				</Text>
+			</Group>
+		</UnstyledButton>
 	);
 }
 
@@ -185,12 +247,16 @@ function MessageWithActions({
 function MessageBubble({
 	id,
 	content,
-	toolName,
+	callState = "done",
 	isStreaming,
 	contextSnippets,
 	toolLocation,
 	approval,
+	rejectedCall,
+	onShowCall,
 	onToolApprovalResolved,
+	onAskForChanges,
+	isBusy,
 	onBranch,
 }: MessageBubbleProps) {
 	if (content.type === "human") {
@@ -206,8 +272,15 @@ function MessageBubble({
 					bg="var(--mantine-primary-color-filled)"
 					c="var(--mantine-primary-color-contrast)">
 					<Stack gap="xs">
+						{rejectedCall && (
+							<RejectedCallLink
+								call={rejectedCall}
+								onShow={onShowCall}
+							/>
+						)}
 						{contextSnippets && contextSnippets.length > 0 && (
 							<ContextSnippets
+								key={id}
 								id={id}
 								snippets={contextSnippets}
 							/>
@@ -239,7 +312,7 @@ function MessageBubble({
 				showActions={!isStreaming}
 				onBranch={onBranch}
 				style={{ minWidth: 0 }}>
-				<Paper withBorder p="sm" maw="90%" style={{ minWidth: 0 }}>
+				<Paper withBorder p="sm" maw="100%" style={{ minWidth: 0 }}>
 					<AiMarkdown markdown={content.value} />
 					{isStreaming && (
 						<Group justify="flex-end" mt={4}>
@@ -270,7 +343,10 @@ function MessageBubble({
 		);
 	}
 
-	if (content.type === "toolCall" && approval) {
+	// The call it answers says it's done.
+	if (content.type === "toolResult") return null;
+
+	if (approval) {
 		return (
 			<ToolApprovalCard
 				messageId={approval.messageId}
@@ -279,24 +355,31 @@ function MessageBubble({
 				location={toolLocation}
 				markdown={approval.markdown}
 				resultMarkdown={approval.resultMarkdown}
+				rejectionReason={approval.rejectionReason}
 				onResolved={onToolApprovalResolved}
+				onAskForChanges={onAskForChanges}
+				isBusy={isBusy}
 			/>
 		);
 	}
 
-	const done = content.type === "toolResult";
-	const name = content.type === "toolCall" ? content.value.name : toolName;
+	if (content.value.invalid) {
+		return (
+			<Group gap={4} wrap="nowrap" c="dimmed">
+				<ErrorIcon size={14} style={{ flexShrink: 0 }} />
+				<Text size="xs">
+					{`Couldn't ${toolWording(content.value.name).action}: the AI's call was invalid`}
+				</Text>
+			</Group>
+		);
+	}
 
 	return (
-		<Box>
-			<Group gap={4} wrap="nowrap">
-				{toolIcon(name, done)}
-				<Text size="xs" c="dimmed" fs="italic">
-					{toolLabel(name, done)}
-				</Text>
-				{toolLocation && <ToolCallLocation location={toolLocation} />}
-			</Group>
-		</Box>
+		<ToolLine
+			toolName={content.value.name}
+			state={callState}
+			location={toolLocation}
+		/>
 	);
 }
 

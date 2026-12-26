@@ -4,6 +4,7 @@ import { PriorityNeighborsResponseDto } from "../../api/elements/dto/priorityNei
 import { ReadPointSource } from "../../types/elements/readPointSource";
 import { MarkSlot } from "../../types/elements/learningAssetMark";
 import { ElementId } from "../../types/elements/elementId";
+import { SecondaryTextProps } from "../../components/SecondaryText/SecondaryText";
 
 /** A link for the Import modal to stage, and where to import it (`null` for the top level). */
 export interface ImportLinkRequest {
@@ -12,6 +13,9 @@ export interface ImportLinkRequest {
 }
 
 export type AuthModalTab = "sign-in" | "sign-up";
+
+/** A section of the settings that something else in the app opens. */
+export type SettingsSection = "ai";
 
 /** What a focus shortcut can focus. */
 /** A set mark as quick settings shows it: its slot, and how far through the learning asset it sits (`null` if unknown). */
@@ -27,6 +31,8 @@ export interface AppState {
 	importModalOpened: boolean;
 	studyProfileModalOpened: boolean;
 	settingsModalOpened: boolean;
+	/** The section the settings were asked to open at; without one, the last shown. */
+	settingsSection?: SettingsSection;
 	priorityModalOpened: boolean;
 	dueDateModalOpened: boolean;
 	splitIntoPartsModalOpened: boolean;
@@ -54,6 +60,8 @@ export interface AppState {
 		learningAssetId: string;
 		source: ReadPointSource;
 	} | null;
+	/** A detail the open page shows after its title in the header (`useHeaderSecondaryText`). */
+	headerSecondaryText: SecondaryTextProps | null;
 	/** Whether the main scroll area's headroom shows the header (and footer, while studying). */
 	mainScrollPinned: boolean;
 	/** Set by a view that scrolls its own container (the PDF view) to drive the header instead; null hands it back. */
@@ -88,6 +96,7 @@ const initialState: AppState = {
 	pendingFocus: null,
 	readPointSource: null,
 	openMarks: null,
+	headerSecondaryText: null,
 	mainScrollPinned: true,
 	headroomOverride: null,
 	pendingTreeReveal: null,
@@ -117,8 +126,12 @@ const appSlice = createSlice({
 		closeStudyProfileModal: state => {
 			state.studyProfileModalOpened = false;
 		},
-		openSettingsModal: state => {
+		openSettingsModal: (
+			state,
+			action: PayloadAction<SettingsSection | undefined>,
+		) => {
 			state.settingsModalOpened = true;
+			state.settingsSection = action.payload;
 		},
 		closeSettingsModal: state => {
 			state.settingsModalOpened = false;
@@ -228,6 +241,12 @@ const appSlice = createSlice({
 			if (state.openMarks?.learningAssetId === action.payload)
 				state.openMarks = null;
 		},
+		headerSecondaryTextChanged: (
+			state,
+			action: PayloadAction<AppState["headerSecondaryText"]>,
+		) => {
+			state.headerSecondaryText = action.payload;
+		},
 		mainScrollPinnedChanged: (state, action: PayloadAction<boolean>) => {
 			state.mainScrollPinned = action.payload;
 		},
@@ -287,6 +306,7 @@ export const {
 	openMarksChanged,
 	openMarksCleared,
 	requestTreeReveal,
+	headerSecondaryTextChanged,
 	mainScrollPinnedChanged,
 	headroomOverrideSet,
 	treeRevealed,

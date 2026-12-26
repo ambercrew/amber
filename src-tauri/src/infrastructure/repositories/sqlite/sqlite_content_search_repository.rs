@@ -14,6 +14,7 @@ use crate::infrastructure::repositories::sqlite::ids_json::ids_json;
 use crate::infrastructure::repositories::sqlite::text_prefilter::TextPrefilter;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::search::repositories::content_search_repository::ContentSearchRepository;
+use crate::search::utils::text_matches::find_matches;
 use crate::search::value_objects::content_part::{ContentPart, ContentPartRef};
 
 /// Mirrors `part`'s numbering in `find_candidate_parts`' query.
@@ -108,6 +109,28 @@ impl ContentSearchRepository for SqliteContentSearchRepository {
     ) -> Result<Vec<ContentPartRef>, RepositoryError> {
         self.candidate_parts(query, case_sensitive, Some(element_id))
             .await
+    }
+
+    async fn find_named(&self, query: &str) -> Result<Vec<ElementId>, RepositoryError> {
+        let mut query_builder: QueryBuilder<Sqlite> =
+            QueryBuilder::new("SELECT element_id, element_type, name FROM meta");
+        TextPrefilter::new(query, false).push(&mut query_builder, "name");
+        query_builder.push(
+            " AND name_source = 'manual' AND trashed_at IS NULL \
+             ORDER BY modified_at DESC, element_id",
+        );
+        let rows: Vec<(Hyphenated, String, String)> = {
+            let mut tx = self.tx.lock().await;
+            query_builder
+                .build_query_as()
+                .fetch_all(tx.as_mut())
+                .await?
+        };
+        Ok(rows
+            .into_iter()
+            .filter(|(.., name)| !find_matches(name, query, false).is_empty())
+            .map(|(id, element_type, _)| (id.into_uuid(), element_type).into_element_id())
+            .collect())
     }
 
     async fn has_text(&self, element_id: ElementId) -> Result<bool, RepositoryError> {

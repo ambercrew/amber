@@ -2,7 +2,7 @@ import { sanitizeBody } from "../../../utils/sanitizeHtml";
 import { assetIdFromSrc, toCanonicalImageSrc } from "../../../utils/assetUrl";
 import { localizeImages } from "../images/localize";
 import { convertMath } from "./convertMath";
-import { prepareCodeBlocks } from "./codeBlocks";
+import { prepareCodeBlocks } from "../../../components/Editor/plugins/CodePlugin/codeBlocks";
 import { convertInlineSvgs } from "../images/svg";
 import { anchorsIn, markLinkTargets } from "./linkTargets";
 

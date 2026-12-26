@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../test-utils/searchResultDefaults";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Table } from "@mantine/core";
 import { fireEvent, screen } from "@testing-library/react";
@@ -21,6 +22,7 @@ const RESULTS: SearchElementResultDto[] = Array.from(
 		priority: { position: index + 1, total: 10, percentile: index * 10 },
 		due: null,
 		tags: [],
+		...SEARCH_RESULT_DEFAULTS,
 	}),
 );
 
@@ -52,6 +54,7 @@ function renderRows(selectable = true) {
 		<Table>
 			<SearchResultRows
 				results={RESULTS}
+				columns={["type", "priority", "due", "tags"]}
 				selectedKeys={new Set()}
 				selectable={selectable}
 				onToggle={vi.fn()}

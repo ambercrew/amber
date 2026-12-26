@@ -37,7 +37,7 @@ export default function ElementContentViewer({
 		pendingHighlightRemoval,
 		confirmHighlightRemoval,
 		cancelHighlightRemoval,
-	} = useElementViewerButtons();
+	} = useElementViewerButtons(elementId);
 	useCollectedPieces(elementId);
 	const handleHighlightCreated = useHighlightCreatedHandler(elementId);
 

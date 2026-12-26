@@ -8,6 +8,7 @@ import {
 	RecallFeedbackDto,
 	RecallFeedbackRequestDto,
 } from "../dto/recallCoachDto";
+import ResolveToolApprovalRequestDto from "../dto/resolveToolApprovalRequestDto";
 import StreamAiRequestDto from "../dto/streamAiRequestDto";
 import StreamLlmResponseEventDto from "../dto/streamLlmResponseEventDto";
 import UploadOutcomeDto from "../dto/uploadOutcomeDto";
@@ -35,10 +36,9 @@ export function stopAiGeneration(): Promise<void> {
 }
 
 export function resolveToolApproval(
-	messageId: string,
-	approved: boolean,
+	dto: ResolveToolApprovalRequestDto,
 ): Promise<MessageDto> {
-	return invoke("resolve_tool_approval", { messageId, approved });
+	return invoke("resolve_tool_approval", { dto });
 }
 
 export function getAllAiChatsSortedByDateDesc(): Promise<ChatResponseDto[]> {
@@ -51,6 +51,10 @@ export function deleteAiChat(id: string): Promise<void> {
 
 export function getChatMessagesOrdered(id: string): Promise<MessageDto[]> {
 	return invoke("get_chat_messages_ordered", { id });
+}
+
+export function generateAiChatTitle(id: string): Promise<string | null> {
+	return invoke("generate_ai_chat_title", { id });
 }
 
 export function renameAiChat(id: string, newTitle: string): Promise<void> {
