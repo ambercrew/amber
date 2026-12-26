@@ -78,9 +78,10 @@ Incremental reading means working through many texts in small sessions, and keep
 - **FSRS scheduling** (FSRS-6 and FSRS-7), which you can tune to your own review history.
 - **Works with Anki**: import decks, or sync cards, reviews and due dates both ways with Anki on your computer.
 - **Study profiles**: a retention goal, daily limit of new cards and reading pace for each subject.
-- **Optional AI** that drafts cards for you to approve and answers questions about what you're reading, with Ollama on your own computer or your key for OpenAI, Gemini or OpenRouter.
+- **Optional AI** that answers questions about what you're reading and the texts and cards you've saved, with links to the passages, drafts cards for you to approve, and checks what you remember of a section. It works with Ollama on your own computer or your key for OpenAI, Gemini or OpenRouter.
 - **Image occlusion, equations, highlighted code and tables**, in your texts and on your cards.
-- **Search** across everything, a command palette, and shortcuts for reading, extracting and reviewing.
+- **A Browser** that filters your whole library, so you can study what it finds, spread out due dates or change many items at once.
+- **Search** for any phrase in your texts and cards, a command palette, and shortcuts for reading, extracting and reviewing.
 - **Yours**: your library is a database on your device that works offline. An account is only for syncing between devices.
 
 ## Download
