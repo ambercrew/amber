@@ -8,24 +8,24 @@ describe("fontToCssFamily", () => {
 
 		// Act
 
-		const actual = fontToCssFamily(font);
+		const actual = fontToCssFamily(font, "Roboto, sans-serif");
 
 		// Assert
 
 		expect(actual).toBeNull();
 	});
 
-	it("Should return a quoted font-family value when font is named", () => {
+	it("Should return the quoted font followed by the fallback when font is named", () => {
 		// Arrange
 
 		const font = { type: "named" as const, value: "Arial" };
 
 		// Act
 
-		const actual = fontToCssFamily(font);
+		const actual = fontToCssFamily(font, "Roboto, sans-serif");
 
 		// Assert
 
-		expect(actual).toBe('"Arial"');
+		expect(actual).toBe('"Arial", Roboto, sans-serif');
 	});
 });

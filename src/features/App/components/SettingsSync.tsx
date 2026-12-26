@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import { useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
+import {
+	DEFAULT_THEME,
+	useComputedColorScheme,
+	useMantineColorScheme,
+} from "@mantine/core";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { AppDispatch } from "../../../stores/store";
@@ -32,11 +36,20 @@ const THEME_TO_COLOR_SCHEME: Record<
  * sync-on-close handler; the color scheme is applied separately.
  */
 async function applySettings(settings: SettingsDto, dispatch: AppDispatch) {
-	applyFontVariable("--mantine-font-family", settings.font);
-	applyFontVariable("--mantine-font-family-headings", settings.fontHeadings);
+	applyFontVariable(
+		"--mantine-font-family",
+		settings.font,
+		DEFAULT_THEME.fontFamily,
+	);
+	applyFontVariable(
+		"--mantine-font-family-headings",
+		settings.fontHeadings,
+		DEFAULT_THEME.headings.fontFamily,
+	);
 	applyFontVariable(
 		"--mantine-font-family-monospace",
 		settings.fontMonospace,
+		DEFAULT_THEME.fontFamilyMonospace,
 	);
 
 	await applySystemChrome(settings);
