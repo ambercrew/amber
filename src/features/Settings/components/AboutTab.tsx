@@ -6,12 +6,12 @@ import {
 	GithubIcon,
 	WebsiteIcon,
 } from "../../../config/icons";
+import { NEW_ISSUE_URL } from "../../../config/constants";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAppVersion } from "../../../utils/tauriUtils";
 
 const WEBSITE_URL = "https://amberapp.dev/";
 const GITHUB_URL = "https://github.com/ambercrew/amber";
-const FEEDBACK_URL = "https://github.com/ambercrew/amber/issues/new";
 const DISCORD_URL = "https://discord.gg/krb7uWTQjt";
 
 function AboutTab() {
@@ -35,7 +35,7 @@ function AboutTab() {
 				<Button
 					variant="default"
 					leftSection={<BugReportIcon />}
-					onClick={() => void openUrl(FEEDBACK_URL)}>
+					onClick={() => void openUrl(NEW_ISSUE_URL)}>
 					Send feedback
 				</Button>
 			</Stack>

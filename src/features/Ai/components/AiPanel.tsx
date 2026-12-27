@@ -10,12 +10,14 @@ import {
 } from "@mantine/core";
 import {
 	AiPromptLibraryIcon,
+	BugReportIcon,
 	CautionIcon,
 	DeleteIcon,
 	EditIcon,
 	InformationIcon,
 	MoreActionsIcon,
 } from "../../../config/icons";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import useAiChats from "../hooks/useAiChats";
 import useAiStreaming from "../hooks/useAiStreaming";
 import useAiDocumentUpload from "../hooks/useAiDocumentUpload";
@@ -36,6 +38,7 @@ import {
 	openSettingsModal,
 } from "../../../stores/app/appReducer";
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
+import { aiReportUrl } from "../utils/aiReportUrl";
 import { isAiSetUp } from "../utils/isAiSetUp";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import ChatMessages from "./ChatMessages";
@@ -168,7 +171,7 @@ function AiPanel() {
 					onSelect={id => void openChat(id)}
 					onNewChat={startNewChat}
 				/>
-				<Menu position="bottom-end" width={180}>
+				<Menu position="bottom-end" width={200}>
 					<Menu.Target>
 						<ActionIcon
 							variant="subtle"
@@ -206,6 +209,14 @@ function AiPanel() {
 							leftSection={<InformationIcon size={14} />}
 							onClick={() => setIsCapabilitiesOpen(true)}>
 							What the AI can do
+						</Menu.Item>
+						<Menu.Item
+							leftSection={<BugReportIcon size={14} />}
+							disabled={!settings}
+							onClick={() =>
+								settings && void openUrl(aiReportUrl(settings))
+							}>
+							Report an AI answer
 						</Menu.Item>
 					</Menu.Dropdown>
 				</Menu>
