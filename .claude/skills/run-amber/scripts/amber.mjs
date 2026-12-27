@@ -21,7 +21,7 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const siblings = dirname(
 	dirname(resolve(repo, output("git", ["rev-parse", "--git-common-dir"]))),
 );
-const website =
+export const website =
 	process.env.AMBER_WEBSITE_DIR ?? join(siblings, "amber-website");
 const backend =
 	process.env.AMBER_BACKEND_DIR ?? join(siblings, "amber-backend");
@@ -37,7 +37,9 @@ const DEBUG_PORT = 9343;
 const SERVER = "http://localhost:5078"; // What development builds sync with.
 const SERVER_DATABASE = "amber_run";
 
-const { chromium } = createRequire(join(website, "package.json"))("playwright");
+export const { chromium } = createRequire(join(website, "package.json"))(
+	"playwright",
+);
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 function output(command, args, options) {
@@ -201,9 +203,15 @@ export const invoke = (page, command, args) =>
 
 /**
  * The frontend in Chromium, on the website's demo library in place of the backend. `cfg` is mock.js's
- * (`dark`, `os: "android"`…), and `context` Playwright's (viewport, `hasTouch`…).
+ * (`dark`, `os: "android"`…), and `context` Playwright's (viewport, `hasTouch`…). `init` runs in the page
+ * after mock.js, before the app.
  */
-export async function openMock({ path = "/", cfg = {}, context = {} } = {}) {
+export async function openMock({
+	path = "/",
+	cfg = {},
+	context = {},
+	init,
+} = {}) {
 	await startVite();
 	const browser = await chromium.launch();
 	const page = await (
@@ -221,6 +229,7 @@ export async function openMock({ path = "/", cfg = {}, context = {} } = {}) {
 	await page.addInitScript(
 		`window.__SHOT__ = ${JSON.stringify(cfg)};\n${mock}`,
 	);
+	if (init) await page.addInitScript(init);
 	await page.goto(`http://localhost:${VITE_PORT}${path}`, {
 		timeout: 60_000,
 	});

@@ -3,7 +3,7 @@
   <id>dev.amberapp.amber</id>
   
   <name>Amber</name>
-  <summary>Remember what you read, with incremental reading and flashcards</summary>
+  <summary>Remember what you read</summary>
   
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
@@ -33,14 +33,19 @@
   
   <description>
     <p>
-    Amber is a free, open-source app for incremental reading. Keep the best parts of your articles, books and PDFs, turn them into flashcards, and review each one just before you'd forget it.
+    Turn books, articles and PDFs into knowledge you keep. Everything you read and every flashcard you make lives in one place, and each day you see what to read next and what to review before you forget it.
     </p>
     <ul>
-      <li>Import PDFs, EPUBs, Word and Markdown files, web pages and Anki decks</li>
-      <li>Extract the passages worth keeping, still linked to where you found them</li>
-      <li>Turn them into cards, or let AI draft cards for you to approve</li>
-      <li>Review everything in one queue, ordered by priority and scheduled with FSRS</li>
+      <li>Read many things at once: stop anywhere, and each text comes back when it's time to go on</li>
+      <li>Pull out the passages and figures that matter, still linked to where you found them</li>
+      <li>Make flashcards by hiding words, writing questions or covering parts of a picture</li>
+      <li>Follow one queue, most important first, with reviews timed by FSRS</li>
+      <li>Learn with a generative AI tutor that explains what you read, answers from your library and drafts cards, using Ollama or your own API key</li>
+      <li>Sync cards, reviews and due dates both ways with Anki on your computer</li>
     </ul>
+    <p>
+    Your library is stored on your computer and works offline, with no ads and no analytics.
+    </p>
   </description>
   
   <launchable type="desktop-id">dev.amberapp.amber.desktop</launchable>

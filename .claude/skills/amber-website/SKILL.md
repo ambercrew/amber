@@ -38,11 +38,13 @@ updater's `latest.json`; the site skips it.
 
 ## Writing the texts
 
+The `copywriting` skill helps with the wording; these rules win over it.
+
 - **Check every claim in the code first**: that the feature exists, on which platforms it works (Anki sync is
   desktop only, and there's no iOS app) and whether it's on by default (recall checkpoints are).
 - Say what the reader gets, in plain words, before naming the feature. Explain a term such as "cloze"
   or "FSRS" where it first appears.
-- AI is optional in Amber, so present it as an extra, never as the way to do something.
+- Present AI as a tutor that adds to Amber, never as the only way to do something, and without labelling it "optional" everywhere. Say which providers it works with.
 - Follow what the user does: Import, Read, Extract, Make cards, Review. A new feature belongs to one of
   these steps or in the features grid, not in a section of its own. Keep the page short: when something
   goes in, look for what can come out.
@@ -97,5 +99,5 @@ don't add promises, and ask the user to confirm it before it's published.
 
 ## Store metadata
 
-`snapcraft.yaml` and `dev.amberapp.amber.metainfo.xml` repeat the summary, description and license
-(MIT, as in `LICENSE`). Check the second with `appstreamcli validate --no-net dev.amberapp.amber.metainfo.xml`.
+`snapcraft.yaml` and `dev.amberapp.amber.metainfo.xml` tell the README's story in short (Flathub wants a summary of 35 characters at most) and repeat the license
+(MIT, as in `LICENSE`). The other stores' texts and pictures are in the `store-listing` skill. Check the second with `appstreamcli validate --no-net dev.amberapp.amber.metainfo.xml`.

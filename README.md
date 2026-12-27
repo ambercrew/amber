@@ -6,8 +6,8 @@
 
 <p align="center">
   <strong>Remember what you read.</strong><br>
-  A free, open-source app for incremental reading. Keep the best parts of your articles, books and PDFs,<br>
-  turn them into flashcards, and review each one just before you'd forget it.
+  Turn books, articles and PDFs into knowledge you keep. Amber is a free, open-source app<br>
+  that shows you what to read next, and what to review before you forget it.
 </p>
 
 <p align="center">
@@ -29,12 +29,12 @@
 
 ## How it works
 
-Incremental reading means working through many texts in small sessions, and keeping what matters from each.
+You read an article, a chapter, a paper, and a month later most of it is gone. With incremental reading, you work through many texts in small sessions, keep what matters from each, and meet it again before you forget it.
 
 1. **Import** a web page, PDF, EPUB, Word or Markdown file, or an Anki deck, and give it a priority.
 2. **Read** a little and stop anywhere. Amber keeps your place, and can ask what you remember after each section.
-3. **Extract** the passages worth keeping. Each stays linked to where you found it.
-4. **Make cards** by hiding the key words, writing a question, or covering parts of a picture.
+3. **Extract** the passages and figures worth keeping. Each stays linked to where you found it, and you can trim it closer to the idea each time it comes up.
+4. **Make cards**: select the words to remember and press Cloze to hide them, write a question, or cover parts of a picture.
 5. **Review** texts, extracts and cards in one queue, most important first.
 
 <table>
@@ -74,14 +74,13 @@ Incremental reading means working through many texts in small sessions, and keep
 
 ## Features
 
-- **Priority queue**: when you run out of time, it's mostly the small stuff that waits.
-- **FSRS scheduling** (FSRS-6 and FSRS-7), which you can tune to your own review history.
+- **One queue for everything you're learning.** Texts, passages and cards come up in order of the priority you gave them, so what you care about comes first. Amber keeps your place in every text, so you can have ten books and papers on the go. Split a long one into parts, and after a break, spread what's due over the coming days.
+- **An AI tutor that knows your material.** Stuck on a paragraph? Ask it to explain. It reads the text you have open, searches the texts and cards you've saved, and links to the passages it used. Ask for a card, and it drafts one for you to edit, approve or reject. After a section, write down what you remember, and it shows what you got right, mixed up and left out. It works with Ollama on your own computer or your key for OpenAI, Gemini or OpenRouter.
+- **Reviews timed to your memory.** FSRS (FSRS-6 and FSRS-7) estimates when you're about to forget each card, and can learn from your own reviews. You decide how well to remember each subject and how many new cards you see a day.
+- **Cards for any subject**: hidden words, questions, pictures with parts covered, equations, highlighted code and tables.
 - **Works with Anki**: import decks, or sync cards, reviews and due dates both ways with Anki on your computer.
-- **Study profiles**: a retention goal, daily limit of new cards and reading pace for each subject.
-- **Optional AI** that answers questions about what you're reading and the texts and cards you've saved, with links to the passages, drafts cards for you to approve, and checks what you remember of a section. It works with Ollama on your own computer or your key for OpenAI, Gemini or OpenRouter.
-- **Image occlusion, equations, highlighted code and tables**, in your texts and on your cards.
-- **A Browser** that filters your whole library, so you can study what it finds, spread out due dates or change many items at once.
-- **Search** for any phrase in your texts and cards, a command palette, and shortcuts for reading, extracting and reviewing.
+- **A Browser for your whole library**: find anything by phrase, tag, due date or priority, then study only that or change it all at once.
+- **Made for the keyboard**: shortcuts for reading, extracting and reviewing, and a command palette for the rest.
 - **Yours**: your library is a database on your device that works offline. An account is only for syncing between devices.
 
 ## Download

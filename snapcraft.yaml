@@ -3,10 +3,22 @@ base: core24
 title: Amber
 version: '1.0.0'
 license: MIT
-summary: Remember what you read, with incremental reading and flashcards
+summary: Turn what you read into knowledge you keep, with flashcards and an AI tutor
 description: |
-  Amber is a free, open-source app for incremental reading. Keep the best parts of your articles,
-  books and PDFs, turn them into flashcards, and review each one just before you'd forget it.
+  You read an article, a chapter, a paper. A month later, most of it is gone.
+
+  Amber turns what you read into knowledge you keep. Your books, articles, PDFs and flashcards live
+  in one place, and every day Amber shows you what to read next and what to review before you
+  forget it.
+
+  * **One queue for everything you're learning.** Texts, passages and cards come up in order of priority, and Amber keeps your place in each text.
+  * **Save the best passages**, with a link back to where you found them.
+  * **Turn them into flashcards.** Hide a word, write a question or cover the labels on a diagram, and FSRS works out when to review each card.
+  * **Learn with an AI tutor that knows your material.** It explains what you're reading, answers from your library and drafts cards for you to approve. It uses generative AI from the provider you choose: Ollama on your computer, or your own key for OpenAI, Gemini or OpenRouter.
+  * **Keep using Anki.** Cards, reviews and due dates sync both ways with Anki on your computer.
+
+  Your texts, cards and reviews are stored on your computer and work offline. There are no ads and
+  no analytics, and you only need an account to sync between devices.
 website: https://amberapp.dev
 issues: https://github.com/ambercrew/amber/issues/new
 source-code: https://github.com/ambercrew/amber
