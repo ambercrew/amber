@@ -121,6 +121,7 @@ A test file may split one component's tests by scenario (`ElementTreeCreate.test
 
 - Take the latest versions that work together, run every check, then say what in the release notes is worth knowing. A Tauri plugin's npm package and crate must be on the same major and minor version, or the build fails.
 - Third-party skills yield to CLAUDE.md, the rules and Amber's skills. Skip these parts of them:
+    - `copywriting`: what's for sales pages (testimonials, logos, pricing, sign-up buttons, annotations and alternatives nobody asked for), headline formulas that rank or promise ("the easiest way", "never again"), and the conversion figures it quotes. `store-listing` and `amber-website` decide what Amber may claim.
     - `rust-best-practices`: its test naming and comment advice.
     - `vercel-react-best-practices`: what's for Next.js or a server (`server-*`, `rendering-hydration-*`, `async-api-routes`, `client-swr-dedup`), memoization (`rerender-memo*`, `rerender-simple-expression-in-memo`), which the React Compiler handles, and code splitting (`bundle-dynamic-imports`, `bundle-conditional`, `bundle-preload`).
 - Update them by name with `npx skills update <skill> -p` (`npx skills check` lists what's new), and read the diff before keeping it. **The `mantine-*` ones are held at their last version for Mantine 9**, as newer ones teach Mantine 10, so update those only together with Mantine.

@@ -12,6 +12,7 @@ This file holds what every session needs. What matters in one area only is in a 
 - `amber-ai` (AI assistant), `anki-sync` (sync with Anki desktop), `learning-asset` (text reader view), `recall` (recall checkpoints)
 - `run-amber`: starting the real app beside the user's own, to try a change, take screenshots or measure
 - `amber-website`: the website (its own repository) and what stays in step with it: the README, release notes, screenshots, store metadata, the privacy policy
+- `store-listing`: what the app stores ask for: their texts, screenshots, graphics and declarations
 - `skill-creator`: when changing a skill, with "Writing skills and rules" in `amber-coding-standards`
 
 **Rules** (`.claude/rules/`), to read before working in their area. They load by themselves only when a matching file is opened with the Read or Edit tool, not when a longer shell command reads or changes it.
@@ -30,7 +31,7 @@ This file holds what every session needs. What matters in one area only is in a 
 | `split-into-parts.md` | Splitting a learning asset into parts                                                        |
 | `testing.md`          | Tests                                                                                        |
 
-**Third-party skills** (`mantine-*`, `vercel-react-best-practices`, `vitest`, `rust-best-practices`, `skill-creator`) live in `.agents/skills/`, pinned in `skills-lock.json`; don't edit them by hand. This file and Amber's own skills and rules win over them. `amber-coding-standards` says which of their rules to skip and how to update them.
+**Third-party skills** (`mantine-*`, `vercel-react-best-practices`, `vitest`, `rust-best-practices`, `skill-creator`, `copywriting`) live in `.agents/skills/`, pinned in `skills-lock.json`; don't edit them by hand. This file and Amber's own skills and rules win over them. `amber-coding-standards` says which of their rules to skip and how to update them.
 
 ## How to work here
 
