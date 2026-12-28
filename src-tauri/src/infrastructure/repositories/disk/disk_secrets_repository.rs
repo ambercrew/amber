@@ -43,7 +43,12 @@ impl DiskSecretsRepository {
         // Written and synced beside the file, then renamed over it, so a crash or power cut
         // mid-write leaves the old secrets rather than a truncated file that loses all of them.
         let temp_path = self.path.with_extension("tmp");
-        let mut file = fs::File::create(&temp_path).await?;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        // Only the user may read it. On Windows, the app data directory already sees to that.
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&temp_path).await?;
         file.write_all(serde_json::to_string(map).unwrap().as_bytes())
             .await?;
         file.sync_all().await?;
@@ -101,6 +106,26 @@ mod tests {
             repo2.get_secret("my-key").await.as_deref(),
             Some("my-value")
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn set_secret_new_file_readable_by_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // Arrange
+
+        let dir = AppDataDirectory::new(create_temp_directory().await);
+        let repo = DiskSecretsRepository::new(&dir);
+
+        // Act
+
+        repo.set_secret("my-key", "my-value").await.unwrap();
+
+        // Assert
+
+        let mode = std::fs::metadata(&repo.path).unwrap().permissions().mode();
+        assert_eq!(0o600, mode & 0o777);
     }
 
     #[tokio::test]
