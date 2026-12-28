@@ -3,11 +3,13 @@ import {
 	Menu,
 	RenderTreeNodePayload,
 	Stack,
+	Text,
 	TextInput,
 } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { MoveElementDto } from "../../../../api/elements/api/elementsApi";
+import { useFocusOnRequest } from "../../../../hooks/useFocusRequest";
 import { useIsCoarsePointer } from "../../../../hooks/useIsCoarsePointer";
 import { paths } from "../../../../paths";
 import { ElementId } from "../../../../types/elements/elementId";
@@ -22,7 +24,12 @@ import ElementTreeMenuItems from "./ElementTreeMenuItems";
 import ElementTreeNode from "./ElementTreeNode";
 import VirtualElementTree from "./VirtualElementTree";
 import useAppDispatch from "../../../../hooks/useAppDispatch";
+import useAppSelector from "../../../../hooks/useAppSelector";
 import { moveElementAction } from "../../../../stores/elements/elementsActions";
+import {
+	selectElementTreeError,
+	selectElementTreeIsLoading,
+} from "../../../../stores/elements/elementsSelectors";
 import { matchesShortcut } from "../../../../commands/useAppHotkeys";
 import {
 	GO_BACK_SHORTCUT,
@@ -49,6 +56,8 @@ function ElementTree({ state }: ElementTreeProps) {
 	const navigate = useNavigate();
 	const coarsePointer = useIsCoarsePointer();
 	const dispatch = useAppDispatch();
+	const isLoading = useAppSelector(selectElementTreeIsLoading);
+	const error = useAppSelector(selectElementTreeError);
 	const [contextMenuNode, setContextMenuNode] = useState<{
 		value: string;
 		type: ElementNodeType;
@@ -81,7 +90,16 @@ function ElementTree({ state }: ElementTreeProps) {
 		[data, selected],
 	);
 
+	// An empty tree that is still loading, or failed to, doesn't mean an empty collection.
+	const isCollectionEmpty = data.length === 0 && !isLoading && !error;
+	const hasNoMatches = data.length > 0 && filteredData.length === 0;
+
 	const containerRef = useRef<HTMLDivElement>(null);
+	const filterRef = useRef<HTMLInputElement>(null);
+	useFocusOnRequest("treeFilter", () => {
+		filterRef.current?.focus();
+		filterRef.current?.select();
+	});
 
 	// Hand app shortcuts on tree items to the app's hotkeys, before Mantine's nodes swallow them.
 	useEffect(() => {
@@ -187,10 +205,18 @@ function ElementTree({ state }: ElementTreeProps) {
 	return (
 		<Stack gap="xs" ref={containerRef}>
 			<TextInput
+				ref={filterRef}
 				placeholder="Filter elements..."
 				value={search}
 				onChange={e => handleSearchChange(e.currentTarget.value)}
 			/>
+			{(isCollectionEmpty || hasNoMatches) && (
+				<Text size="sm" c="dimmed">
+					{isCollectionEmpty
+						? "No elements yet."
+						: "No elements match the filter."}
+				</Text>
+			)}
 			<Menu
 				withinPortal
 				onClose={() => setContextMenuNode(null)}

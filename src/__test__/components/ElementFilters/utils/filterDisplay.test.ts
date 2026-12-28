@@ -303,7 +303,10 @@ describe("describeFilter", () => {
 
 		expect(actual).toEqual({
 			operatorLabel: "before",
-			valueLabel: new Date("2024-03-15T00:00:00Z").toLocaleDateString(),
+			valueLabel: new Date("2024-03-15T00:00:00Z").toLocaleDateString(
+				undefined,
+				{ dateStyle: "medium" },
+			),
 		});
 	});
 
@@ -346,8 +349,14 @@ describe("describeFilter", () => {
 
 		// Assert
 
-		const fromLabel = new Date("2024-03-01T00:00:00Z").toLocaleDateString();
-		const toLabel = new Date("2024-03-10T00:00:00Z").toLocaleDateString();
+		const fromLabel = new Date("2024-03-01T00:00:00Z").toLocaleDateString(
+			undefined,
+			{ dateStyle: "medium" },
+		);
+		const toLabel = new Date("2024-03-10T00:00:00Z").toLocaleDateString(
+			undefined,
+			{ dateStyle: "medium" },
+		);
 		expect(actual).toEqual({
 			operatorLabel: "between",
 			valueLabel: `${fromLabel} – ${toLabel}`,

@@ -195,7 +195,6 @@ describe("PriorityModal", () => {
 
 		expect(await screen.findByDisplayValue("50.00%")).toBeInTheDocument();
 		expect(screen.getByLabelText("Position")).toHaveValue("3");
-		expect(screen.getByText("Position 3 of 5")).toBeInTheDocument();
 	});
 
 	it("Should focus the position input when the dialog opens", async () => {
@@ -500,7 +499,7 @@ describe("PriorityModal", () => {
 
 		await waitFor(() => expect(getElementDetails).toHaveBeenCalledTimes(2));
 		await waitFor(() =>
-			expect(screen.getByText("Position 1 of 5")).toBeInTheDocument(),
+			expect(screen.getByLabelText("Position")).toHaveValue("1"),
 		);
 		expect(screen.getByText("Earlier extract")).toBeInTheDocument();
 		expect(screen.getByText("Later extract")).toBeInTheDocument();
@@ -558,7 +557,12 @@ describe("PriorityModal", () => {
 
 		// Assert
 
-		expect(await screen.findByText("Position 1 of 6")).toBeInTheDocument();
+		expect(
+			await screen.findByText(
+				"1 (highest priority) – 6 (lowest priority)",
+			),
+		).toBeInTheDocument();
+		expect(screen.getByLabelText("Position")).toHaveValue("1");
 		expect(percentileInput).toHaveFocus();
 		expect(percentileInput).toHaveValue("0.00%");
 	});
@@ -601,7 +605,10 @@ describe("PriorityModal", () => {
 
 		// Assert
 
-		expect(screen.getByText("Position 5 of 6")).toBeInTheDocument();
+		expect(
+			screen.getByText("1 (highest priority) – 6 (lowest priority)"),
+		).toBeInTheDocument();
+		expect(positionInput).toHaveValue("5");
 		expect(setElementPriorityByPosition).toHaveBeenLastCalledWith(
 			cardElementId,
 			5,

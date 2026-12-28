@@ -3,6 +3,7 @@ import type { IconProps } from "@phosphor-icons/react";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 import { getReviewedTodayCount } from "../../../api/statistics/api/statisticsApi";
 import { commandIcon } from "../../../commands/commandIcon";
+import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -11,7 +12,7 @@ import { openStudySessionSettingsModal } from "../../../stores/app/appReducer";
 import { useDueElementsPreview } from "../../Study/hooks/useDueElementsPreview";
 import { ElementNodeType } from "../../../types/elements/elementNodeType";
 import PanelHeader from "./PanelHeader";
-import PriorityQueueList from "./PriorityQueueList";
+import StudyQueueList from "./StudyQueueList";
 import StudyScopeBanner from "./StudyScopeBanner";
 
 // Only the types that can actually be due, in the order they're shown.
@@ -20,12 +21,16 @@ const COUNTED_TYPES: {
 	singular: string;
 	plural: string;
 }[] = [
-	{ type: "learningAsset", singular: "asset", plural: "assets" },
+	{
+		type: "learningAsset",
+		singular: "learning asset",
+		plural: "learning assets",
+	},
 	{ type: "extract", singular: "extract", plural: "extracts" },
 	{ type: "card", singular: "card", plural: "cards" },
 ];
 
-function PriorityQueuePanel() {
+function StudyQueuePanel() {
 	const dispatch = useAppDispatch();
 	const queue = useAppSelector(selectStudyQueue);
 	const { callApi } = useApi();
@@ -115,21 +120,25 @@ function PriorityQueuePanel() {
 							</Text>
 						</Group>
 						{progress !== null && (
-							<Text size="xs" c="dimmed">
-								{progress}%
-							</Text>
+							<AppTooltip
+								label="Share of today's reviews done"
+								touch>
+								<Text size="xs" c="dimmed">
+									{progress}%
+								</Text>
+							</AppTooltip>
 						)}
 					</Group>
 					<Progress value={progress ?? 0} size="sm" radius="xl" />
 					<Text size="sm" c="dimmed">
-						{breakdown} due
+						{breakdown}
 					</Text>
 				</Stack>
 			</Box>
 			<Divider mb="xs" />
-			<PriorityQueueList queue={queue} />
+			<StudyQueueList queue={queue} />
 		</Stack>
 	);
 }
 
-export default PriorityQueuePanel;
+export default StudyQueuePanel;

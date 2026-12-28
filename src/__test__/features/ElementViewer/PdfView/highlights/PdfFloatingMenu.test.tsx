@@ -172,7 +172,7 @@ describe("PdfFloatingMenu", () => {
 		vi.mocked(existsInTree).mockReset();
 	});
 
-	it("Should attach the selection and ask the AI for cards when Make Cards with AI is clicked", async () => {
+	it("Should attach the selection and ask the AI for cards when Make cards with AI is clicked", async () => {
 		// Arrange
 
 		const { selection, store } = renderMenu({
@@ -185,7 +185,7 @@ describe("PdfFloatingMenu", () => {
 		// Act
 
 		fireEvent.click(
-			await screen.findByRole("button", { name: "Make Cards with AI" }),
+			await screen.findByRole("button", { name: "Make cards with AI" }),
 		);
 
 		// Assert
@@ -201,7 +201,7 @@ describe("PdfFloatingMenu", () => {
 		expect(selection.clear).toHaveBeenCalledOnce();
 	});
 
-	it("Should not offer Make Cards with AI when AI is disabled", async () => {
+	it("Should not offer Make cards with AI when AI is disabled", async () => {
 		// Arrange & Act
 
 		renderMenu({ pageText: "a", start: 0, end: 1 });
@@ -210,7 +210,7 @@ describe("PdfFloatingMenu", () => {
 
 		await screen.findByRole("button", { name: "Create Extract" });
 		expect(
-			screen.queryByRole("button", { name: "Make Cards with AI" }),
+			screen.queryByRole("button", { name: "Make cards with AI" }),
 		).toBeNull();
 	});
 

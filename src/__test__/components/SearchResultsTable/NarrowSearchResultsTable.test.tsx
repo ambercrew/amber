@@ -310,7 +310,7 @@ describe("Narrow SearchResultsTable", () => {
 
 		// Assert
 
-		expect(screen.getByText("Learning Asset").closest("td")).toHaveStyle({
+		expect(screen.getByText("Learning asset").closest("td")).toHaveStyle({
 			whiteSpace: "nowrap",
 		});
 	});

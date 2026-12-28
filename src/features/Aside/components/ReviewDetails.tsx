@@ -2,11 +2,12 @@ import { Text } from "@mantine/core";
 import { AnyElementDto } from "../../../api/elements/dto/anyElementDto";
 import { ElementDetailsResponseDto } from "../../../api/elements/dto/elementDetailsDto";
 import ResetRepetitionsButton from "../../Study/components/ResetRepetitionsButton";
+import { formatDateTime } from "../../../utils/formatDate";
 import InfoField from "./InfoField";
 import InfoGroup from "./InfoGroup";
 
-function formatDateTime(value: string | null): string {
-	return value ? new Date(value).toLocaleString() : "—";
+function dateTimeLabel(value: string | null): string {
+	return value ? formatDateTime(value) : "—";
 }
 
 function formatNumber(value: number): string {
@@ -38,7 +39,7 @@ function ReviewDetails({ element, details }: ReviewDetailsProps) {
 				</InfoField>
 				<InfoField label="Last reviewed">
 					<Text size="sm">
-						{formatDateTime(
+						{dateTimeLabel(
 							learningAssetReview?.lastReviewed ?? null,
 						)}
 					</Text>
@@ -60,7 +61,7 @@ function ReviewDetails({ element, details }: ReviewDetailsProps) {
 				</InfoField>
 				<InfoField label="Last reviewed">
 					<Text size="sm">
-						{formatDateTime(cardReview?.lastReviewed ?? null)}
+						{dateTimeLabel(cardReview?.lastReviewed ?? null)}
 					</Text>
 				</InfoField>
 				<InfoField label="Interval (days)">

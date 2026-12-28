@@ -3,7 +3,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { DueElementDto } from "../../../../api/study/dto/dueElementDto";
-import PriorityQueueList from "../../../../features/Sidebar/components/PriorityQueueList";
+import StudyQueueList from "../../../../features/Sidebar/components/StudyQueueList";
 import {
 	LOCATION_DISPLAY_TEST_ID,
 	renderWithProviders,
@@ -45,12 +45,12 @@ function extractRange() {
 	});
 }
 
-describe("PriorityQueueList", () => {
+describe("StudyQueueList", () => {
 	it("Should keep a row mounted when it has focus", () => {
 		// Arrange
 
 		mockRows([1]);
-		renderWithProviders(<PriorityQueueList queue={QUEUE} />);
+		renderWithProviders(<StudyQueueList queue={QUEUE} />);
 
 		// Act
 
@@ -72,7 +72,7 @@ describe("PriorityQueueList", () => {
 			<Routes>
 				<Route
 					path=":type/:id"
-					element={<PriorityQueueList queue={QUEUE} />}
+					element={<StudyQueueList queue={QUEUE} />}
 				/>
 			</Routes>,
 			{
@@ -122,7 +122,7 @@ describe("PriorityQueueList", () => {
 
 		mockRows([2]);
 		const user = userEvent.setup();
-		renderWithProviders(<PriorityQueueList queue={QUEUE} />);
+		renderWithProviders(<StudyQueueList queue={QUEUE} />);
 		screen.getByRole("link", { name: "Card 2" }).focus();
 
 		// Act
@@ -141,7 +141,7 @@ describe("PriorityQueueList", () => {
 
 		mockRows([2]);
 		const user = userEvent.setup();
-		renderWithProviders(<PriorityQueueList queue={QUEUE} />);
+		renderWithProviders(<StudyQueueList queue={QUEUE} />);
 
 		// Act
 

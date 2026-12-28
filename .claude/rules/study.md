@@ -29,13 +29,13 @@ paths:
 
 ## The queue (frontend)
 
-`study.queue` can hold every due element, so its reducers work on `plainQueue(state)` and assign a new array: array methods on an Immer draft proxy each item, which costs seconds on a long queue. `PriorityQueueList` is virtualized (see `.claude/rules/element-tree.md`); titles are cut to one line, but rows are still measured, as font sizes vary.
+`study.queue` can hold every due element, so its reducers work on `plainQueue(state)` and assign a new array: array methods on an Immer draft proxy each item, which costs seconds on a long queue. `StudyQueueList` is virtualized (see `.claude/rules/element-tree.md`); titles are cut to one line, but rows are still measured, as font sizes vary.
 
 ## The session
 
 - It ends only when its queue runs out or the user ends it (`enter-edit-mode`).
-- **Only the queue's own navigations choose the element under review**: start, advance, Return and priority queue clicks pass `REVIEW_NAVIGATION_STATE`, which back and forward ignore. Any other page, even a queued element's, marks the user away (keyed on the route, as `elements.currentElement` outlives its page), and the bar offers Return, or Review on a queued element.
-- Read the element under review through `selectStudySessionElement`, which is `null` outside a session, while away, or until it has loaded. The priority queue highlights that element, not the open page.
+- **Only the queue's own navigations choose the element under review**: start, advance, Return and study queue clicks pass `REVIEW_NAVIGATION_STATE`, which back and forward ignore. Any other page, even a queued element's, marks the user away (keyed on the route, as `elements.currentElement` outlives its page), and the bar offers Return, or Review on a queued element.
+- Read the element under review through `selectStudySessionElement`, which is `null` outside a session, while away, or until it has loaded. The study queue highlights that element, not the open page.
 - **Any open of the asset under review picks it up where it was left** (`useReviewResume`, `study.resume`): the same scroll position rather than the read point, which is left for the next session, and a manual set still holds off scroll tracking. Any other element opens afresh.
 - The clock keeps running while away, as a detour is part of the review. Switching elements banks the time (`timeSpent`), so a review logs every visit.
 - A queued element rescheduled while visiting it leaves the queue (`applyScheduleChangeAction`).

@@ -1,4 +1,5 @@
 import { DateTimePickerProps } from "@mantine/dates";
+import { usesTwelveHourClock } from "./formatDate";
 
 /**
  * The dropdown can be taller than the room around its trigger (e.g. in a centered modal), so the
@@ -18,8 +19,10 @@ export const dueDateTimePickerProps: Pick<
 	},
 	submitButtonProps: { "aria-label": "Confirm due date" },
 	timePickerProps: {
+		format: usesTwelveHourClock ? "12h" : "24h",
 		hoursInputLabel: "Hours",
 		minutesInputLabel: "Minutes",
+		amPmInputLabel: "AM or PM",
 	},
 };
 

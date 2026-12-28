@@ -80,7 +80,7 @@ export const ADD_AI_CONTEXT_BUTTON: ButtonMetadata = {
 
 export const AI_CARDS_BUTTON: ButtonMetadata = {
 	name: "ai-cards",
-	title: "Make Cards with AI",
+	title: "Make cards with AI",
 	label: "AI cards",
 	row: 2,
 	Icon: AiCardsIcon,

@@ -17,13 +17,24 @@ import { useFolderTrail } from "../hooks/useFolderTrail";
 import HomeStatistics from "../HomeStatistics/HomeStatistics";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
-import { selectCurrentElement } from "../../../stores/elements/elementsSelectors";
+import {
+	selectCurrentElement,
+	selectElementTree,
+	selectElementTreeError,
+	selectElementTreeIsLoading,
+} from "../../../stores/elements/elementsSelectors";
 import { openImportModal } from "../../../stores/app/appReducer";
 import { paths } from "../../../paths";
 
 export default function FolderView() {
 	const dispatch = useAppDispatch();
 	const currentElement = useAppSelector(selectCurrentElement);
+
+	const tree = useAppSelector(selectElementTree);
+	const isLoading = useAppSelector(selectElementTreeIsLoading);
+	const error = useAppSelector(selectElementTreeError);
+	// An empty tree that is still loading, or failed to, doesn't mean an empty collection.
+	const isCollectionEmpty = tree.length === 0 && !isLoading && !error;
 
 	// Nothing selected is the root of the tree, shown as "Home".
 	const folder =
@@ -86,7 +97,9 @@ export default function FolderView() {
 							description={
 								folder
 									? "Import content into this folder, or pick one of its elements from the sidebar."
-									: "The root of your collection. Import something to get started, or pick an element from the sidebar."
+									: isCollectionEmpty
+										? "The root of your collection. Import something to get started."
+										: "The root of your collection. Pick an element from the sidebar to open it."
 							}
 						/>
 

@@ -1,3 +1,4 @@
+import { formatDate } from "../../../utils/formatDate";
 import {
 	DateFilter,
 	DescendantFilterOperator,
@@ -53,11 +54,8 @@ function describeAncestor(
 	return name ?? "…";
 }
 
-function formatDate(iso: string | null): string {
-	if (!iso) {
-		return "…";
-	}
-	return new Date(iso).toLocaleDateString();
+function dateLabel(date: string | null): string {
+	return date ? formatDate(date) : "…";
 }
 
 function joinNames(names: string[]): string {
@@ -95,12 +93,12 @@ function describeDate(filter: DateFilter): FilterDisplay {
 	if (filter.operator === "before" || filter.operator === "after") {
 		return {
 			operatorLabel: filter.operator,
-			valueLabel: formatDate(filter.from),
+			valueLabel: dateLabel(filter.from),
 		};
 	}
 	return {
 		operatorLabel: "between",
-		valueLabel: `${formatDate(filter.from)} – ${formatDate(filter.to)}`,
+		valueLabel: `${dateLabel(filter.from)} – ${dateLabel(filter.to)}`,
 	};
 }
 

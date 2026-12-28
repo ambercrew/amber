@@ -18,6 +18,7 @@ import {
 } from "../../../config/icons";
 import AppModal from "../../../components/AppModal/AppModal";
 import ModalActions from "../../../components/AppModal/ModalActions";
+import { COMPACT_SPACING } from "../../../components/FloatingMenuBar/floatingMenuBarItems";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import ConfirmModal from "../../../components/AppModal/ConfirmModal";
 import AiPromptDto from "../../../api/aiIntegration/dto/aiPromptDto";
@@ -197,7 +198,8 @@ function AiPromptLibraryModal() {
 						</ModalActions>
 					</Stack>
 				) : (
-					<Stack gap="sm" style={viewStyle}>
+					// The padding keeps the button's focus ring clear of the modal's header, which would cover it.
+					<Stack gap="sm" pt={COMPACT_SPACING} style={viewStyle}>
 						<Group justify="space-between" wrap="nowrap">
 							<Text
 								size="sm"

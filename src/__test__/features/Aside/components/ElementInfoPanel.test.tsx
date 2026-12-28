@@ -189,7 +189,7 @@ describe("ElementInfoPanel", () => {
 		// Assert
 
 		const type = screen.getByRole("textbox", { name: "Type" });
-		expect(type).toHaveValue("Learning Asset");
+		expect(type).toHaveValue("Learning asset");
 		expect(type).toHaveAttribute("readonly");
 		expect(
 			screen.queryByRole("combobox", { name: "Card type" }),

@@ -18,7 +18,7 @@ import {
 } from "../../../managers/syncEventManager";
 import { formatStudyDuration } from "../../../utils/formatStudyDuration";
 import ActivityHeatmap from "./ActivityHeatmap";
-import StatCard from "./StatCard";
+import Statistic from "./Statistic";
 
 export default function HomeStatistics() {
 	const { callApi, errorMessage, clearErrorMessage } = useApi();
@@ -79,34 +79,41 @@ export default function HomeStatistics() {
 					{errorMessage}
 				</Alert>
 			)}
-			{/* Container queries: open sidebars narrow the pane, not the viewport. */}
-			<SimpleGrid
-				type="container"
-				cols={{ base: 1, "480px": 2, "900px": 4 }}>
-				<StatCard
-					icon={StudyTimeIcon}
-					label="Studied today"
-					value={
-						statistics &&
-						formatStudyDuration(statistics.todayStudyDurationMs)
-					}
-				/>
-				<StatCard
-					icon={LearningAssetElementIcon}
-					label="Learning assets reviewed"
-					value={statistics?.learningAssetCount.toLocaleString()}
-				/>
-				<StatCard
-					icon={ExtractElementIcon}
-					label="Extracts reviewed"
-					value={statistics?.extractCount.toLocaleString()}
-				/>
-				<StatCard
-					icon={CardElementIcon}
-					label="Cards reviewed"
-					value={statistics?.cardCount.toLocaleString()}
-				/>
-			</SimpleGrid>
+			<Paper withBorder p="md">
+				<Stack gap="sm">
+					<Title order={3} size="h5">
+						Studied today
+					</Title>
+					{/* Container queries: open sidebars narrow the pane, not the viewport. */}
+					<SimpleGrid type="container" cols={{ base: 2, "600px": 4 }}>
+						<Statistic
+							icon={StudyTimeIcon}
+							label="Time"
+							value={
+								statistics &&
+								formatStudyDuration(
+									statistics.todayStudyDurationMs,
+								)
+							}
+						/>
+						<Statistic
+							icon={LearningAssetElementIcon}
+							label="Learning assets"
+							value={statistics?.learningAssetCount.toLocaleString()}
+						/>
+						<Statistic
+							icon={ExtractElementIcon}
+							label="Extracts"
+							value={statistics?.extractCount.toLocaleString()}
+						/>
+						<Statistic
+							icon={CardElementIcon}
+							label="Cards"
+							value={statistics?.cardCount.toLocaleString()}
+						/>
+					</SimpleGrid>
+				</Stack>
+			</Paper>
 
 			<Paper withBorder p="md">
 				<Stack gap="sm">

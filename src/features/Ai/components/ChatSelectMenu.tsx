@@ -1,10 +1,13 @@
-import { Box, Group, Select, SelectProps, Text } from "@mantine/core";
+import { Box, Group, rem, Select, SelectProps, Text } from "@mantine/core";
 import { AddIcon, SelectedIcon } from "../../../config/icons";
 import ChatResponseDto from "../../../api/aiIntegration/dto/chatResponseDto";
+import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import { groupChatsByDate } from "../utils/groupChatsByDate";
 
 const NEW_CHAT_VALUE = "__new_chat__";
 const ICON_SIZE = 14;
+/** Fits above an open on-screen keyboard. */
+const TOUCH_LIST_HEIGHT = rem(300);
 const NEW_CHAT_COLOR = "var(--mantine-primary-color-filled)";
 
 // "New chat" is an action rather than a chat, so it gets a plus icon in the primary color.
@@ -44,6 +47,7 @@ function ChatSelectMenu({
 	onSelect,
 	onNewChat,
 }: ChatSelectMenuProps) {
+	const coarsePointer = useIsCoarsePointer();
 	// An id missing from the list (e.g. a chat deleted elsewhere) would leave the input blank.
 	const isNewChat = !chats.some(chat => chat.id === selectedChatId);
 	return (
@@ -65,8 +69,9 @@ function ChatSelectMenu({
 				else onSelect(value);
 			}}
 			renderOption={renderOption}
-			// Grows to the space left below the input instead of a fixed max height.
-			floatingHeight="viewport"
+			// Fills the space below the input, but not on touch: tapping it closes the keyboard, which would resize it.
+			floatingHeight={coarsePointer ? undefined : "viewport"}
+			maxDropdownHeight={TOUCH_LIST_HEIGHT}
 			// The scroll area otherwise widens to the longest title, past the dropdown.
 			scrollAreaProps={{ styles: { content: { minWidth: 0 } } }}
 			styles={{

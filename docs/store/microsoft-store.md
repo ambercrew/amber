@@ -123,7 +123,7 @@ https://amberapp.dev/privacy/
 
 Amber works without an account: skip signing in to try everything but sync.
 
-To see the main flow: import a web page by its link, select a sentence, choose Extract, open the extract, select a few words and choose Cloze to make a card. Then open the priority queue in the sidebar to review it.
+To see the main flow: import a web page by its link, select a sentence, choose Extract, open the extract, select a few words and choose Cloze to make a card. Then open the study queue in the sidebar to review it.
 
 Live generative AI needs your own provider key, or Ollama on the computer. Everything else works without it.
 

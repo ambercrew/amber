@@ -8,7 +8,7 @@ import { useFastScroll } from "../../../hooks/useFastScroll";
 import { useVirtualListScroll } from "../../../hooks/useVirtualListScroll";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectStudyReviewedElement } from "../../../stores/study/studySelectors";
-import PriorityQueueRow from "./PriorityQueueRow";
+import StudyQueueRow from "./StudyQueueRow";
 
 /** Rows are measured once mounted, but a guess that is off shifts them as they fill in after a fast scroll. */
 const ESTIMATED_ROW_HEIGHT = 36;
@@ -20,12 +20,12 @@ function dueElementId(element: DueElementDto) {
 	return element.elementId.id;
 }
 
-interface PriorityQueueListProps {
+interface StudyQueueListProps {
 	queue: DueElementDto[];
 }
 
 /** Mounts only the rows near the sidebar's scroll position. */
-function PriorityQueueList({ queue }: PriorityQueueListProps) {
+function StudyQueueList({ queue }: StudyQueueListProps) {
 	// The virtualizer changes in place, so the compiler would keep showing its first rows.
 	"use no memo";
 
@@ -89,7 +89,7 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 							name={element.title}
 							height={item.size}
 							indent={NAME_INDENT}>
-							<PriorityQueueRow
+							<StudyQueueRow
 								element={element}
 								active={isSelected}
 							/>
@@ -101,4 +101,4 @@ function PriorityQueueList({ queue }: PriorityQueueListProps) {
 	);
 }
 
-export default PriorityQueueList;
+export default StudyQueueList;

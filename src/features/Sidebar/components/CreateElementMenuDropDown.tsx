@@ -86,7 +86,7 @@ export default function CreateElementDropDown({
 			<Menu.Item
 				leftSection={<ElementNodeIcon type="learningAsset" size={16} />}
 				onClick={handlers.learningAsset}>
-				Learning Asset
+				Learning asset
 			</Menu.Item>
 			<Menu.Item
 				leftSection={<ElementNodeIcon type="extract" size={16} />}

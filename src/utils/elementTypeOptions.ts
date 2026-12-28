@@ -2,7 +2,7 @@ import { ElementNodeType } from "../types/elements/elementNodeType";
 
 export const elementTypeOptions: { value: ElementNodeType; label: string }[] = [
 	{ value: "folder", label: "Folder" },
-	{ value: "learningAsset", label: "Learning Asset" },
+	{ value: "learningAsset", label: "Learning asset" },
 	{ value: "extract", label: "Extract" },
 	{ value: "card", label: "Card" },
 ];

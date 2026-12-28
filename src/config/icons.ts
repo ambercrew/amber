@@ -271,7 +271,7 @@ export const SidebarIcon = SidebarSimpleIcon;
 export const NavigatorIcon = CompassIcon;
 export const NewElementIcon = PlusIcon;
 export const RevealInTreeIcon = TreeStructureIcon;
-export const PriorityQueueIcon = QueueIcon;
+export const StudyQueueIcon = QueueIcon;
 export const TrashBinIcon = TrashIcon;
 export const TableOfContentsIcon = ListBulletsIcon;
 export const CommandsIcon = CommandIcon;
@@ -311,7 +311,6 @@ export const SignUpIcon = UserPlusIcon;
 
 // Study
 export const StudyModeIcon = BookOpenIcon;
-export const EditModeIcon = PencilSimpleIcon;
 export const ExitStudySessionIcon = SignOutIcon;
 export const ReturnToSessionIcon = ArrowUUpLeftIcon;
 export const StudySessionSettingsIcon = SlidersIcon;

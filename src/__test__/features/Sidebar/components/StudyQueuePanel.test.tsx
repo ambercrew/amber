@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { getReviewedTodayCount } from "../../../../api/statistics/api/statisticsApi";
 import { getDueElements } from "../../../../api/study/api/studyApi";
 import { DueElementDto } from "../../../../api/study/dto/dueElementDto";
-import PriorityQueuePanel from "../../../../features/Sidebar/components/PriorityQueuePanel";
+import StudyQueuePanel from "../../../../features/Sidebar/components/StudyQueuePanel";
 import {
 	LOCATION_DISPLAY_TEST_ID,
 	renderWithProviders,
@@ -22,7 +22,7 @@ const QUEUE: DueElementDto[] = [
 	{ elementId: { type: "card", id: "card-2" }, title: "Capital of France" },
 ];
 
-describe("PriorityQueuePanel", () => {
+describe("StudyQueuePanel", () => {
 	beforeEach(() => {
 		vi.mocked(getDueElements).mockResolvedValue(QUEUE);
 		vi.mocked(getReviewedTodayCount).mockResolvedValue(1);
@@ -31,19 +31,19 @@ describe("PriorityQueuePanel", () => {
 	it("Should list every due element with its breakdown when elements are due", async () => {
 		// Act
 
-		renderWithProviders(<PriorityQueuePanel />);
+		renderWithProviders(<StudyQueuePanel />);
 
 		// Assert
 
 		expect(await screen.findByText("Key passage")).toBeInTheDocument();
 		expect(screen.getByText("Capital of France")).toBeInTheDocument();
-		expect(screen.getByText("1 extract · 2 cards due")).toBeInTheDocument();
+		expect(screen.getByText("1 extract · 2 cards")).toBeInTheDocument();
 	});
 
 	it("Should show the share reviewed today when some are done", async () => {
 		// Act
 
-		renderWithProviders(<PriorityQueuePanel />);
+		renderWithProviders(<StudyQueuePanel />);
 
 		// Assert
 
@@ -57,7 +57,7 @@ describe("PriorityQueuePanel", () => {
 
 		// Act
 
-		renderWithProviders(<PriorityQueuePanel />);
+		renderWithProviders(<StudyQueuePanel />);
 
 		// Assert
 
@@ -73,7 +73,7 @@ describe("PriorityQueuePanel", () => {
 				resolveOldest = resolve;
 			}),
 		);
-		renderWithProviders(<PriorityQueuePanel />);
+		renderWithProviders(<StudyQueuePanel />);
 		await screen.findByText("25%");
 
 		// Act
@@ -89,7 +89,7 @@ describe("PriorityQueuePanel", () => {
 		// Arrange
 
 		const user = userEvent.setup();
-		renderWithProviders(<PriorityQueuePanel />);
+		renderWithProviders(<StudyQueuePanel />);
 
 		// Act
 
@@ -111,7 +111,7 @@ describe("PriorityQueuePanel", () => {
 
 		// Act
 
-		renderWithProviders(<PriorityQueuePanel />);
+		renderWithProviders(<StudyQueuePanel />);
 
 		// Assert
 

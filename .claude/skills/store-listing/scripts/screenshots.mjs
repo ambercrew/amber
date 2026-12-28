@@ -268,7 +268,7 @@ const desktopScenes = {
 	review: {
 		...review,
 		act: async page => {
-			await page.getByRole("tab", { name: /^Priority queue/ }).click();
+			await page.getByRole("tab", { name: /^Study queue/ }).click();
 			await showAnswer(page);
 		},
 	},

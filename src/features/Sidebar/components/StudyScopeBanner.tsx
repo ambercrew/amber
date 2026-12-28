@@ -84,6 +84,8 @@ export default function StudyScopeBanner() {
 				<AppTooltip label="Change study scope">
 					<ActionIcon
 						variant="subtle"
+						// Only its icon is gray: an amber hover suits the amber banner.
+						c="dimmed"
 						aria-label="Change study scope"
 						style={{ flexShrink: 0 }}
 						onClick={() =>

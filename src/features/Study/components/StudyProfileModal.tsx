@@ -112,6 +112,7 @@ function StudyProfileModal() {
 				<Group gap="xs" align="flex-end" wrap="nowrap">
 					<Select
 						flex={1}
+						data-autofocus
 						label="Profile"
 						value={selectedId}
 						allowDeselect={false}

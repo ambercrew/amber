@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { SearchElementResultDto } from "../../api/search/dto/searchElementResultDto";
 import { getEffectiveStudyProfile } from "../../api/study/api/studyProfileApi";
 import useApi from "../../hooks/useApi";
+import { formatDateTime } from "../../utils/formatDate";
 import { formatPriorityPercentile } from "../../utils/formatPriorityPercentile";
 import AppDrawer from "../AppDrawer/AppDrawer";
 import { elementTypeLabel, NO_VALUE, statusLabel } from "./resultLabels";
@@ -13,7 +14,7 @@ const HEIGHT = "min(80dvh, 31rem)";
 const LABEL_WIDTH = "9rem";
 
 function dateTime(value: string | null) {
-	return value ? new Date(value).toLocaleString() : NO_VALUE;
+	return value ? formatDateTime(value) : NO_VALUE;
 }
 
 /** Looked up here, as the search only does so while its column is shown. */

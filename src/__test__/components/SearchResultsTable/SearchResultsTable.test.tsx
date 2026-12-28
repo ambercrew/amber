@@ -1,4 +1,5 @@
 import { SEARCH_RESULT_DEFAULTS } from "../../test-utils/searchResultDefaults";
+import { formatDateTime } from "../../../utils/formatDate";
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SearchResultsTable from "../../../components/SearchResultsTable/SearchResultsTable";
@@ -523,7 +524,7 @@ describe("SearchResultsTable", () => {
 		// Assert
 
 		expect(await screen.findByRole("tooltip")).toHaveTextContent(
-			due.toLocaleString(),
+			formatDateTime(due),
 		);
 	});
 });

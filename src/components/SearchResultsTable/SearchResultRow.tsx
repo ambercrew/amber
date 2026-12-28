@@ -15,13 +15,11 @@ import ElementNodeIcon from "../ElementNodeIcon/ElementNodeIcon";
 import { InformationIcon } from "../../config/icons";
 import { useRowShown } from "../../hooks/useRowShown";
 import { paths } from "../../paths";
+import { formatDate, formatDateTime } from "../../utils/formatDate";
 import { formatPriorityPercentile } from "../../utils/formatPriorityPercentile";
 import CellTooltip from "./CellTooltip";
 import { elementTypeLabel, NO_VALUE, statusLabel } from "./resultLabels";
 import { numericColumns, SearchResultColumn } from "./searchResultColumns";
-
-/** Made once: a new format per cell slows scrolling. */
-const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 /** The day, with the exact time in its tooltip. */
 function DateCell({
@@ -32,13 +30,12 @@ function DateCell({
 	coarsePointer: boolean;
 }) {
 	if (!value) return NO_VALUE;
-	const date = new Date(value);
 	return (
 		<CellTooltip
-			getLabel={() => date.toLocaleString()}
+			getLabel={() => formatDateTime(value)}
 			coarsePointer={coarsePointer}
 			touch>
-			{dayFormat.format(date)}
+			{formatDate(value)}
 		</CellTooltip>
 	);
 }
@@ -75,7 +72,7 @@ function TagsCell({
 			coarsePointer={coarsePointer}
 			touch>
 			<Group gap={4} wrap="nowrap">
-				<Badge variant="light" size="sm" miw={0}>
+				<Badge variant="light" size="sm" miw={0} tt="none">
 					{tags[0]}
 				</Badge>
 				{tags.length > 1 && (

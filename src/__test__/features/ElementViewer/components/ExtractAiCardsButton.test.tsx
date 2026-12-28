@@ -44,7 +44,7 @@ describe("ExtractAiCardsButton", () => {
 		// Act
 
 		fireEvent.click(
-			screen.getByRole("button", { name: "Make Cards with AI" }),
+			screen.getByRole("button", { name: "Make cards with AI" }),
 		);
 
 		// Assert
@@ -65,7 +65,7 @@ describe("ExtractAiCardsButton", () => {
 		// Act
 
 		fireEvent.click(
-			screen.getByRole("button", { name: "Make Cards with AI" }),
+			screen.getByRole("button", { name: "Make cards with AI" }),
 		);
 
 		// Assert
@@ -82,7 +82,7 @@ describe("ExtractAiCardsButton", () => {
 		// Assert
 
 		expect(
-			screen.queryByRole("button", { name: "Make Cards with AI" }),
+			screen.queryByRole("button", { name: "Make cards with AI" }),
 		).toBeNull();
 	});
 });

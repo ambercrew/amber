@@ -2,6 +2,7 @@ import { Heatmap } from "@mantine/charts";
 import { Stack } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import dayjs from "dayjs";
+import { formatDate } from "../../../utils/formatDate";
 import { ComponentProps } from "react";
 import {
 	DailyActivityDto,
@@ -107,7 +108,7 @@ function activityLabel(
 	date: string,
 	day: DailyActivityDto | undefined,
 ): string {
-	const formattedDate = dayjs(date).format("MMM D, YYYY");
+	const formattedDate = formatDate(date);
 	// Today always shows its study time, even before any review.
 	const isToday = dayjs(date).isSame(dayjs(), "day");
 	if (!day && !isToday) return `${formattedDate} – No reviews`;
@@ -118,7 +119,7 @@ function activityLabel(
 }
 
 function forecastLabel(date: string, due: number | undefined): string {
-	const formattedDate = dayjs(date).format("MMM D, YYYY");
+	const formattedDate = formatDate(date);
 	if (!due) return `${formattedDate} – No reviews due`;
 	return `${formattedDate} – ${due} review${due === 1 ? "" : "s"} due`;
 }

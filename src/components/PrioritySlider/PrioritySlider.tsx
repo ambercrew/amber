@@ -88,9 +88,6 @@ function PrioritySlider({
 						bar: { background: "transparent" },
 					}}
 				/>
-				<Text size="xs" c="dimmed">
-					Position {position} of {total}
-				</Text>
 				{errorMessage && (
 					<Text size="xs" c="red">
 						{errorMessage}

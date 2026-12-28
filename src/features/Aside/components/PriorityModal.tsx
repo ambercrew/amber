@@ -77,7 +77,7 @@ function PriorityModal() {
 		<AppModal
 			opened={opened}
 			onClose={() => dispatch(closePriorityModal())}
-			title="Priority">
+			title="Set priority">
 			{elementId && details ? (
 				<PriorityModalBody
 					// Not by position, as remounting after each save would move the focus.

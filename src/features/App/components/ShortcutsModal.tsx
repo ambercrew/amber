@@ -521,11 +521,8 @@ function ShortcutsModal() {
 				leftSection={<SearchIcon />}
 				value={query}
 				onChange={event => setQuery(event.currentTarget.value)}
-				mb="xs"
+				mb="md"
 			/>
-			<Text size="sm" c="dimmed" mb="md">
-				Letters work in either case, so S also works as s.
-			</Text>
 			{sections.length === 0 ? (
 				<Text size="sm" c="dimmed" ta="center" py="xl">
 					No shortcuts match “{query.trim()}”.

@@ -6,6 +6,7 @@ import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { startAnkiSync } from "../../../stores/ankiSync/ankiSyncActions";
+import { formatDateTime } from "../../../utils/formatDate";
 import { selectIsAnkiSyncBusy } from "../../../stores/ankiSync/ankiSyncSelectors";
 
 const ANKI_CONNECT_CODE = "2055492159";
@@ -75,7 +76,7 @@ function AnkiTab() {
 				{isConnected && (
 					<Text size="sm" c="dimmed">
 						{status?.lastSyncedAt
-							? `Last synced ${new Date(status.lastSyncedAt).toLocaleString()}`
+							? `Last synced ${formatDateTime(status.lastSyncedAt)}`
 							: "Not synced yet"}
 					</Text>
 				)}

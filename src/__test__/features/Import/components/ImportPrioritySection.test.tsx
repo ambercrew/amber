@@ -96,7 +96,6 @@ describe("ImportPrioritySection", () => {
 
 		expect(await screen.findByDisplayValue("44.44%")).toBeInTheDocument();
 		expect(screen.getByLabelText("Position")).toHaveValue("5");
-		expect(screen.getByText("Position 5 of 10")).toBeInTheDocument();
 	});
 
 	it("Should report the new position when the position input changes", async () => {

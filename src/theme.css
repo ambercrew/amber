@@ -62,7 +62,7 @@
 }
 
 /* A highlighted option is filled with the primary color, where dimmed text (a second line) is hard
-   to read, so it takes the option's own white. */
+   to read, so it takes the option's own text color. */
 [data-combobox-selected] {
 	--mantine-color-dimmed: currentColor;
 }

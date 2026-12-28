@@ -5,7 +5,12 @@ import { Route, Routes } from "react-router";
 import { listen } from "@tauri-apps/api/event";
 import { NodeDto } from "../../../../../api/elements/dto/nodeDto";
 import ElementTreeHarness from "../../../../test-utils/ElementTreeHarness";
-import { setTree } from "../../../../../stores/elements/elementsReducer";
+import {
+	setTree,
+	setTreeError,
+	setTreeLoading,
+} from "../../../../../stores/elements/elementsReducer";
+import { requestFocus } from "../../../../../hooks/useFocusRequest";
 import { ElementId } from "../../../../../types/elements/elementId";
 import { findTreeNode } from "../../../../../utils/elementTree";
 import {
@@ -69,6 +74,107 @@ const TREE: NodeDto[] = [
 		],
 	}),
 ];
+
+describe("ElementTree empty label", () => {
+	beforeEach(() => {
+		window.localStorage.clear();
+		vi.mocked(listen).mockResolvedValue(() => {
+			/* Empty */
+		});
+	});
+
+	it("Should say there are no elements when the tree is empty", () => {
+		// Arrange & Act
+
+		renderWithProviders(<ElementTreeHarness tree={[]} />);
+
+		// Assert
+
+		expect(screen.getByText("No elements yet.")).toBeInTheDocument();
+	});
+
+	it("Should show no label when the empty tree is still loading", () => {
+		// Arrange
+
+		const { store } = renderWithProviders(<ElementTreeHarness tree={[]} />);
+
+		// Act
+
+		act(() => {
+			store.dispatch(setTreeLoading());
+		});
+
+		// Assert
+
+		expect(screen.queryByText("No elements yet.")).not.toBeInTheDocument();
+	});
+
+	it("Should show no label when the tree failed to load", () => {
+		// Arrange
+
+		const { store } = renderWithProviders(<ElementTreeHarness tree={[]} />);
+
+		// Act
+
+		act(() => {
+			store.dispatch(setTreeError("Failed"));
+		});
+
+		// Assert
+
+		expect(screen.queryByText("No elements yet.")).not.toBeInTheDocument();
+	});
+
+	it("Should say nothing matches when the filter hides every element", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<ElementTreeHarness tree={TREE} />);
+
+		// Act
+
+		await user.type(
+			screen.getByPlaceholderText("Filter elements..."),
+			"zzz",
+		);
+
+		// Assert
+
+		expect(
+			screen.getByText("No elements match the filter."),
+		).toBeInTheDocument();
+	});
+});
+
+describe("ElementTree filter focus", () => {
+	it("Should focus the filter with its text selected when focus is requested", async () => {
+		// Arrange
+
+		vi.mocked(listen).mockResolvedValue(() => {
+			/* Empty */
+		});
+		const user = userEvent.setup();
+		const { store } = renderWithProviders(
+			<ElementTreeHarness tree={TREE} />,
+		);
+		const filter =
+			screen.getByPlaceholderText<HTMLInputElement>("Filter elements...");
+		await user.type(filter, "Art");
+		act(() => filter.blur());
+
+		// Act
+
+		act(() => {
+			store.dispatch(requestFocus("treeFilter"));
+		});
+
+		// Assert
+
+		expect(filter).toHaveFocus();
+		expect(filter.selectionStart).toBe(0);
+		expect(filter.selectionEnd).toBe(3);
+	});
+});
 
 describe("ElementTree search", () => {
 	beforeEach(() => {

@@ -51,6 +51,18 @@ describe("SectionedModal", () => {
 		expect(screen.getByRole("tabpanel")).toHaveTextContent("First body");
 	});
 
+	it("Should focus the selected section when opened", async () => {
+		// Arrange & Act
+
+		renderSectionedModal();
+
+		// Assert
+
+		await waitFor(() =>
+			expect(screen.getByRole("tab", { name: "First" })).toHaveFocus(),
+		);
+	});
+
 	it("Should select the next section when pressing the down arrow", async () => {
 		// Arrange
 

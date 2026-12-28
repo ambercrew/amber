@@ -34,7 +34,9 @@ export default function TrashedElementBanner() {
 			<Group justify="space-between" wrap="nowrap" gap="sm">
 				<Text size="sm">This element is in the trash.</Text>
 				<Button
-					variant="transparent"
+					variant="subtle"
+					// A subtle button's own amber is too faint on its hover color here in dark mode.
+					c="var(--mantine-color-amber-light-color)"
 					leftSection={<RestoreIcon size={16} />}
 					onClick={() =>
 						void dispatch(restoreElementAction(elementId))

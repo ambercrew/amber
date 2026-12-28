@@ -1,6 +1,7 @@
 import { AppShell } from "@mantine/core";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import Sidebar from "../../../../features/Sidebar/components/Sidebar";
+import { requestFocus } from "../../../../hooks/useFocusRequest";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
 vi.mock(
@@ -8,8 +9,8 @@ vi.mock(
 	() => ({ default: () => <div>NavigatorPanel</div> }),
 );
 vi.mock(
-	import("../../../../features/Sidebar/components/PriorityQueuePanel"),
-	() => ({ default: () => <div>PriorityQueuePanel</div> }),
+	import("../../../../features/Sidebar/components/StudyQueuePanel"),
+	() => ({ default: () => <div>StudyQueuePanel</div> }),
 );
 vi.mock(import("../../../../features/Sidebar/components/TrashPanel"), () => ({
 	default: () => <div>TrashPanel</div>,
@@ -40,23 +41,23 @@ describe("Sidebar", () => {
 		// Assert
 
 		expect(screen.getByText("NavigatorPanel")).toBeVisible();
-		expect(screen.queryByText("PriorityQueuePanel")).not.toBeVisible();
+		expect(screen.queryByText("StudyQueuePanel")).not.toBeVisible();
 	});
 
-	it("Should show PriorityQueuePanel when priority queue tab is active", async () => {
+	it("Should show StudyQueuePanel when study queue tab is active", async () => {
 		// Arrange
 
 		render();
 
 		// Act
 
-		fireEvent.click(screen.getByRole("tab", { name: /priority queue/i }));
+		fireEvent.click(screen.getByRole("tab", { name: /study queue/i }));
 
 		// Assert
 
 		// The panel fades in on the next frame.
 		await waitFor(() =>
-			expect(screen.getByText("PriorityQueuePanel")).toBeVisible(),
+			expect(screen.getByText("StudyQueuePanel")).toBeVisible(),
 		);
 		expect(screen.queryByText("NavigatorPanel")).not.toBeVisible();
 	});
@@ -79,6 +80,26 @@ describe("Sidebar", () => {
 		expect(screen.queryByText("NavigatorPanel")).not.toBeVisible();
 	});
 
+	it("Should show NavigatorPanel when the tree's filter is requested from another tab", async () => {
+		// Arrange
+
+		const { store } = render();
+		fireEvent.click(screen.getByRole("tab", { name: /trash/i }));
+
+		// Act
+
+		act(() => {
+			store.dispatch(requestFocus("treeFilter"));
+		});
+
+		// Assert
+
+		await waitFor(() =>
+			expect(screen.getByText("NavigatorPanel")).toBeVisible(),
+		);
+		expect(screen.queryByText("TrashPanel")).not.toBeVisible();
+	});
+
 	it("Should show NavigatorPanel by default", () => {
 		// Arrange
 
@@ -89,6 +110,6 @@ describe("Sidebar", () => {
 		// Assert
 
 		expect(screen.getByText("NavigatorPanel")).toBeVisible();
-		expect(screen.queryByText("PriorityQueuePanel")).not.toBeVisible();
+		expect(screen.queryByText("StudyQueuePanel")).not.toBeVisible();
 	});
 });

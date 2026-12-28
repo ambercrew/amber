@@ -11,6 +11,7 @@ import {
 import { useDisclosure, useId } from "@mantine/hooks";
 import AppModal, { AppModalProps } from "./AppModal";
 import AppDrawer from "../AppDrawer/AppDrawer";
+import { COMPACT_SPACING } from "../FloatingMenuBar/floatingMenuBarItems";
 import { useIsSmallScreen } from "../../hooks/useIsSmallScreen";
 import { useMotionDuration } from "../../hooks/useMotionDuration";
 import { useViewReveal } from "../../hooks/useViewReveal";
@@ -94,6 +95,7 @@ function SectionedModal({
 							key={section.value}
 							ref={isActive ? setActiveTab : undefined}
 							value={section.value}
+							data-autofocus={isActive || undefined}
 							leftSection={section.icon}
 							onClick={onSelect}
 							style={{
@@ -182,6 +184,8 @@ function SectionedModal({
 					{...tabsProps}
 					ref={tabsRef}
 					h={MODAL_CONTENT_HEIGHT}
+					// Keeps the first tab's focus ring clear of the modal's header, which would cover it.
+					pt={COMPACT_SPACING}
 					style={{ gap: "var(--mantine-spacing-lg)" }}>
 					<Box w={180}>{renderTabList()}</Box>
 					{/* Always offset, so the content keeps its gap and doesn't shift when the bar appears on hover. */}

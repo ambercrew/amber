@@ -22,10 +22,12 @@ import {
 	MantineTheme,
 	virtualColor,
 } from "@mantine/core";
+import { DateInput, DatePickerInput, DateTimePicker } from "@mantine/dates";
 import { generateColors } from "@mantine/colors-generator";
 import { Dropzone } from "@mantine/dropzone";
 import { TITLE_BAR_HEIGHT } from "./config/layout";
 import { MOTION_DURATION_MS } from "./config/motion";
+import { formatDateTime } from "./utils/formatDate";
 import { isMobile } from "./utils/tauriUtils";
 
 // Ramps generated from one brand seed each; the seed lands at the shade matching
@@ -202,7 +204,14 @@ export const theme = createTheme({
 			vars: (theme, props) => ({
 				root: { "--ai-color": subtlePrimaryColor(theme, props) },
 			}),
-			styles: (_theme, props) => outlinedWhileDisabled(props),
+			styles: (_theme, props) => ({
+				root: {
+					...outlinedWhileDisabled(props).root,
+					// Mantine's gray fill would make it stand out more than while it's enabled.
+					...(props.variant === "subtle" &&
+						props.disabled && { background: "transparent" }),
+				},
+			}),
 		}),
 		// For the title bar's own overlay in theme.css; `CommandPalette` marks itself.
 		Modal: Modal.extend({ classNames: markOpened }),
@@ -264,6 +273,17 @@ export const theme = createTheme({
 		}),
 		MenuSub: Menu.Sub.extend({
 			defaultProps: { preventPositionChangeWhenVisible: false },
+		}),
+		// Dates look the same in fields as in text (`formatDate`).
+		DateTimePicker: DateTimePicker.extend({
+			defaultProps: { valueFormat: formatDateTime },
+		}),
+		// These two take only a pattern, and a typed date is read by it.
+		DatePickerInput: DatePickerInput.extend({
+			defaultProps: { valueFormat: "MMM D, YYYY" },
+		}),
+		DateInput: DateInput.extend({
+			defaultProps: { valueFormat: "MMM D, YYYY" },
 		}),
 		Select: Select.extend({
 			defaultProps: { withAlignedLabels: true },

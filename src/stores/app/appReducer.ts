@@ -24,7 +24,8 @@ export interface PublishedMark {
 	progress: number | null;
 }
 
-export type FocusTarget = "tree" | "aiChat" | "globalSearch" | "cardType";
+export type FocusTarget =
+	"tree" | "treeFilter" | "aiChat" | "globalSearch" | "cardType";
 
 export interface AppState {
 	startedInitialStateLoading: boolean;

@@ -143,6 +143,18 @@ describe("StudyProfileModal", () => {
 		]);
 	});
 
+	it("Should focus the profile without opening its list when opened", async () => {
+		// Arrange & Act
+
+		renderOpenModal();
+
+		// Assert
+
+		const select = screen.getByRole("combobox", { name: "Profile" });
+		await waitFor(() => expect(select).toHaveFocus());
+		expect(select).toHaveAttribute("aria-expanded", "false");
+	});
+
 	it("Should not list profiles when the modal is closed", () => {
 		// Arrange
 

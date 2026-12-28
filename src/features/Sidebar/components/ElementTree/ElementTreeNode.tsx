@@ -197,6 +197,8 @@ function ElementTreeNode({
 							<Menu.Target>
 								<ActionIcon
 									variant="subtle"
+									// Without `color="gray"`, whose hover is the hovered row's own.
+									c="dimmed"
 									aria-label="Open actions menu"
 									// Only the focused row's, so Tab goes from a row to its menu and then out of the tree.
 									tabIndex={hasFocus ? 0 : -1}

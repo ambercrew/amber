@@ -65,6 +65,8 @@ function TrashRow({ item, active, retentionDays, onDelete }: TrashRowProps) {
 				) : undefined
 			}
 			active={active}
+			// An open row keeps its color on hover, as in the tree: Mantine's is the Restore button's own.
+			style={{ "--nl-hover": "var(--nl-bg)" }}
 			noWrap
 			leftSection={
 				<ElementNodeIcon type={elementId.type} size={ICON_SIZE} />

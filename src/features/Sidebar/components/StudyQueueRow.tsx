@@ -9,12 +9,12 @@ import { REVIEW_NAVIGATION_STATE } from "../../../types/study/reviewNavigationSt
 
 const ICON_SIZE = 18;
 
-interface PriorityQueueRowProps {
+interface StudyQueueRowProps {
 	element: DueElementDto;
 	active: boolean;
 }
 
-function PriorityQueueRow({ element, active }: PriorityQueueRowProps) {
+function StudyQueueRow({ element, active }: StudyQueueRowProps) {
 	const { elementId, title } = element;
 
 	return (
@@ -39,4 +39,4 @@ function PriorityQueueRow({ element, active }: PriorityQueueRowProps) {
 }
 
 // The list re-renders on every scroll step, which shouldn't reach rows that stay.
-export default memo(PriorityQueueRow);
+export default memo(StudyQueueRow);

@@ -15,6 +15,7 @@ import {
 } from "../../../api/elements/api/elementsApi";
 import { selectCurrentElementDetails } from "../../../stores/elementDetails/elementDetailsSelectors";
 import { selectElementRefreshCount } from "../../../stores/sync/syncSelectors";
+import { formatDateTime } from "../../../utils/formatDate";
 import { formatRelativeDueDate } from "../../../utils/formatRelativeDueDate";
 import { formatPriorityPercentile } from "../../../utils/formatPriorityPercentile";
 import { ElementId } from "../../../types/elements/elementId";
@@ -54,7 +55,7 @@ function ElementInfoPanel() {
 
 	if (!storedMeta) {
 		return (
-			<Text size="sm" c="dimmed" ta="center" py="xl">
+			<Text size="sm" c="dimmed">
 				Select an element to see its details.
 			</Text>
 		);
@@ -91,7 +92,7 @@ function ElementInfoPanel() {
 				</InfoField>
 				<InfoField label="Created">
 					<Text size="sm">
-						{new Date(storedMeta.createdAt).toLocaleString()}
+						{formatDateTime(storedMeta.createdAt)}
 					</Text>
 				</InfoField>
 			</InfoGroup>
@@ -112,9 +113,7 @@ function ElementInfoPanel() {
 				)}
 				{finishedAt && (
 					<InfoField label="Finished at">
-						<Text size="sm">
-							{new Date(finishedAt).toLocaleString()}
-						</Text>
+						<Text size="sm">{formatDateTime(finishedAt)}</Text>
 					</InfoField>
 				)}
 				<InfoField label="Study profile">

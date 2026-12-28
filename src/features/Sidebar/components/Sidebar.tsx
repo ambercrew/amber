@@ -1,7 +1,7 @@
 import { AppShell, Box, Group } from "@mantine/core";
 import {
 	NavigatorIcon,
-	PriorityQueueIcon,
+	StudyQueueIcon,
 	SearchIcon,
 	TrashBinIcon,
 } from "../../../config/icons";
@@ -14,7 +14,7 @@ import { SHOW_LEFT_SIDEBAR_TAB_REQUESTED } from "../../../types/events/showLeftS
 import AccountMenu from "./AccountMenu";
 import GlobalSearchPanel from "./GlobalSearch/GlobalSearchPanel";
 import NavigatorPanel from "./NavigatorPanel";
-import PriorityQueuePanel from "./PriorityQueuePanel";
+import StudyQueuePanel from "./StudyQueuePanel";
 import SyncButton from "./SyncButton";
 import TrashPanel from "./TrashPanel";
 import VerifyEmailBanner from "./VerifyEmailBanner";
@@ -45,6 +45,10 @@ function Sidebar({ onCollapse, onExpand, onToggle }: SidebarProps) {
 		onExpand();
 		setTab("tree");
 	});
+	useFocusRequested("treeFilter", () => {
+		onExpand();
+		setTab("tree");
+	});
 	useFocusRequested("globalSearch", () => {
 		onExpand();
 		setTab("search");
@@ -59,21 +63,21 @@ function Sidebar({ onCollapse, onExpand, onToggle }: SidebarProps) {
 				tabs={[
 					{
 						value: "tree",
-						title: "Navigator — browse and organize your learning materials",
+						title: "Navigator",
 						icon: <NavigatorIcon size={16} />,
 						panel: <NavigatorPanel treeState={treeState} />,
 						padded: false,
 					},
 					{
 						value: "priority-queue",
-						title: "Priority queue - used for reviewing your learning materials",
-						icon: <PriorityQueueIcon size={16} />,
-						panel: <PriorityQueuePanel />,
+						title: "Study queue",
+						icon: <StudyQueueIcon size={16} />,
+						panel: <StudyQueuePanel />,
 						padded: false,
 					},
 					{
 						value: "search",
-						title: "Search - find text in all your elements",
+						title: "Search",
 						icon: <SearchIcon size={16} />,
 						panel: <GlobalSearchPanel />,
 						padded: false,
@@ -81,7 +85,7 @@ function Sidebar({ onCollapse, onExpand, onToggle }: SidebarProps) {
 					},
 					{
 						value: "trash",
-						title: "Trash - deleted elements you can still restore",
+						title: "Trash",
 						icon: <TrashBinIcon size={16} />,
 						panel: <TrashPanel />,
 						padded: false,

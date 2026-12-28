@@ -211,6 +211,8 @@ function GlobalSearchPanel() {
 									variant={
 										caseSensitive ? "filled" : "subtle"
 									}
+									color={caseSensitive ? undefined : "gray"}
+									c={caseSensitive ? undefined : "dimmed"}
 									aria-label="Match case"
 									aria-pressed={caseSensitive}
 									onClick={() =>
