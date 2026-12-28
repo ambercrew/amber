@@ -1,5 +1,5 @@
 import { ActionIcon } from "@mantine/core";
-import { StudyModeIcon } from "../../../config/icons";
+import { ExitStudySessionIcon, StudyModeIcon } from "../../../config/icons";
 import { useRunCommand } from "../../../commands/useRunCommand";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectStudyStatus } from "../../../stores/study/studySelectors";
@@ -7,18 +7,19 @@ import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { TOGGLE_STUDY_SESSION_SHORTCUT } from "../../../config/shortcuts";
 import { headerSizes } from "../../../utils/headerSizes";
 
-/** Starts or ends a study session, filled while one is running. */
+/** Starts or ends a study session, tinted amber while one is running. */
 function StudyModeToggle() {
 	const run = useRunCommand();
 	const studying = useAppSelector(selectStudyStatus) === "studying";
 	const sizes = headerSizes();
+	const Icon = studying ? ExitStudySessionIcon : StudyModeIcon;
 
 	return (
 		<AppTooltip
 			label={studying ? "End study session" : "Start study session"}
 			shortcut={TOGGLE_STUDY_SESSION_SHORTCUT}>
 			<ActionIcon
-				variant={studying ? "filled" : "subtle"}
+				variant={studying ? "light" : "subtle"}
 				color={studying ? undefined : "gray"}
 				c={studying ? undefined : "dimmed"}
 				size={sizes.button}
@@ -31,7 +32,11 @@ function StudyModeToggle() {
 				onClick={() =>
 					run(studying ? "enter-edit-mode" : "enter-study-mode")
 				}>
-				<StudyModeIcon size={sizes.icon} />
+				{/* Solid, as an outlined stop looks like the window's maximize button. */}
+				<Icon
+					size={sizes.icon}
+					weight={studying ? "fill" : undefined}
+				/>
 			</ActionIcon>
 		</AppTooltip>
 	);

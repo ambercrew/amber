@@ -310,8 +310,8 @@ export const LogOutIcon = SignOutIcon;
 export const SignUpIcon = UserPlusIcon;
 
 // Study
-export const StudyModeIcon = BookOpenIcon;
-export const ExitStudySessionIcon = SignOutIcon;
+export const StudyModeIcon = PlayIcon;
+export const ExitStudySessionIcon = StopIcon;
 export const ReturnToSessionIcon = ArrowUUpLeftIcon;
 export const StudySessionSettingsIcon = SlidersIcon;
 export const StudyProfilesIcon = FadersHorizontalIcon;
