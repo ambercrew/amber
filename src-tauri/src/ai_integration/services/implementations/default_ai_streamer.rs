@@ -3,22 +3,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
-use rig::{
-    agent::MultiTurnStreamItem,
-    completion::PromptError,
-    streaming::{Item, StreamEvent},
-};
 use tokio_stream::StreamExt;
 use uuid::Uuid;
 
 use crate::ai_integration::ai_state::AiState;
-use crate::ai_integration::clients::provider_error::ProviderError;
 use crate::ai_integration::dto::stream_ai_request_dto::StreamAiRequestDto;
 use crate::ai_integration::entities::chat::Chat;
 use crate::ai_integration::entities::context_snippet::{ContextSnippet, group_snippets_by_message};
-use crate::ai_integration::entities::message::{
-    Message, MessageContent, ToolApproval, ToolCallContent, ToolResultContent,
-};
+use crate::ai_integration::entities::message::{Message, MessageContent, ToolApproval};
 use crate::ai_integration::prompts::with_context_snippets;
 use crate::ai_integration::repositories::ai_repository::AiRepository;
 use crate::ai_integration::services::agent_provider::{AgentProvider, AppAgent};
@@ -26,8 +18,8 @@ use crate::ai_integration::services::ai_streamer::{
     AiStreamer, AiStreamerError, OnEventCallback, StreamLlmResponseEvent,
 };
 use crate::ai_integration::services::tool_approval_resolver::ToolApprovalResolver;
-use crate::ai_integration::state_cancellation_hook::StateCancellationHook;
 use crate::ai_integration::utils::chat_history::chat_history;
+use crate::ai_integration::value_objects::chat_event::ChatEvent;
 use crate::database::transaction_manager::TransactionManager;
 
 #[derive(ScopeInjectable)]
@@ -104,15 +96,12 @@ impl AiStreamer for DefaultAiStreamer {
         let mut failed = false;
         let mut called_tools = false;
 
-        let mut stream = agent
-            .prompt(with_context_snippets(
-                &request.prompt,
-                &request.context_snippets,
-            ))
-            .history(chat_history(messages, &snippets_by_message))
-            .add_hook(StateCancellationHook::new(self.state.clone()))
-            .add_hook(approval_hook.clone())
-            .stream();
+        let mut stream = agent.stream(
+            with_context_snippets(&request.prompt, &request.context_snippets),
+            chat_history(messages, &snippets_by_message),
+            self.state.clone(),
+            approval_hook.clone(),
+        );
 
         // A running tool may be mid-write, so cancelling only interrupts the wait for the model.
         let mut running_tools = 0usize;
@@ -127,20 +116,15 @@ impl AiStreamer for DefaultAiStreamer {
             };
             let Some(item) = next else { break };
             match item {
-                Ok(MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Text {
-                    text,
-                    ..
-                }))) => {
+                Ok(ChatEvent::Text(text)) => {
                     reply_text.push_str(&text);
                     on_event(StreamLlmResponseEvent::InProgress { chat_id, text })?;
                 }
-                Ok(MultiTurnStreamItem::ToolCall { tool_call }) => {
+                Ok(ChatEvent::ToolCall(mut tool_call)) => {
                     log::info!("Tool call: {:#?}", tool_call);
                     called_tools = true;
                     running_tools += 1;
 
-                    // rig mints an id for providers that send none (e.g. Ollama).
-                    let mut tool_call: ToolCallContent = tool_call.into();
                     let (name, arguments) = (&tool_call.name, &tool_call.arguments);
                     tool_call.invalid |= approval_hook.is_invalid(name, arguments);
                     tool_call.approval = (!tool_call.invalid
@@ -166,11 +150,10 @@ impl AiStreamer for DefaultAiStreamer {
                         approval_markdown: description.approval.map(|markdown| markdown.request),
                     })?;
                 }
-                Ok(MultiTurnStreamItem::ToolResult { tool_result }) => {
+                Ok(ChatEvent::ToolResult(tool_result)) => {
                     log::info!("Tool result: {:#?}", tool_result);
                     running_tools = running_tools.saturating_sub(1);
 
-                    let tool_result: ToolResultContent = tool_result.into();
                     on_event(StreamLlmResponseEvent::ToolResult {
                         chat_id,
                         tool_result: tool_result.clone(),
@@ -185,14 +168,9 @@ impl AiStreamer for DefaultAiStreamer {
                         .await?;
                     self.transaction_manager.save_changes().await?;
                 }
-                Ok(_) => {}
-                Err(err) => {
-                    log::error!("Error happened while streaming {:?}", err);
-                    if !matches!(err, PromptError::Cancelled { .. }) {
-                        failed = true;
-                        let message = ProviderError::from(err).to_string();
-                        on_event(StreamLlmResponseEvent::Error(message))?;
-                    }
+                Err(error) => {
+                    failed = true;
+                    on_event(StreamLlmResponseEvent::Error(error.to_string()))?;
                     break;
                 }
             }

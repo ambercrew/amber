@@ -363,6 +363,12 @@ pub async fn run() {
             create_ai_prompt,
             update_ai_prompt,
             delete_ai_prompt,
+            sign_in_to_chat_gpt,
+            cancel_chat_gpt_sign_in,
+            sign_out_of_chat_gpt,
+            list_chat_gpt_models,
+            get_local_app_status,
+            list_local_app_models,
             get_recall_feedback,
             // Recall checkpoints
             get_recall_sections,

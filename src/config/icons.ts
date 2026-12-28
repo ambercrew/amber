@@ -96,6 +96,7 @@ import {
 	MinusIcon,
 	MoonIcon,
 	NotePencilIcon,
+	OpenAiLogoIcon,
 	PaletteIcon,
 	PaperclipIcon,
 	ParagraphIcon,
@@ -310,6 +311,7 @@ export const PasswordIcon = LockIcon;
 export const DangerZoneIcon = WarningIcon;
 export const EmailIcon = EnvelopeIcon;
 export const GoogleIcon = GoogleLogoIcon;
+export const ChatGptIcon = OpenAiLogoIcon;
 export const LogInIcon = SignInIcon;
 export const LogOutIcon = SignOutIcon;
 export const SignUpIcon = UserPlusIcon;

@@ -14,7 +14,7 @@ description: |
   * **One queue for everything you're learning.** Texts, passages and cards come up in order of priority, and Amber keeps your place in each text.
   * **Save the best passages**, with a link back to where you found them.
   * **Turn them into flashcards.** Hide a word, write a question or cover the labels on a diagram, and FSRS works out when to review each card.
-  * **Learn with an AI tutor that knows your material.** It explains what you're reading, answers from your library and drafts cards for you to approve. It uses generative AI from the provider you choose: Ollama on your computer, or your own key for OpenAI, Gemini or OpenRouter.
+  * **Learn with an AI tutor that knows your material.** It explains what you're reading, answers from your library and drafts cards for you to approve. It uses generative AI from the provider you choose: Ollama on your computer, your ChatGPT plan, or your own key for OpenAI, Anthropic, Gemini or OpenRouter.
   * **Keep using Anki.** Cards, reviews and due dates sync both ways with Anki on your computer.
 
   Your texts, cards and reviews are stored on your computer and work offline. There are no ads and
@@ -38,6 +38,8 @@ apps:
     extensions: [gnome]
     plugs:
       - network
+      # The browser sends sign-ins (Google, ChatGPT) back to a local port.
+      - network-bind
       - home
       - removable-media
       - password-manager-service

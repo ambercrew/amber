@@ -125,7 +125,10 @@ impl Settings {
         self.ai_providers
             .get(&provider)
             .cloned()
-            .unwrap_or_default()
+            .unwrap_or_else(|| AiProviderSettings {
+                model_name: provider.default_model().map(Into::into),
+                api_key: None,
+            })
     }
 
     pub fn new(base_database_location: PathBuf, profile: SettingsProfile) -> Self {

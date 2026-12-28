@@ -48,7 +48,7 @@ We use your data to:
 
 Some features send data from your device straight to another service, not through us. That service's own privacy policy then applies. All but the update check happen only when you use them:
 
-- **AI features** send what you write to them, the text it concerns and, in the chat, the name and source of the item you have open (and its text, if it's a card), the cards already made from it, and what the assistant reads or finds in your library to answer you, to the provider you choose: OpenAI, Google Gemini or OpenRouter, with your own API key. With Ollama, they go to the Ollama server you run. You can turn AI off in the settings.
+- **AI features** send what you write to them, the text it concerns and, in the chat, the name and source of the item you have open (and its text, if it's a card), the cards already made from it, and what the assistant reads or finds in your library to answer you, to the provider you choose: OpenAI, Anthropic, Google Gemini or OpenRouter with your own API key, OpenAI with your ChatGPT account, Anthropic through the Claude Code on your computer, or Google through the Antigravity on your computer. With Antigravity, Google may use what is sent to improve its products, and people may review it, unless you turn that off in Antigravity. If you sign in with ChatGPT, OpenAI gives Amber your email address and the keys to use your plan, which stay on your device. With Ollama, they go to the Ollama server you run. You can turn AI off in the settings.
 - **Importing a link** downloads that page and its images from the site it's on.
 - **Anki sync** talks to Anki on the same computer.
 - **Checking for updates** happens by itself on a computer, and asks GitHub for the latest version.

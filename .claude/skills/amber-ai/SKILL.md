@@ -3,9 +3,10 @@ name: amber-ai
 description: >
     Rules and gotchas for Amber's AI features: the chat, its tools and approvals, providers, prompts, uploaded files and
     recall feedback. Use this skill when adding or changing a tool the AI can call, what needs the user's approval or
-    how an approval card reads, a prompt or preamble, an AI provider (Ollama, OpenAI, OpenRouter, Gemini), chat
-    streaming, history or titles, "Rewrite with AI" or any other button that starts a chat, or anything under
-    `src-tauri/src/ai_integration/`, `src/features/Ai/` or `src/api/aiIntegration/`, even for a small wording change.
+    how an approval card reads, a prompt or preamble, an AI provider (Ollama, OpenAI, Anthropic, OpenRouter, Gemini, a
+    ChatGPT plan, Claude Code, Antigravity), chat streaming, history or titles, "Rewrite with AI" or any other button that starts a
+    chat, or anything under `src-tauri/src/ai_integration/`, `src/features/Ai/` or `src/api/aiIntegration/`, even for a
+    small wording change.
 ---
 
 # Amber AI
@@ -96,6 +97,19 @@ One structured call, not the chat. The `recall` skill covers the reader's side.
 - Build every agent with `MultiClient::agent`, so all calls share a temperature, left out where a model refuses one.
 - With an extractor, use `append_preamble`: its builder replaces a preamble set on the agent, which then never reaches the model.
 - Ollama needs its native API; `rig`'s plain `completion` is its OpenAI-compatible one.
+- **rig doesn't know a Claude model released after it**, and would give it no reply limit and force tool calls, which it refuses. `anthropic_client.rs` takes such a model to work like `NEWEST_KNOWN_MODEL`, so move that on when updating rig.
+- **Use a subscription only as its provider allows, and only under Amber's own name.** OpenAI lets free, open-source apps use a ChatGPT plan through "Sign in with ChatGPT" ([docs](https://developers.openai.com/siwc/token-sharing-open-source)), not paid or hosted ones. Google allows it only through its own Antigravity, below. Anthropic forbids signing in to Claude in other apps, but [lets a product run Claude Code](https://code.claude.com/docs/en/legal-and-compliance). Never use `rig`'s own ChatGPT and Copilot sign-ins, which pass for Codex and VS Code.
+- **A ChatGPT plan takes less than an API key does**: replies are always streamed, nothing is stored, and tools go in a namespace. It refuses a request with a field it doesn't know, so check the docs' preview limitations before sending a new one.
+- **Run the user's own, unmodified Claude Code, and leave signing in to it**: never read its credentials, offer a Claude login, or pass a flag or variable that turns off a way to sign in (`--bare` does). Name it only in plain text, without its logo.
+- Claude Code gets Amber's tools only and runs none of them: each call waits in `ToolServer` until rig's agent, which sees the same call, has its result, so approvals and cancelling work as with any provider. After changing its flags or the transport, run the ignored `prompt_real_claude_code…` test.
+- Start Claude Code only through `command_in`, whose flags keep the user's files, hooks and servers out of it. Without `CLAUDE_CODE_DISABLE_ATTACHMENTS`, an imported text with `@/some/file` in it sends that file along. Read what it prints line by line and skip what you don't know, as it adds messages of its own.
+- **Antigravity runs the chat's turn itself, never as a model for rig.** [Google's terms](https://antigravity.google/terms) allow an interface around it (over ACP) with tools of one's own (over MCP), but suspend accounts for using it as "a raw model proxy for an external agent loop". So it's a `ChatAgent` beside rig's, and titles and recall feedback don't get it (`AiClientProviderError::ChatOnly`).
+- What keeps Antigravity from the user's files is `agent_file.rs`, which leaves it no tools of its own, and `answer_to`, which refuses permission for anything but Amber's.
+- A prompt to either app must not start with a `/`, which would run a command of the app's own, so `with_history` introduces it.
+- After changing how either app is started, run the ignored `real_` tests, which use the installed apps: among others they try to read a private file.
+- Claude Code lists its own models, so never write a version into Amber. Save the kind (`sonnet`), which moves to the latest by itself.
+- OpenAI refuses the sign-in of an account whose plan can't be used, such as a free one, with a bare `invalid_grant`. It wants the next try to use the client id it gave, so that id is saved after every refusal.
+- A ChatGPT refresh token works once, so read and renew it only through `ChatGptAuthenticator`, which does one at a time.
 - Tests compile only the mock client, so also run `cargo build --features wry` and try the provider in the app.
 
 ## Uploaded files

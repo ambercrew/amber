@@ -4,11 +4,18 @@ use thiserror::Error;
 
 use crate::SourceError;
 
+/// OpenAI's code for a ChatGPT plan, or Amber's share of it, that's used up.
+const PLAN_USED_UP: &str = "subscription_sharing_usage_limit_exceeded";
+
 /// A failed call to the AI's provider, in the provider's own words, e.g. OpenAI's `error.message`.
 #[derive(Error, Debug)]
 pub enum ProviderError {
     #[error("HTTP {status}: {message}")]
     Http { status: u16, message: String },
+    #[error(
+        "You've reached a usage limit of your ChatGPT plan. See which one, or change Amber's, at https://chatgpt.com/settings/usage"
+    )]
+    PlanUsedUp,
     #[error("{0}")]
     Other(String),
 }
@@ -16,15 +23,24 @@ pub enum ProviderError {
 impl From<ErrorReport> for ProviderError {
     fn from(report: ErrorReport) -> Self {
         let body = report.provider_response.map(|response| response.body);
+        if body
+            .as_ref()
+            .is_some_and(|body| body.contains(PLAN_USED_UP))
+        {
+            return Self::PlanUsedUp;
+        }
         let message = body
             .as_ref()
             .and_then(|body| serde_json::from_str::<serde_json::Value>(body).ok())
-            .and_then(|value| value["error"]["message"].as_str().map(String::from))
+            .and_then(|value| {
+                let message = value["error"]["message"].as_str();
+                message.or(value["detail"].as_str()).map(String::from)
+            })
             .or_else(|| body.filter(|body| !body.is_empty()))
             .unwrap_or(report.message);
         match report.http_status {
-            Some(status) => Self::Http { status, message },
-            None => Self::Other(message),
+            Some(status) if status >= 400 => Self::Http { status, message },
+            _ => Self::Other(message),
         }
     }
 }

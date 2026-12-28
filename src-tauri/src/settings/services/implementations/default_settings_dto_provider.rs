@@ -4,9 +4,15 @@ use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
 
 use crate::{
+    ai_integration::{
+        clients::local_apps::program::LocalProgram, value_objects::chat_gpt_account::ChatGptAccount,
+    },
     secrets::repositories::secrets_repository::SecretsRepository,
     settings::{
-        dto::{ai_provider_settings_dto::AiProviderSettingsDto, settings_dto::SettingsDto},
+        dto::{
+            ai_account_dto::AiAccountDto, ai_provider_settings_dto::AiProviderSettingsDto,
+            settings_dto::SettingsDto,
+        },
         repositories::settings_repository::SettingsRepository,
         services::settings_dto_provider::SettingsDtoProvider,
         value_objects::ai_provider::AiProvider,
@@ -34,12 +40,23 @@ impl SettingsDtoProvider for DefaultSettingsDtoProvider {
                     .is_some_and(|k| !k.is_empty()),
                 None => false,
             };
+            let account = match provider {
+                AiProvider::ChatGpt => ChatGptAccount::load(&*self.secrets_repository)
+                    .await
+                    .filter(|account| account.tokens.is_some())
+                    .map(|account| AiAccountDto {
+                        email: account.email,
+                    }),
+                _ => None,
+            };
             let provider_settings = settings.ai_provider_settings(provider);
             ai_providers.insert(
                 provider,
                 AiProviderSettingsDto {
+                    is_available: !provider.is_local_app() || LocalProgram::is_supported(),
                     model_name: provider_settings.model_name,
                     api_key_is_set,
+                    account,
                 },
             );
         }

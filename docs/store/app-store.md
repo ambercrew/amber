@@ -48,7 +48,7 @@ Stuck on a paragraph? Ask the tutor to explain it. It reads the text you have op
 
 After a section, write down what you remember. The tutor shows what you got right, what you mixed up and what you left out, with the sentences to reread.
 
-To set it up, add your own key for OpenAI, Gemini or OpenRouter, or connect to an Ollama server you run. What you ask, and the text it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
+To set it up, sign in with your ChatGPT plan, add your own key for OpenAI, Anthropic, Gemini or OpenRouter, or connect to an Ollama server you run. What you ask, and the text it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
 
 ALSO IN AMBER
 
@@ -90,7 +90,7 @@ Amber works without an account: skip signing in to try everything but sync.
 
 To see the main flow: import a web page by its link, select a sentence, choose Extract, open the extract, select a few words and choose Cloze to make a card. Then open the study queue in the sidebar to review it.
 
-The AI features need the reviewer's own provider key, or an Ollama server. Everything else works without them.
+The AI features need the reviewer's own ChatGPT plan or provider key, or an Ollama server. Everything else works without them.
 
 An account can be deleted in the app, in its account settings.
 

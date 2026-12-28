@@ -8,7 +8,9 @@ use crate::ai_integration::entities::chat::Chat;
 use crate::ai_integration::entities::message::MessageContent;
 use crate::ai_integration::json_schemas::generate_title::GenerateTitle;
 use crate::ai_integration::repositories::ai_repository::AiRepository;
-use crate::ai_integration::services::ai_client_provider::AiClientProvider;
+use crate::ai_integration::services::ai_client_provider::{
+    AiClientProvider, AiClientProviderError,
+};
 use crate::ai_integration::services::chat_titler::{ChatTitleJob, ChatTitler, ChatTitlerError};
 
 const PREAMBLE: &str = "\
@@ -45,9 +47,14 @@ impl ChatTitler for DefaultChatTitler {
         if !chat.is_titled_from(prompt) {
             return Ok(None);
         }
+        let client = match self.ai_client_provider.get_client().await {
+            // It keeps the first words of the prompt as its title.
+            Err(AiClientProviderError::ChatOnly(_)) => return Ok(None),
+            client => client?,
+        };
         Ok(Some(ChatTitleJob {
             chat_id,
-            client: self.ai_client_provider.get_client().await?,
+            client,
             model: self.ai_client_provider.get_completion_model_name().await?,
             prompt: prompt.clone(),
         }))

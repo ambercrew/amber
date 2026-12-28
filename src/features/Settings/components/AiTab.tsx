@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-	Group,
-	PasswordInput,
-	Select,
-	Stack,
-	Switch,
-	TextInput,
-} from "@mantine/core";
+import { Group, PasswordInput, Stack, Switch, TextInput } from "@mantine/core";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
@@ -14,6 +7,9 @@ import { saveSettings } from "../../../stores/settings/settingsActions";
 import { buildUpdateSettingsRequest } from "../../../api/settings/dto/updateSettingsRequestDto";
 import { AI_PROVIDERS } from "../../../config/aiProviders";
 import FieldLabel from "../../../components/FieldLabel/FieldLabel";
+import AiProviderSelect from "./AiProviderSelect";
+import ChatGptFields from "./ChatGptFields";
+import LocalAppFields from "./LocalAppFields";
 import FieldInfoIcon from "../../../components/FieldLabel/FieldInfoIcon";
 import {
 	AiProvider,
@@ -30,7 +26,7 @@ function AiTab() {
 
 	const provider = settings.aiProvider;
 	const providerInfo = AI_PROVIDERS[provider];
-	const { apiKeyIsSet, ...providerSettings } = settings.aiProviders[provider];
+	const { apiKeyIsSet, modelName } = settings.aiProviders[provider];
 
 	function handleEnableAiChange(checked: boolean) {
 		void dispatch(
@@ -38,13 +34,8 @@ function AiTab() {
 		);
 	}
 
-	function handleProviderChange(value: string | null) {
-		if (!value) return;
-		void dispatch(
-			saveSettings(
-				buildUpdateSettingsRequest({ aiProvider: value as AiProvider }),
-			),
-		);
+	function handleProviderChange(aiProvider: AiProvider) {
+		void dispatch(saveSettings(buildUpdateSettingsRequest({ aiProvider })));
 	}
 
 	function handleProviderSettingsChange(change: Partial<AiProviderSettings>) {
@@ -52,7 +43,7 @@ function AiTab() {
 			saveSettings(
 				buildUpdateSettingsRequest({
 					aiProviders: {
-						[provider]: { ...providerSettings, ...change },
+						[provider]: { modelName, ...change },
 					},
 				}),
 			),
@@ -83,40 +74,57 @@ function AiTab() {
 					<Stack gap="xs">
 						<FieldLabel
 							label="Provider"
-							tooltip="Which service runs the AI models. Ollama runs them locally on this machine, OpenAI, OpenRouter and Gemini run them in the cloud with your API key."
+							tooltip="Which service runs the AI models: one on a subscription you already have, or one you reach through its API. Point at one in the list to see what it needs."
 						/>
-						<Select
+						<AiProviderSelect
 							value={provider}
+							settings={settings.aiProviders}
 							onChange={handleProviderChange}
-							data={Object.entries(AI_PROVIDERS).map(
-								([value, { label }]) => ({ label, value }),
-							)}
-							allowDeselect={false}
 						/>
 					</Stack>
 
-					<Stack gap="xs">
-						<FieldLabel
-							label="Model name"
-							tooltip="The model used for chat and other AI features. It must be available from the selected provider."
-						/>
-						<TextInput
-							key={`model-${provider}`}
-							placeholder={providerInfo.modelPlaceholder}
-							defaultValue={providerSettings.modelName ?? ""}
-							onBlur={e =>
-								handleProviderSettingsChange({
-									modelName: e.currentTarget.value || null,
-								})
+					{providerInfo.access === "account" ? (
+						<ChatGptFields
+							settings={settings.aiProviders[provider]}
+							onModelChange={modelName =>
+								handleProviderSettingsChange({ modelName })
 							}
 						/>
-					</Stack>
+					) : provider === "claudeCode" ||
+					  provider === "antigravity" ? (
+						<LocalAppFields
+							key={provider}
+							app={provider}
+							modelName={modelName}
+							onModelChange={modelName =>
+								handleProviderSettingsChange({ modelName })
+							}
+						/>
+					) : (
+						<Stack gap="xs">
+							<FieldLabel
+								label="Model name"
+								tooltip="The model used for chat and other AI features. It must be available from the selected provider."
+							/>
+							<TextInput
+								key={`model-${provider}`}
+								placeholder={providerInfo.modelPlaceholder}
+								defaultValue={modelName ?? ""}
+								onBlur={e =>
+									handleProviderSettingsChange({
+										modelName:
+											e.currentTarget.value || null,
+									})
+								}
+							/>
+						</Stack>
+					)}
 
-					{providerInfo.requiresApiKey && (
+					{providerInfo.access === "apiKey" && (
 						<Stack gap="xs">
 							<FieldLabel
 								label="API key"
-								tooltip={`Your ${providerInfo.label} API key, used to authenticate requests. It is stored securely in your operating system's secret store.`}
+								tooltip={`Your ${providerInfo.label} API key, used to authenticate requests. It's kept in a file on this device and never synced.`}
 							/>
 							<PasswordInput
 								key={`api-key-${provider}`}

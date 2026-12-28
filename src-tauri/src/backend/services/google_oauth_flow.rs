@@ -1,14 +1,9 @@
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rand::Rng;
-use sha2::{Digest, Sha256};
 use std::time::Duration;
 use tauri_plugin_opener::OpenerExt;
 use thiserror::Error;
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::TcpListener,
-    sync::oneshot,
-    time::timeout,
+
+use crate::common::utils::oauth_redirect::{
+    OAuthRedirectError, OAuthRedirectListener, code_challenge, random_url_safe_string,
 };
 
 #[derive(Error, Debug)]
@@ -17,10 +12,8 @@ pub enum GoogleOAuthError {
     CannotStartCallbackServer,
     #[error("Failed to open the system browser")]
     CannotOpenBrowser,
-    #[error("Timed out waiting for the Google sign-in redirect")]
-    Timeout,
-    #[error("The Google sign-in redirect was invalid")]
-    InvalidRedirect,
+    #[error(transparent)]
+    Redirect(#[from] OAuthRedirectError),
     #[error("Google sign-in was cancelled or denied")]
     Denied,
     #[error("Failed to exchange the authorization code for a token: {0}")]
@@ -35,30 +28,20 @@ const GOOGLE_OAUTH_CLIENT_ID: &str =
 // Google requires the client secret even for installed apps using PKCE, and doesn't treat it as
 // confidential for them: https://developers.google.com/identity/protocols/oauth2/native-app
 const GOOGLE_OAUTH_CLIENT_SECRET: &str = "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";
-const REDIRECT_RESPONSE_BODY: &str = "You can close this tab and return to Amber.";
 
 /// "Sign in with Google" (Authorization Code + PKCE) in the system browser with a loopback callback, on
 /// desktop and mobile. Not `tauri-plugin-oauth`, which pulls in an unpatched `tauri` beside the CEF fork.
 pub async fn run<R: tauri::Runtime>(
     app_handle: &tauri::AppHandle<R>,
 ) -> Result<String, GoogleOAuthError> {
-    let code_verifier = generate_random_url_safe_string();
-    let code_challenge = code_challenge(&code_verifier);
-    let state = generate_random_url_safe_string();
+    let code_verifier = random_url_safe_string();
+    let state = random_url_safe_string();
 
-    let listener = TcpListener::bind("127.0.0.1:0")
+    let listener = OAuthRedirectListener::bind("")
         .await
         .map_err(|_| GoogleOAuthError::CannotStartCallbackServer)?;
-    let port = listener
-        .local_addr()
-        .map_err(|_| GoogleOAuthError::CannotStartCallbackServer)?
-        .port();
-
-    let redirect_uri = format!("http://127.0.0.1:{port}");
-    let authorize_url = build_authorize_url(&redirect_uri, &code_challenge, &state);
-
-    let (redirect_tx, redirect_rx) = oneshot::channel::<String>();
-    tokio::spawn(accept_redirect(listener, redirect_tx));
+    let redirect_uri = listener.redirect_uri().to_string();
+    let authorize_url = build_authorize_url(&redirect_uri, &code_challenge(&code_verifier), &state);
 
     if app_handle
         .opener()
@@ -68,55 +51,10 @@ pub async fn run<R: tauri::Runtime>(
         return Err(GoogleOAuthError::CannotOpenBrowser);
     }
 
-    let redirect_path = timeout(REDIRECT_TIMEOUT, redirect_rx)
-        .await
-        .map_err(|_| GoogleOAuthError::Timeout)?
-        .map_err(|_| GoogleOAuthError::InvalidRedirect)?;
+    let redirect = listener.wait(&state, REDIRECT_TIMEOUT).await?;
+    let code = redirect.get("code").ok_or(GoogleOAuthError::Denied)?;
 
-    let code = extract_authorization_code(&redirect_path, &state)?;
-
-    exchange_code_for_id_token(&code, &code_verifier, &redirect_uri).await
-}
-
-/// Accepts the one redirect connection, answers with a "you can close this tab" page and forwards its path
-/// and query to `run`. Its own task, as the listener must exist before the browser opens.
-async fn accept_redirect(listener: TcpListener, redirect_tx: oneshot::Sender<String>) {
-    let Ok((mut stream, _)) = listener.accept().await else {
-        return;
-    };
-
-    let mut buf = [0u8; 8192];
-    let Ok(n) = stream.read(&mut buf).await else {
-        return;
-    };
-
-    let request = String::from_utf8_lossy(&buf[..n]);
-    let Some(path) = request
-        .lines()
-        .next()
-        .and_then(|request_line| request_line.split_whitespace().nth(1))
-    else {
-        return;
-    };
-
-    let response = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        REDIRECT_RESPONSE_BODY.len(),
-        REDIRECT_RESPONSE_BODY
-    );
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.shutdown().await;
-    let _ = redirect_tx.send(path.to_string());
-}
-
-fn generate_random_url_safe_string() -> String {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
-fn code_challenge(code_verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()))
+    exchange_code_for_id_token(code, &code_verifier, &redirect_uri).await
 }
 
 fn build_authorize_url(redirect_uri: &str, code_challenge: &str, state: &str) -> String {
@@ -131,26 +69,6 @@ fn build_authorize_url(redirect_uri: &str, code_challenge: &str, state: &str) ->
         .append_pair("code_challenge_method", "S256")
         .append_pair("state", state);
     url.to_string()
-}
-
-fn extract_authorization_code(
-    redirect_path: &str,
-    expected_state: &str,
-) -> Result<String, GoogleOAuthError> {
-    let url = tauri::Url::options()
-        .base_url(Some(
-            &tauri::Url::parse("http://127.0.0.1").expect("Cannot construct placeholder base URL"),
-        ))
-        .parse(redirect_path)
-        .map_err(|_| GoogleOAuthError::InvalidRedirect)?;
-
-    let params: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
-
-    if params.get("state").map(String::as_str) != Some(expected_state) {
-        return Err(GoogleOAuthError::InvalidRedirect);
-    }
-
-    params.get("code").cloned().ok_or(GoogleOAuthError::Denied)
 }
 
 async fn exchange_code_for_id_token(

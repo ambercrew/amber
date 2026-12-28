@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
+use crate::ai_integration::clients::antigravity::agent::AntigravityAgent;
 use crate::ai_integration::dto::stream_ai_request_dto::ViewedBlocks;
 use crate::ai_integration::entities::message::Message;
 use crate::ai_integration::prompts::preamble;
@@ -11,6 +12,8 @@ use crate::ai_integration::services::agent_provider::{
     AgentProvider, AgentProviderError, AppAgent,
 };
 use crate::ai_integration::services::ai_client_provider::AiClientProvider;
+use crate::ai_integration::services::ai_client_provider::ChatClient;
+use crate::ai_integration::services::chat_agent::ChatAgent;
 use crate::ai_integration::services::element_reader::ElementReader;
 use crate::ai_integration::services::tools_provider::ToolsProvider;
 use crate::ai_integration::tools::element_reference::element_reference;
@@ -147,15 +150,10 @@ impl AgentProvider for DefaultAgentProvider {
         element_id: Option<ElementId>,
         viewed_blocks: Option<ViewedBlocks>,
     ) -> Result<AppAgent, AgentProviderError> {
-        let client = self.ai_client_provider.get_client().await?;
-        let completion_model_name = self.ai_client_provider.get_completion_model_name().await?;
+        let client = self.ai_client_provider.get_chat_client().await?;
+        let model = self.ai_client_provider.get_completion_model_name().await?;
         let context = self.build_context(element_id, viewed_blocks).await?;
-
-        let builder = client
-            .agent(&completion_model_name)
-            .name("Amber Tutor")
-            .default_max_turns(DEFAULT_MAX_TURN)
-            .preamble(preamble(Some(&context)).as_str());
+        let instructions = preamble(Some(&context));
 
         let tools_context = self
             .tools_provider
@@ -167,8 +165,25 @@ impl AgentProvider for DefaultAgentProvider {
             .await?
             .into_agent_tools(messages);
 
+        let agent = match client {
+            ChatClient::Model(client) => ChatAgent::Rig(
+                client
+                    .agent(&model)
+                    .name("Amber Tutor")
+                    .default_max_turns(DEFAULT_MAX_TURN)
+                    .preamble(&instructions)
+                    .tool_server_handle(tool_server)
+                    .build(),
+            ),
+            ChatClient::Antigravity(program) => ChatAgent::Antigravity(AntigravityAgent {
+                program,
+                model,
+                instructions,
+                tools: tool_server.toolset(),
+            }),
+        };
         Ok(AppAgent {
-            agent: builder.tool_server_handle(tool_server).build(),
+            agent,
             approval_hook,
             tools_context,
         })
@@ -454,7 +469,7 @@ pub mod tests {
             .get_agent(Uuid::new_v4(), &messages, None, None)
             .await
             .unwrap();
-        agent.agent.prompt("Hello").await.unwrap();
+        agent.agent.rig().prompt("Hello").await.unwrap();
 
         // Assert
 
@@ -503,7 +518,7 @@ pub mod tests {
             .get_agent(Uuid::new_v4(), &[], Some(element_id), None)
             .await
             .unwrap();
-        agent.agent.prompt("Hello").await.unwrap();
+        agent.agent.rig().prompt("Hello").await.unwrap();
 
         // Assert
 
@@ -556,7 +571,7 @@ pub mod tests {
             .get_agent(Uuid::new_v4(), &messages, None, None)
             .await
             .unwrap();
-        agent.agent.prompt("Hello").await.unwrap();
+        agent.agent.rig().prompt("Hello").await.unwrap();
 
         // Assert
 
@@ -650,7 +665,7 @@ pub mod tests {
             .get_agent(Uuid::new_v4(), &[], None, None)
             .await
             .unwrap();
-        agent.agent.prompt("Hello").await.unwrap();
+        agent.agent.rig().prompt("Hello").await.unwrap();
 
         // Assert
 
@@ -717,7 +732,7 @@ pub mod tests {
             .get_agent(Uuid::new_v4(), &[], Some(element_id), None)
             .await
             .unwrap();
-        agent.agent.prompt("Hello").await.unwrap();
+        agent.agent.rig().prompt("Hello").await.unwrap();
 
         // Assert
 
@@ -754,7 +769,7 @@ pub mod tests {
             .get_agent(Uuid::new_v4(), &[], Some(element_id), None)
             .await
             .unwrap();
-        agent.agent.prompt("Hello").await.unwrap();
+        agent.agent.rig().prompt("Hello").await.unwrap();
 
         system_text.lock().unwrap().clone()
     }

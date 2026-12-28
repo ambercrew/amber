@@ -1,6 +1,7 @@
 pub mod ai_integration_api;
 pub mod ai_state;
 pub mod approval_hook;
+pub mod chat_gpt_state;
 pub mod clients;
 pub mod dto;
 pub mod entities;
@@ -11,3 +12,4 @@ pub mod services;
 pub mod state_cancellation_hook;
 pub mod tools;
 pub mod utils;
+pub mod value_objects;

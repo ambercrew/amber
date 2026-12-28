@@ -40,6 +40,25 @@ pub async fn create_temp_directory() -> PathBuf {
     path
 }
 
+/// A program that runs `script` with `sh`.
+#[cfg(unix)]
+pub async fn create_test_program(script: &str) -> PathBuf {
+    let path = create_temp_directory().await.join("program");
+    // Written by another process: one this process had open for writing can't be run while other tests fork.
+    let status = std::process::Command::new("sh")
+        .args([
+            "-c",
+            "printf '#!/bin/sh\n%s\n' \"$1\" > \"$2\" && chmod +x \"$2\"",
+            "sh",
+            script,
+        ])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    path
+}
+
 /// Best-effort cleanup of a test injector's temp directory; close file-backed pools before dropping it.
 struct TestDirectory(PathBuf);
 
@@ -143,6 +162,39 @@ impl EventManager for RecordingEventManager {
     }
 
     async fn emit_all(&self) {}
+}
+
+/// An API that answers one request with `answer`: its URL, and the request's lowercase headers and its body.
+pub async fn serve_once(
+    content_type: &'static str,
+    answer: String,
+) -> (String, tokio::task::JoinHandle<(String, serde_json::Value)>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let served = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = Vec::new();
+        let (headers, body) = loop {
+            let mut chunk = [0u8; 8192];
+            let length = stream.read(&mut chunk).await.unwrap();
+            request.extend_from_slice(&chunk[..length]);
+            let text = String::from_utf8_lossy(&request);
+            if let Some((headers, body)) = text.split_once("\r\n\r\n")
+                && let Ok(body) = serde_json::from_str(body)
+            {
+                break (headers.to_lowercase(), body);
+            }
+        };
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+            answer.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+        (headers, body)
+    });
+    (url, served)
 }
 
 #[cfg(test)]

@@ -31,6 +31,15 @@ impl ApprovalHook {
             .is_some_and(|validate| validate(arguments).is_ok())
     }
 
+    /// What a call that doesn't run now returns instead: that the user is being asked, or what's wrong with it.
+    pub fn held_back(&self, tool_name: &str, arguments: &Value) -> Option<String> {
+        let validate = self.validators.get(tool_name)?;
+        Some(match validate(arguments) {
+            Ok(()) => approval_result_text(&ToolApproval::pending(Value::Null)),
+            Err(reason) => invalid_call_text(&reason),
+        })
+    }
+
     /// Whether the call went back to the model for its arguments, without running or asking the user.
     pub fn is_invalid(&self, tool_name: &str, arguments: &Value) -> bool {
         self.validators
@@ -41,16 +50,16 @@ impl ApprovalHook {
 
 impl AgentHook for ApprovalHook {
     async fn on_dispatch(&self, _ctx: &HookContext, event: DispatchEvent<'_>) -> DispatchAction {
-        let Some(validate) = event.tool_name().and_then(|name| self.validators.get(name)) else {
-            return DispatchAction::Proceed;
-        };
         let arguments = event
             .tool_args()
             .and_then(|arguments| serde_json::from_str(arguments).ok())
             .unwrap_or_default();
-        DispatchAction::skip(match validate(&arguments) {
-            Ok(()) => approval_result_text(&ToolApproval::pending(Value::Null)),
-            Err(reason) => invalid_call_text(&reason),
-        })
+        match event
+            .tool_name()
+            .and_then(|name| self.held_back(name, &arguments))
+        {
+            Some(text) => DispatchAction::skip(text),
+            None => DispatchAction::Proceed,
+        }
     }
 }

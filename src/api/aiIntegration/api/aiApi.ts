@@ -1,4 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import AiModelDto from "../dto/aiModelDto";
+import LocalAppStatusDto, { LocalApp } from "../dto/localAppStatusDto";
 import AiPromptDto from "../dto/aiPromptDto";
 import AiPromptRequestDto from "../dto/aiPromptRequestDto";
 import ChatDto from "../dto/chatDto";
@@ -91,4 +93,30 @@ export function getRecallFeedback(
 	dto: RecallFeedbackRequestDto,
 ): Promise<RecallFeedbackDto> {
 	return invoke("get_recall_feedback", { dto });
+}
+
+/** Signs in through the browser; resolves once the user is done there. */
+export function signInToChatGpt(): Promise<void> {
+	return invoke("sign_in_to_chat_gpt");
+}
+
+/** Ends a sign-in still waiting for the browser, which then resolves. */
+export function cancelChatGptSignIn(): Promise<void> {
+	return invoke("cancel_chat_gpt_sign_in");
+}
+
+export function signOutOfChatGpt(): Promise<void> {
+	return invoke("sign_out_of_chat_gpt");
+}
+
+export function listChatGptModels(): Promise<AiModelDto[]> {
+	return invoke("list_chat_gpt_models");
+}
+
+export function getLocalAppStatus(app: LocalApp): Promise<LocalAppStatusDto> {
+	return invoke("get_local_app_status", { app });
+}
+
+export function listLocalAppModels(app: LocalApp): Promise<AiModelDto[]> {
+	return invoke("list_local_app_models", { app });
 }

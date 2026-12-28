@@ -22,19 +22,51 @@ const settings: SettingsDto = {
 	aiProviders: {
 		ollama: {
 			modelName: null,
+			isAvailable: true,
 			apiKeyIsSet: false,
+			account: null,
 		},
 		openAI: {
 			modelName: null,
+			isAvailable: true,
 			apiKeyIsSet: false,
+			account: null,
+		},
+		anthropic: {
+			modelName: null,
+			isAvailable: true,
+			apiKeyIsSet: false,
+			account: null,
+		},
+		antigravity: {
+			modelName: null,
+			isAvailable: true,
+			apiKeyIsSet: false,
+			account: null,
 		},
 		openRouter: {
 			modelName: null,
+			isAvailable: true,
 			apiKeyIsSet: false,
+			account: null,
 		},
 		gemini: {
 			modelName: null,
+			isAvailable: true,
 			apiKeyIsSet: false,
+			account: null,
+		},
+		chatGpt: {
+			modelName: null,
+			isAvailable: true,
+			apiKeyIsSet: false,
+			account: null,
+		},
+		claudeCode: {
+			modelName: null,
+			isAvailable: true,
+			apiKeyIsSet: false,
+			account: null,
 		},
 	},
 };

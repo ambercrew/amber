@@ -3,6 +3,7 @@ pub mod default_ai_client_provider;
 pub mod default_ai_prompt_service;
 pub mod default_ai_streamer;
 pub mod default_chat_brancher;
+pub mod default_chat_gpt_authenticator;
 pub mod default_chat_titler;
 pub mod default_document_search_service;
 pub mod default_document_uploader;

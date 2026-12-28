@@ -40,7 +40,7 @@
       <li>Pull out the passages and figures that matter, still linked to where you found them</li>
       <li>Make flashcards by hiding words, writing questions or covering parts of a picture</li>
       <li>Follow one queue, most important first, with reviews timed by FSRS</li>
-      <li>Learn with a generative AI tutor that explains what you read, answers from your library and drafts cards, using Ollama or your own API key</li>
+      <li>Learn with a generative AI tutor that explains what you read, answers from your library and drafts cards, using Ollama, your ChatGPT plan or your own API key</li>
       <li>Sync cards, reviews and due dates both ways with Anki on your computer</li>
     </ul>
     <p>

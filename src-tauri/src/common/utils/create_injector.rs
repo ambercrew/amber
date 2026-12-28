@@ -5,6 +5,12 @@ use tauri::Url;
 use tokio::sync::Mutex;
 
 use crate::ai_integration::ai_state::AiState;
+use crate::ai_integration::chat_gpt_state::ChatGptState;
+use crate::ai_integration::clients::chat_gpt_auth_client::ChatGptAuthClient;
+use crate::ai_integration::clients::local_apps::locator::LocalAppLocator;
+use crate::ai_integration::services::chat_gpt_authenticator::ChatGptAuthenticator;
+use crate::ai_integration::services::implementations::default_chat_gpt_authenticator::DefaultChatGptAuthenticator;
+use crate::infrastructure::clients::http_chat_gpt_auth_client::HttpChatGptAuthClient;
 use crate::ai_integration::repositories::ai_prompt_repository::AiPromptRepository;
 use crate::ai_integration::repositories::ai_repository::AiRepository;
 use crate::ai_integration::services::ai_prompt_service::AiPromptService;
@@ -599,6 +605,14 @@ pub async fn create_injector<R: tauri::Runtime>(
     // AI
 
     injector.register_singleton(Arc::new(AiState::default()));
+    injector.register_singleton(Arc::new(ChatGptState::default()));
+    injector.register_singleton(Arc::new(LocalAppLocator::default()));
+    register_scope!(injector, dyn ChatGptAuthClient, HttpChatGptAuthClient);
+    register_scope!(
+        injector,
+        dyn ChatGptAuthenticator,
+        DefaultChatGptAuthenticator
+    );
     register_scope!(injector, dyn AiRepository, SqliteAiRepository);
     register_scope!(
         injector,

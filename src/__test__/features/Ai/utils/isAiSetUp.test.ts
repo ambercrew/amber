@@ -14,6 +14,29 @@ function settings(
 
 describe("isAiSetUp", () => {
 	it.each([
+		["signed in", { email: null }, true],
+		["signed out", null, false],
+	])(
+		"Should need an account for ChatGPT when %s",
+		(_state, account, expected) => {
+			// Arrange
+
+			const chatGpt = { modelName: "gpt", apiKeyIsSet: false, account };
+
+			// Act
+
+			const actual = isAiSetUp({
+				aiProvider: "chatGpt",
+				aiProviders: { chatGpt },
+			} as unknown as SettingsDto);
+
+			// Assert
+
+			expect(actual).toBe(expected);
+		},
+	);
+
+	it.each([
 		["ollama", "gemma4", false, true],
 		["ollama", null, false, false],
 		["openAI", "gpt", true, true],

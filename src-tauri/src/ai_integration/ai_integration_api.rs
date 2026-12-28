@@ -5,10 +5,15 @@ use crate::recall::value_objects::recall_feedback::RecallFeedback;
 use crate::{
     ai_integration::{
         ai_state::AiState,
+        chat_gpt_state::ChatGptState,
+        clients::{
+            antigravity, claude_code,
+            local_apps::{error::LocalAppError, local_app::LocalApp, locator::LocalAppLocator},
+        },
         dto::{
             ai_prompt_request_dto::AiPromptRequestDto, ai_prompt_response_dto::AiPromptResponseDto,
-            chat_response_dto::ChatResponseDto, message_response_dto::MessageResponseDto,
-            recall_coach_dto::RecallFeedbackRequestDto,
+            chat_response_dto::ChatResponseDto, local_app_status_dto::LocalAppStatusDto,
+            message_response_dto::MessageResponseDto, recall_coach_dto::RecallFeedbackRequestDto,
             resolve_tool_approval_request_dto::ResolveToolApprovalRequestDto,
             stream_ai_request_dto::StreamAiRequestDto,
         },
@@ -20,18 +25,21 @@ use crate::{
             ai_prompt_service::AiPromptService,
             ai_streamer::{AiStreamer, StreamLlmResponseEvent},
             chat_brancher::ChatBrancher,
+            chat_gpt_authenticator::ChatGptAuthenticator,
             chat_titler::ChatTitler,
             document_uploader::{DocumentUploader, UploadOutcome},
             recall_coach::RecallCoach,
             tool_approval_resolver::ToolApprovalResolver,
         },
         tools::app_tools::ToolCallDescription,
+        value_objects::ai_model::AiModel,
     },
     common::api_error::ApiError,
     infrastructure::extensions::unit_of_work::UnitOfWorkExt,
 };
 use injector::injector::Injector;
 use tauri::{State, ipc::Channel};
+use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
 
 use crate::infrastructure::extensions::write_scope::WriteScopeExt;
@@ -303,4 +311,79 @@ pub async fn get_recall_feedback(
             .await?
     };
     Ok(job.run().await?)
+}
+
+#[tauri::command]
+pub async fn sign_in_to_chat_gpt<R: tauri::Runtime>(
+    app_handle: tauri::AppHandle<R>,
+    injector: State<'_, Arc<Injector>>,
+) -> Result<(), ApiError> {
+    let scope = injector.start_scope();
+    scope
+        .resolve::<dyn ChatGptAuthenticator>()
+        .await
+        .sign_in(&|url| Ok(app_handle.opener().open_url(url, None::<&str>)?))
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn sign_out_of_chat_gpt(injector: State<'_, Arc<Injector>>) -> Result<(), ApiError> {
+    let scope = injector.start_scope();
+    scope
+        .resolve::<dyn ChatGptAuthenticator>()
+        .await
+        .sign_out()
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_chat_gpt_models(
+    injector: State<'_, Arc<Injector>>,
+) -> Result<Vec<AiModel>, ApiError> {
+    let scope = injector.start_scope();
+    let models = scope
+        .resolve::<dyn ChatGptAuthenticator>()
+        .await
+        .list_models()
+        .await?;
+    Ok(models)
+}
+
+#[tauri::command]
+pub async fn cancel_chat_gpt_sign_in(injector: State<'_, Arc<Injector>>) -> Result<(), ApiError> {
+    let scope = injector.start_scope();
+    scope.resolve::<ChatGptState>().await.cancel_sign_in();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_local_app_status(
+    injector: State<'_, Arc<Injector>>,
+    app: LocalApp,
+) -> Result<LocalAppStatusDto, ApiError> {
+    let scope = injector.start_scope();
+    let locator = scope.resolve::<LocalAppLocator>().await;
+    let program = match locator.find_again(app).await {
+        Err(LocalAppError::NotInstalled(_)) => return Ok(LocalAppStatusDto::default()),
+        program => program?,
+    };
+    Ok(match app {
+        LocalApp::ClaudeCode => claude_code::status::status(&program).await?,
+        LocalApp::Antigravity => antigravity::models::status(&program).await?,
+    })
+}
+
+#[tauri::command]
+pub async fn list_local_app_models(
+    injector: State<'_, Arc<Injector>>,
+    app: LocalApp,
+) -> Result<Vec<AiModel>, ApiError> {
+    let scope = injector.start_scope();
+    let program = scope.resolve::<LocalAppLocator>().await.get(app).await?;
+    Ok(match app {
+        LocalApp::ClaudeCode => claude_code::models::list_models(&program).await?,
+        LocalApp::Antigravity => antigravity::models::list_models(&program).await?,
+    })
 }
