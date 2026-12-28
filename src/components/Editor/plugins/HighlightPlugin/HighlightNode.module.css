@@ -13,12 +13,4 @@ mark.highlight {
 		) !important;
 		background-color: transparent !important;
 	}
-
-	& code {
-		/* Making inline code stand out from the rest of highlights. */
-		background-color: light-dark(
-			rgba(0, 0, 0, 0.17),
-			rgba(0, 0, 0, 0.3)
-		) !important;
-	}
 }

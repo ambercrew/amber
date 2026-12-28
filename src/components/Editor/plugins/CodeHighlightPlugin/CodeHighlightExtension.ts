@@ -38,7 +38,7 @@ import {
 	TextNode,
 } from "lexical";
 import { ClozeHiddenNode } from "../ClozePlugin/ClozeHiddenNode";
-import { loadLanguageOnce, loadThemeOnce } from "./codeLoads";
+import { codeThemeFor, loadLanguageOnce, loadThemeOnce } from "./codeLoads";
 import { trackCodeNearView } from "./trackCodeNearView";
 
 // Upstream's Shiki highlighter swaps a code block's children for flat tokens,
@@ -398,7 +398,7 @@ export const CodeHighlightExtension = defineExtension({
 		/** Whether to leave code far from the view plain until it's scrolled near, as highlighting it all is slow. */
 		lazy: boolean;
 	}>({
-		theme: "gruvbox-light-soft",
+		theme: codeThemeFor("light"),
 		disabled: false,
 		lazy: false,
 	}),

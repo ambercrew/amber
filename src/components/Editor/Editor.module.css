@@ -37,11 +37,6 @@
 	padding: var(--mantine-spacing-xs);
 }
 
-/* Inline code, i.e. any <code> outside another; the reset below still wins inside blocks. */
-.typography :not(code) > code {
-	padding: calc(var(--mantine-spacing-xs) / 2);
-}
-
 .typography code code,
 .typography code .inline-code {
 	background-color: transparent !important;

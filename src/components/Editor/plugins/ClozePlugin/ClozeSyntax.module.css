@@ -25,13 +25,21 @@
 	font-weight: 700;
 }
 
-/* Inline code, an equation or a link in a cloze keeps its shape but takes the cloze's colour and tint, so the
-   cloze reads as one; inline code paints its own box with --code-bg (Editor.module.css). */
+/* Inline code, an equation or a link in a cloze takes the cloze's colour and tint, so the cloze reads as one. */
 [data-in-cloze] {
 	--code-bg: var(--cloze-bg);
-	background-color: var(--code-bg);
+	background-color: var(--cloze-bg);
 	color: var(--cloze-color);
 	font-weight: 700;
+}
+
+/* Inline code is the cloze's text in another font, as a box of its own size would leave gaps in the tint. */
+code[data-in-cloze] {
+	padding: 0;
+	border-radius: 0;
+	color: var(--cloze-color);
+	font-size: inherit;
+	line-height: inherit;
 }
 
 .cloze-open {
