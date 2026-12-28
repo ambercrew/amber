@@ -36,6 +36,7 @@ The Browser and `QueryBuilderModal` share the results table, its toolbar, `useEl
 - A blank filter is left out of the search and of a scope (`isBlankFilter`, `ElementFilter::is_blank`; keep them in step), so adding one neither empties the table nor searches again. A chip closed without a value is removed.
 - The Content filter matches stored text as the global search does. Folders and PDFs have none, so "does not contain" leaves them out too.
 - A new filter field or operator is skipped by older builds (`SavedQueryFilterRow::into_filter`), so a synced query matches more there.
+- **Reviewed** (`reviewedDate`) matches any day an element was reviewed, from the review logs, and Last reviewed only the latest. It counts the same logs as the home page's heatmap, whose days open the Browser with it. The heatmap's upcoming days open it with Due and the Active status, as the forecast counts no suspended elements. Logs outlive a deleted element, with no id, so a day can list fewer elements than it had reviews.
 - A finished element has no due date in a search (`DUE_EXPR`), as it's never due again.
 - `ElementSelect` shows where each element is, as several can share a name, and sorts by `nameMatch` (only for pickers, never a column), so its limit doesn't cut an exact match.
 

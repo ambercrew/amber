@@ -1,9 +1,10 @@
 import { Heatmap } from "@mantine/charts";
-import { Stack } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import dayjs from "dayjs";
 import { formatDate } from "../../../utils/formatDate";
-import { ComponentProps } from "react";
+import { ComponentProps, useState } from "react";
+import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import {
 	DailyActivityDto,
 	DailyForecastDto,
@@ -31,34 +32,67 @@ const FORECAST_COLORS = shadesOf("var(--mantine-color-dimmed)");
 
 const HEATMAP_GAP = 3;
 
+const TODAY_OUTLINE = {
+	stroke: "var(--mantine-color-text)",
+	strokeWidth: 1.5,
+};
+
 /** Below this the squares get too small to hover, so the heatmap wraps instead. */
 const MIN_HEATMAP_RECT_SIZE = 8;
 
-/** This year's daily reviews, with future days shaded by reviews due; wraps
+/** Fixed to the window, as a tooltip past its edge would otherwise make the page scroll for a moment. */
+const TOOLTIP_PROPS = { style: { position: "fixed" } } as const;
+
+const TAPPED_OUTLINE = { ...TODAY_OUTLINE, strokeWidth: 3 };
+
+/** A year's daily reviews, with future days shaded by reviews due; wraps
  * into rows of whole months when the squares would get too small. */
 export default function ActivityHeatmap({
+	year,
 	dailyActivity,
 	dailyForecast,
+	onOpenReviewed,
+	onOpenDue,
 }: {
+	year: number;
 	dailyActivity: DailyActivityDto[];
 	dailyForecast: DailyForecastDto[];
+	/** Called with the `YYYY-MM-DD` of a day with reviews. */
+	onOpenReviewed: (date: string) => void;
+	/** Called with the `YYYY-MM-DD` of a day with reviews due. */
+	onOpenDue: (date: string) => void;
 }) {
+	const coarsePointer = useIsCoarsePointer();
+	const [tappedDate, setTappedDate] = useState<string | null>(null);
 	const { ref, width } = useElementSize();
 	const { rows, rectSize } = heatmapYearLayout(
-		dayjs().year(),
+		year,
 		width,
 		HEATMAP_GAP,
 		MIN_HEATMAP_RECT_SIZE,
 	);
+	// Shades compare the days of this year only, so a busier one doesn't pale it.
+	const isShown = ({ date }: { date: string }) => date.startsWith(`${year}-`);
 	const data = Object.fromEntries(
-		dailyActivity.map(day => [day.date, day.reviews]),
+		dailyActivity.filter(isShown).map(day => [day.date, day.reviews]),
 	);
 	const activityByDate = new Map(dailyActivity.map(day => [day.date, day]));
 	const forecastByDate = new Map(
-		dailyForecast.map(day => [day.date, day.reviews]),
+		dailyForecast.filter(isShown).map(day => [day.date, day.reviews]),
 	);
+	const today = dayjs().format("YYYY-MM-DD");
 	const maxActivity = Math.max(0, ...Object.values(data));
 	const maxForecast = Math.max(0, ...forecastByDate.values());
+
+	const dayLabel = (date: string) =>
+		dayjs(date).isAfter(dayjs(), "day")
+			? forecastLabel(date, forecastByDate.get(date))
+			: activityLabel(date, activityByDate.get(date));
+	const canOpen = (date: string) => date in data || forecastByDate.has(date);
+	const openDay = (date: string) =>
+		date in data ? onOpenReviewed(date) : onOpenDue(date);
+	const shownTappedDate =
+		tappedDate && isShown({ date: tappedDate }) ? tappedDate : null;
 
 	return (
 		<Stack ref={ref} gap="xs" style={{ overflowX: "auto" }}>
@@ -78,10 +112,21 @@ export default function ActivityHeatmap({
 						withOutsideDates={false}
 						withMonthLabels
 						withWeekdayLabels
-						withTooltip
+						withTooltip={!coarsePointer}
+						tooltipProps={TOOLTIP_PROPS}
 						getRectProps={({ date }) => {
+							const props: ComponentProps<"rect"> = {
+								...(date === today && TODAY_OUTLINE),
+								...(date === shownTappedDate && TAPPED_OUTLINE),
+							};
+							if (coarsePointer)
+								props.onClick = () => setTappedDate(date);
+							else if (canOpen(date)) {
+								props.cursor = "pointer";
+								props.onClick = () => openDay(date);
+							}
 							const due = forecastByDate.get(date);
-							if (!due || date in data) return {};
+							if (!due || date in data) return props;
 							const level = heatmapLevel(
 								due,
 								maxForecast,
@@ -89,17 +134,35 @@ export default function ActivityHeatmap({
 							);
 							// Clearing data-empty lets the fill win over the empty-day style.
 							return {
+								...props,
 								fill: FORECAST_COLORS[level],
 								"data-empty": undefined,
 							} as ComponentProps<"rect">;
 						}}
-						getTooltipLabel={({ date }) =>
-							dayjs(date).isAfter(dayjs(), "day")
-								? forecastLabel(date, forecastByDate.get(date))
-								: activityLabel(date, activityByDate.get(date))
-						}
+						getTooltipLabel={({ date }) => dayLabel(date)}
 					/>
 				))}
+			{/* Touch has no hover for a tooltip, and the squares are too small to be buttons. */}
+			{coarsePointer && (
+				<Group justify="space-between" wrap="nowrap" gap="xs">
+					<Text size="xs" c="dimmed">
+						{shownTappedDate
+							? dayLabel(shownTappedDate)
+							: "Tap a day to see its reviews."}
+					</Text>
+					{/* Always there, so the page doesn't move when a day is tapped. */}
+					<Button
+						variant="default"
+						size="compact-sm"
+						style={{ flexShrink: 0 }}
+						disabled={!shownTappedDate || !canOpen(shownTappedDate)}
+						onClick={() =>
+							shownTappedDate && openDay(shownTappedDate)
+						}>
+						Show
+					</Button>
+				</Group>
+			)}
 		</Stack>
 	);
 }

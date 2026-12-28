@@ -9,6 +9,7 @@ const todayOption = { value: "today", label: "today" };
 const operatorOptions = [
 	{ value: "withinDays", label: "within" },
 	{ value: "moreThanDaysAgo", label: "more than" },
+	{ value: "on", label: "on" },
 	{ value: "before", label: "before" },
 	{ value: "after", label: "after" },
 	{ value: "between", label: "between" },
@@ -81,7 +82,9 @@ export default function DateFilterEditor({
 					onChange={days => onChange({ ...filter, days })}
 				/>
 			)}
-			{(filter.operator === "before" || filter.operator === "after") && (
+			{(filter.operator === "on" ||
+				filter.operator === "before" ||
+				filter.operator === "after") && (
 				<DateInput
 					label="Date"
 					data-autofocus

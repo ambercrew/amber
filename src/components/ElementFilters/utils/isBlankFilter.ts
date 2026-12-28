@@ -23,7 +23,8 @@ export function isBlankFilter(filter: ElementFilter): boolean {
 		case "createdDate":
 		case "modifiedDate":
 		case "lastReviewedDate":
-			if (filter.operator === "before" || filter.operator === "after")
+		case "reviewedDate":
+			if (["on", "before", "after"].includes(filter.operator))
 				return !filter.from;
 			return (
 				filter.operator === "between" && (!filter.from || !filter.to)

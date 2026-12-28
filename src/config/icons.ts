@@ -27,10 +27,12 @@ import {
 	BracketsSquareIcon,
 	BugIcon,
 	CalendarBlankIcon,
+	CalendarCheckIcon,
 	CalendarDotsIcon,
 	CalendarIcon,
 	CardsIcon,
 	CaretDownIcon,
+	CaretLeftIcon,
 	CaretRightIcon,
 	CaretUpDownIcon,
 	CaretUpIcon,
@@ -165,6 +167,7 @@ export const ContentPropertyIcon = TextAlignLeftIcon;
 export const TagsPropertyIcon = TagIcon;
 export const CreatedPropertyIcon = ClockCounterClockwiseIcon;
 export const ModifiedPropertyIcon = PencilLineIcon;
+export const ReviewedPropertyIcon = CalendarCheckIcon;
 export const LastReviewedPropertyIcon = ClockUserIcon;
 export const LapsesPropertyIcon = LinkBreakIcon;
 export const ElementTypePropertyIcon = StackIcon;
@@ -245,6 +248,8 @@ export const MoveUpIcon = CaretUpIcon;
 export const MoveDownIcon = CaretDownIcon;
 export const PreviousMatchIcon = CaretUpIcon;
 export const NextMatchIcon = CaretDownIcon;
+export const PreviousYearIcon = CaretLeftIcon;
+export const NextYearIcon = CaretRightIcon;
 export const SortableIcon = CaretUpDownIcon;
 export const SortAscendingIcon = CaretUpIcon;
 export const SortDescendingIcon = CaretDownIcon;

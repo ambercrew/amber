@@ -50,7 +50,7 @@ describe("FolderView", () => {
 		expect(screen.queryByText(/to get started/)).not.toBeInTheDocument();
 	});
 
-	it("Should point to the sidebar when the collection has elements", () => {
+	it("Should show no description when the collection has elements", () => {
 		// Arrange & Act
 
 		renderHome([TREE_NODE]);
@@ -58,6 +58,6 @@ describe("FolderView", () => {
 		// Assert
 
 		expect(screen.queryByText(/to get started/)).not.toBeInTheDocument();
-		expect(screen.getByText(/from the sidebar/)).toBeInTheDocument();
+		expect(screen.queryByText(/your collection/)).not.toBeInTheDocument();
 	});
 });

@@ -564,6 +564,13 @@ fn push_filter_clause(
             from,
             to,
         ),
+        ElementFilter::ReviewedDate {
+            operator,
+            days,
+            from,
+            to,
+            ..
+        } => push_reviewed_date_clause(query_builder, operator, days, from, to),
         ElementFilter::Lapses {
             operator, min, max, ..
         } => {
@@ -760,6 +767,16 @@ fn push_date_clause(
                 query_builder.push("1 = 1");
             }
         },
+        DateFilterOperator::On => match from {
+            Some(from) => {
+                query_builder.push(format!("{} = date(", local_date(column_expr)));
+                query_builder.push_bind(from.clone());
+                query_builder.push(")");
+            }
+            None => {
+                query_builder.push("1 = 1");
+            }
+        },
         DateFilterOperator::Before => match from {
             Some(from) => {
                 query_builder.push(format!("{} < date(", local_date(column_expr)));
@@ -793,6 +810,49 @@ fn push_date_clause(
             }
         },
     }
+}
+
+/// Matches the logs the home page's heatmap counts, so a day lists what it shows. A deleted element's logs
+/// stay without its id, which would make `NOT IN` match nothing.
+fn push_reviewed_date_clause(
+    query_builder: &mut QueryBuilder<Sqlite>,
+    operator: &DateFilterOperator,
+    days: &Option<i64>,
+    from: &Option<String>,
+    to: &Option<String>,
+) {
+    let never = matches!(operator, DateFilterOperator::Never);
+    if never {
+        query_builder.push("m.element_type != 'folder' AND m.element_id NOT IN (");
+    } else {
+        query_builder.push("m.element_id IN (");
+    }
+    for (index, logs) in [
+        "SELECT card_id FROM card_review_logs WHERE card_id IS NOT NULL",
+        "SELECT element_id FROM learning_asset_review_logs WHERE element_id IS NOT NULL
+            AND (action = 'next' OR duration_ms IS NOT NULL)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if index > 0 {
+            query_builder.push(" UNION ALL ");
+        }
+        query_builder.push(logs);
+        if !never {
+            query_builder.push(" AND ");
+            push_date_clause(
+                query_builder,
+                "reviewed_at",
+                DateDirection::Past,
+                operator,
+                days,
+                from,
+                to,
+            );
+        }
+    }
+    query_builder.push(")");
 }
 
 fn push_select_clause(
@@ -899,9 +959,11 @@ mod tests {
     use crate::elements::value_objects::reading_position::ReadingPosition;
     use crate::infrastructure::repositories::sqlite::sqlite_bibliographical_source_repository::SqliteBibliographicalSourceRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_card_repository::SqliteCardRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_card_review_log_repository::SqliteCardReviewLogRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_card_review_repository::SqliteCardReviewRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_folder_repository::SqliteFolderRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_repository::SqliteLearningAssetRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_review_log_repository::SqliteLearningAssetReviewLogRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_review_repository::SqliteLearningAssetReviewRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_study_profile_repository::SqliteStudyProfileRepository;
@@ -910,14 +972,20 @@ mod tests {
         DateFilterOperator, DescendantFilterOperator, ElementNodeType, TagsFilterOperator,
     };
     use crate::study::entities::card_review::CardReview;
+    use crate::study::entities::card_review_log::CardReviewLog;
     use crate::study::entities::learning_asset_review::LearningAssetReview;
+    use crate::study::entities::learning_asset_review_log::LearningAssetReviewLog;
     use crate::study::entities::study_profile::StudyProfile;
+    use crate::study::repositories::card_review_log_repository::CardReviewLogRepository;
     use crate::study::repositories::card_review_repository::CardReviewRepository;
+    use crate::study::repositories::learning_asset_review_log_repository::LearningAssetReviewLogRepository;
     use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
     use crate::study::repositories::study_profile_repository::StudyProfileRepository;
-    use crate::study::utils::day_boundary::start_of_today_utc;
+    use crate::study::utils::day_boundary::{local_date as local_date_of, start_of_today_utc};
     use crate::study::value_objects::card_state::CardState;
     use crate::study::value_objects::element_status::ElementStatus;
+    use crate::study::value_objects::learning_asset_action::LearningAssetAction;
+    use crate::study::value_objects::rating::Rating;
     use crate::test_utils::create_test_injector;
     use crate::trash::repositories::trash_repository::TrashRepository;
     use chrono::Duration;
@@ -942,8 +1010,18 @@ mod tests {
         );
         register_scope!(
             injector,
+            dyn CardReviewLogRepository,
+            SqliteCardReviewLogRepository
+        );
+        register_scope!(
+            injector,
             dyn LearningAssetReviewRepository,
             SqliteLearningAssetReviewRepository
+        );
+        register_scope!(
+            injector,
+            dyn LearningAssetReviewLogRepository,
+            SqliteLearningAssetReviewLogRepository
         );
         register_scope!(injector, dyn TrashRepository, SqliteTrashRepository);
         register_scope!(
@@ -3473,6 +3551,159 @@ mod tests {
 
         assert_eq!(vec!["New"], names(&never));
         assert_eq!(vec!["Reviewed"], names(&today));
+    }
+
+    #[tokio::test]
+    async fn search_reviewed_filter_returns_live_elements_reviewed_on_the_day() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        let card_repository = scope.resolve::<dyn CardRepository>().await;
+        let meta_repository = scope.resolve::<dyn MetaRepository>().await;
+        let trash_repository = scope.resolve::<dyn TrashRepository>().await;
+        let log_repository = scope.resolve::<dyn CardReviewLogRepository>().await;
+        let priorities = ascending_priorities(5);
+        let day = Utc::now() - Duration::days(10);
+        let reviewed_on = local_date_of(day);
+        let mut ids = Vec::new();
+        for (name, priority, reviews) in [
+            ("Reviewed since", &priorities[0], vec![day, Utc::now()]),
+            ("Another day", &priorities[1], vec![Utc::now()]),
+            ("Trashed", &priorities[2], vec![day]),
+            ("Deleted", &priorities[3], vec![day]),
+            ("New", &priorities[4], vec![]),
+        ] {
+            let card = make_card(name, priority.clone());
+            let id = card.meta.element_id;
+            ids.push(id);
+            card_repository.create(card).await.unwrap();
+            for reviewed_at in reviews {
+                log_repository
+                    .create(&CardReviewLog {
+                        id: Uuid::new_v4(),
+                        card_id: Some(id.id()),
+                        reviewed_at,
+                        rating: Rating::Good,
+                        duration_ms: None,
+                    })
+                    .await
+                    .unwrap();
+            }
+        }
+        trash_repository.trash(ids[2], Utc::now()).await.unwrap();
+        meta_repository.delete(ids[3]).await.unwrap();
+        let filter = |operator, from| {
+            [ElementFilter::ReviewedDate {
+                id: Uuid::new_v4(),
+                operator,
+                days: None,
+                from,
+                to: None,
+            }]
+        };
+
+        // Act
+
+        let on_day = search_repository
+            .search(
+                &filter(DateFilterOperator::On, Some(reviewed_on.to_string())),
+                SearchSort::default(),
+                None,
+            )
+            .await
+            .unwrap();
+        let never = search_repository
+            .search(
+                &filter(DateFilterOperator::Never, None),
+                SearchSort::default(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["Reviewed since"], names(&on_day));
+        assert_eq!(vec!["New"], names(&never));
+    }
+
+    #[tokio::test]
+    async fn search_reviewed_filter_returns_learning_assets_reviewed_on_the_day() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let search_repository = scope.resolve::<dyn SearchRepository>().await;
+        let learning_asset_repository = scope.resolve::<dyn LearningAssetRepository>().await;
+        let log_repository = scope
+            .resolve::<dyn LearningAssetReviewLogRepository>()
+            .await;
+        let priorities = ascending_priorities(4);
+        let day = Utc::now() - Duration::days(10);
+        for (name, priority, reviewed_at, action, duration_ms) in [
+            ("Next", &priorities[0], day, LearningAssetAction::Next, None),
+            (
+                "Finished in a session",
+                &priorities[1],
+                day,
+                LearningAssetAction::Finish,
+                Some(1_000),
+            ),
+            (
+                "Finished outside one",
+                &priorities[2],
+                day,
+                LearningAssetAction::Finish,
+                None,
+            ),
+            (
+                "Another day",
+                &priorities[3],
+                Utc::now(),
+                LearningAssetAction::Next,
+                None,
+            ),
+        ] {
+            let learning_asset = make_learning_asset(name, priority.clone());
+            let id = learning_asset.meta.element_id.id();
+            learning_asset_repository
+                .create(learning_asset, LearningAssetContent::Extracted(Vec::new()))
+                .await
+                .unwrap();
+            log_repository
+                .create(&LearningAssetReviewLog {
+                    id: Uuid::new_v4(),
+                    element_id: Some(id),
+                    reviewed_at,
+                    action,
+                    duration_ms,
+                })
+                .await
+                .unwrap();
+        }
+
+        // Act
+
+        let actual = search_repository
+            .search(
+                &[ElementFilter::ReviewedDate {
+                    id: Uuid::new_v4(),
+                    operator: DateFilterOperator::On,
+                    days: None,
+                    from: Some(local_date_of(day).to_string()),
+                    to: None,
+                }],
+                SearchSort::default(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(vec!["Finished in a session", "Next"], names(&actual));
     }
 
     #[tokio::test]

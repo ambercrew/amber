@@ -90,7 +90,11 @@ function describeDate(filter: DateFilter): FilterDisplay {
 	if (filter.operator === "withinDays") {
 		return { operatorLabel: "within", valueLabel: `${filter.days ?? 0}d` };
 	}
-	if (filter.operator === "before" || filter.operator === "after") {
+	if (
+		filter.operator === "on" ||
+		filter.operator === "before" ||
+		filter.operator === "after"
+	) {
 		return {
 			operatorLabel: filter.operator,
 			valueLabel: dateLabel(filter.from),
@@ -145,6 +149,7 @@ export function describeFilter(
 		case "createdDate":
 		case "modifiedDate":
 		case "lastReviewedDate":
+		case "reviewedDate":
 			return describeDate(filter);
 		case "bibliographicalSource": {
 			const names = sources

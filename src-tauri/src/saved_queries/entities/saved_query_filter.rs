@@ -62,6 +62,14 @@ pub enum ElementFilter {
         from: Option<String>,
         to: Option<String>,
     },
+    /// Reviewed on a day that matches, whatever came after, unlike `LastReviewedDate`.
+    ReviewedDate {
+        id: Uuid,
+        operator: DateFilterOperator,
+        days: Option<i64>,
+        from: Option<String>,
+        to: Option<String>,
+    },
     BibliographicalSource {
         id: Uuid,
         operator: SelectFilterOperator,
@@ -130,11 +138,16 @@ impl ElementFilter {
             }
             | Self::LastReviewedDate {
                 operator, from, to, ..
+            }
+            | Self::ReviewedDate {
+                operator, from, to, ..
             } => {
                 let missing =
                     |date: &Option<String>| date.as_deref().unwrap_or_default().is_empty();
                 match operator {
-                    DateFilterOperator::Before | DateFilterOperator::After => missing(from),
+                    DateFilterOperator::On
+                    | DateFilterOperator::Before
+                    | DateFilterOperator::After => missing(from),
                     DateFilterOperator::Between => missing(from) || missing(to),
                     _ => false,
                 }
@@ -180,6 +193,8 @@ pub enum DateFilterOperator {
     TodayOrOverdue,
     WithinDays,
     MoreThanDaysAgo,
+    /// On the day `from`.
+    On,
     Before,
     After,
     Between,

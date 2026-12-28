@@ -102,6 +102,8 @@ export interface NarrowTableLayout {
 }
 
 interface SearchResultsTableProps {
+	/** Shown in place of the table without results. */
+	emptyMessage?: string;
 	/** Already sorted by `sort`, which the backend applies. */
 	results: SearchElementResultDto[];
 	sort: SearchSortDto;
@@ -145,6 +147,7 @@ export default function SearchResultsTable({
 	maxHeight,
 	viewportRef,
 	selection,
+	emptyMessage = "No elements match the current filters.",
 }: SearchResultsTableProps) {
 	const selectedIds = selection?.selectedIds ?? NO_SELECTION;
 	// By key, as sorting or searching again moves the row.
@@ -156,7 +159,7 @@ export default function SearchResultsTable({
 	if (results.length === 0) {
 		return (
 			<Text c="dimmed" size="sm" ta="center" py="md">
-				No elements match the current filters.
+				{emptyMessage}
 			</Text>
 		);
 	}

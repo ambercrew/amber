@@ -36,6 +36,7 @@ export default function FilterEditor({
 		case "createdDate":
 		case "modifiedDate":
 		case "lastReviewedDate":
+		case "reviewedDate":
 			return <DateFilterEditor filter={filter} onChange={onChange} />;
 		case "bibliographicalSource":
 			return (

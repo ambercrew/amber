@@ -59,9 +59,8 @@ impl StatisticsRepository for SqliteStatisticsRepository {
         })
     }
 
-    async fn get_daily_activity_since(
+    async fn get_daily_activity(
         &self,
-        since: DateTime<Utc>,
         max_review_duration_ms: u64,
     ) -> Result<Vec<DailyActivity>, RepositoryError> {
         let mut tx = self.tx.lock().await;
@@ -73,18 +72,15 @@ impl StatisticsRepository for SqliteStatisticsRepository {
             r#"SELECT
                 date(reviewed_at, 'localtime') AS "date!: NaiveDate",
                 COUNT(*) AS "reviews!: i64",
-                SUM(MIN(MAX(COALESCE(duration_ms, 0), 0), $2)) AS "duration_ms!: i64"
+                SUM(MIN(MAX(COALESCE(duration_ms, 0), 0), $1)) AS "duration_ms!: i64"
             FROM (
                 SELECT reviewed_at, duration_ms FROM card_review_logs
-                WHERE reviewed_at >= datetime($1)
                 UNION ALL
                 SELECT reviewed_at, duration_ms FROM learning_asset_review_logs
-                WHERE reviewed_at >= datetime($1)
-                    AND (action = 'next' OR duration_ms IS NOT NULL)
+                WHERE action = 'next' OR duration_ms IS NOT NULL
             )
             GROUP BY 1
             ORDER BY 1"#,
-            since,
             max_review_duration_ms
         )
         .fetch_all(&mut *tx)
@@ -179,6 +175,7 @@ mod tests {
                 card_review_repository::CardReviewRepository,
                 learning_asset_review_log_repository::LearningAssetReviewLogRepository,
             },
+            utils::day_boundary::local_date,
             value_objects::{
                 card_state::CardState, learning_asset_action::LearningAssetAction, rating::Rating,
             },
@@ -355,7 +352,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_daily_activity_since_older_and_newer_logs_returns_only_newer() {
+    async fn get_daily_activity_reviews_on_several_days_returns_each_day_oldest_first() {
         // Arrange
 
         let injector = initialize_test_injector().await;
@@ -366,7 +363,7 @@ mod tests {
         let card_id = Uuid::new_v4();
         card_repo.create(card(card_id)).await.unwrap();
         let now = Utc::now();
-        for (reviewed_at, duration_ms) in [(now - Duration::days(10), 1_000), (now, 2_000)] {
+        for (reviewed_at, duration_ms) in [(now, 2_000), (now - Duration::days(800), 1_000)] {
             log_repo
                 .create(&CardReviewLog {
                     id: Uuid::new_v4(),
@@ -381,25 +378,29 @@ mod tests {
 
         // Act
 
-        let actual = repo
-            .get_daily_activity_since(now - Duration::days(1), MAX_DURATION_MS)
-            .await
-            .unwrap();
+        let actual = repo.get_daily_activity(MAX_DURATION_MS).await.unwrap();
 
         // Assert
 
         assert_eq!(
-            vec![DailyActivity {
-                date: now.with_timezone(&Local).date_naive(),
-                reviews: 1,
-                duration_ms: 2_000,
-            }],
+            vec![
+                DailyActivity {
+                    date: local_date(now - Duration::days(800)),
+                    reviews: 1,
+                    duration_ms: 1_000,
+                },
+                DailyActivity {
+                    date: local_date(now),
+                    reviews: 1,
+                    duration_ms: 2_000,
+                },
+            ],
             actual
         );
     }
 
     #[tokio::test]
-    async fn get_daily_activity_since_review_longer_than_cap_counts_capped_duration() {
+    async fn get_daily_activity_review_longer_than_cap_counts_capped_duration() {
         // Arrange
 
         let injector = initialize_test_injector().await;
@@ -424,10 +425,7 @@ mod tests {
 
         // Act
 
-        let actual = repo
-            .get_daily_activity_since(Utc::now() - Duration::days(1), MAX_DURATION_MS)
-            .await
-            .unwrap();
+        let actual = repo.get_daily_activity(MAX_DURATION_MS).await.unwrap();
 
         // Assert
 
@@ -437,7 +435,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn get_daily_activity_since_finish_without_duration_excludes_it() {
+    async fn get_daily_activity_finish_without_duration_excludes_it() {
         // Arrange
 
         let injector = initialize_test_injector().await;
@@ -480,10 +478,7 @@ mod tests {
 
         // Act
 
-        let actual = repo
-            .get_daily_activity_since(Utc::now() - Duration::days(1), MAX_DURATION_MS)
-            .await
-            .unwrap();
+        let actual = repo.get_daily_activity(MAX_DURATION_MS).await.unwrap();
 
         // Assert
 

@@ -52,6 +52,15 @@ const elementsBrowserSlice = createSlice({
 			state.filters = action.payload;
 			state.selectedIds = [];
 		},
+		/** Starts over with `filters`, keeping how the results are sorted and shown. */
+		browserOpenedWith: (state, action: PayloadAction<ElementFilter[]>) => {
+			state.filters = action.payload;
+			state.loadedSavedQueryId = null;
+			state.selectedIds = [];
+			state.results = null;
+			state.scrollTop = 0;
+			state.rowMeasurements = [];
+		},
 		browserSortChanged: (state, action: PayloadAction<SearchSortDto>) => {
 			state.sort = action.payload;
 		},
@@ -113,6 +122,7 @@ export default elementsBrowserSlice.reducer;
 
 export const {
 	browserFiltersChanged,
+	browserOpenedWith,
 	browserSortChanged,
 	browserColumnsChanged,
 	browserNarrowColumnPicked,

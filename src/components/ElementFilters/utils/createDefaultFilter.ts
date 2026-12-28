@@ -29,6 +29,7 @@ export function createDefaultFilter(field: ElementFilterField): ElementFilter {
 		case "createdDate":
 		case "modifiedDate":
 		case "lastReviewedDate":
+		case "reviewedDate":
 			return {
 				id,
 				field,

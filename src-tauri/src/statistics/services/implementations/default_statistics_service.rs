@@ -11,6 +11,7 @@ use crate::statistics::value_objects::daily_activity::DailyActivity;
 use crate::statistics::value_objects::daily_forecast::DailyForecast;
 use crate::statistics::value_objects::element_counts::ElementCounts;
 use crate::statistics::value_objects::home_statistics::HomeStatistics;
+use crate::statistics::value_objects::study_habit::StudyHabit;
 use crate::study::utils::day_boundary::start_of_day_utc;
 
 /// Caps a single review's time so an element left open overnight doesn't count as study.
@@ -25,9 +26,8 @@ pub struct DefaultStatisticsService {
 impl StatisticsService for DefaultStatisticsService {
     async fn get_home_statistics(&self) -> Result<HomeStatistics, RepositoryError> {
         let today = Local::now().date_naive();
-        let first_day = today.with_ordinal(1).unwrap_or(today);
         let tomorrow = today.checked_add_days(Days::new(1)).unwrap_or(today);
-        let next_year = NaiveDate::from_yo_opt(today.year() + 1, 1).unwrap_or(tomorrow);
+        let end_of_next_year = NaiveDate::from_yo_opt(today.year() + 2, 1).unwrap_or(tomorrow);
 
         let element_counts = self
             .statistics_repository
@@ -35,11 +35,14 @@ impl StatisticsService for DefaultStatisticsService {
             .await?;
         let daily_activity = self
             .statistics_repository
-            .get_daily_activity_since(start_of_day_utc(first_day), MAX_COUNTED_REVIEW_DURATION_MS)
+            .get_daily_activity(MAX_COUNTED_REVIEW_DURATION_MS)
             .await?;
         let daily_forecast = self
             .statistics_repository
-            .get_daily_forecast(start_of_day_utc(tomorrow), start_of_day_utc(next_year))
+            .get_daily_forecast(
+                start_of_day_utc(tomorrow),
+                start_of_day_utc(end_of_next_year),
+            )
             .await?;
 
         Ok(summarize(
@@ -73,6 +76,7 @@ fn summarize(
     HomeStatistics {
         element_counts,
         today_study_duration_ms,
+        study_habit: StudyHabit::from_activity(&daily_activity, today),
         daily_activity,
         daily_forecast,
     }

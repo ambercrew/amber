@@ -11,6 +11,8 @@ export type DateFilterOperator =
 	| "todayOrOverdue"
 	| "withinDays"
 	| "moreThanDaysAgo"
+	/** On the day `from`. */
+	| "on"
 	| "before"
 	| "after"
 	| "between"
@@ -54,7 +56,13 @@ export interface TagsFilter {
 
 export interface DateFilter {
 	id: string;
-	field: "dueDate" | "createdDate" | "modifiedDate" | "lastReviewedDate";
+	field:
+		| "dueDate"
+		| "createdDate"
+		| "modifiedDate"
+		| "lastReviewedDate"
+		/** Any day it was reviewed on, not only the last. */
+		| "reviewedDate";
 	operator: DateFilterOperator;
 	days: number | null;
 	from: string | null;

@@ -11,6 +11,7 @@ import {
 	ModifiedPropertyIcon,
 	NamePropertyIcon,
 	PriorityPropertyIcon,
+	ReviewedPropertyIcon,
 	StudyProfilePropertyIcon,
 	StatusPropertyIcon,
 	TagsPropertyIcon,
@@ -93,6 +94,11 @@ export const filterFieldGroups: FilterFieldGroup[] = [
 				field: "status",
 				label: "Status",
 				icon: size => <StatusPropertyIcon size={size} />,
+			},
+			{
+				field: "reviewedDate",
+				label: "Reviewed",
+				icon: size => <ReviewedPropertyIcon size={size} />,
 			},
 			{
 				field: "lastReviewedDate",

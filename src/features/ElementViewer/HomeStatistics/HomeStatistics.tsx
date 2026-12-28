@@ -17,8 +17,8 @@ import {
 	ListenerType,
 } from "../../../managers/syncEventManager";
 import { formatStudyDuration } from "../../../utils/formatStudyDuration";
-import ActivityHeatmap from "./ActivityHeatmap";
 import Statistic from "./Statistic";
+import StudyActivity from "./StudyActivity";
 
 export default function HomeStatistics() {
 	const { callApi, errorMessage, clearErrorMessage } = useApi();
@@ -69,9 +69,6 @@ export default function HomeStatistics() {
 		);
 	}
 
-	const dailyActivity = statistics?.dailyActivity ?? [];
-	const dailyForecast = statistics?.dailyForecast ?? [];
-
 	return (
 		<Stack gap="md">
 			{errorMessage && (
@@ -85,7 +82,11 @@ export default function HomeStatistics() {
 						Studied today
 					</Title>
 					{/* Container queries: open sidebars narrow the pane, not the viewport. */}
-					<SimpleGrid type="container" cols={{ base: 2, "600px": 4 }}>
+					<SimpleGrid
+						type="container"
+						cols={{ base: 1, "290px": 2, "600px": 4 }}
+						spacing={{ base: "xs", "600px": "md" }}
+						verticalSpacing="md">
 						<Statistic
 							icon={StudyTimeIcon}
 							label="Time"
@@ -115,17 +116,7 @@ export default function HomeStatistics() {
 				</Stack>
 			</Paper>
 
-			<Paper withBorder p="md">
-				<Stack gap="sm">
-					<Title order={3} size="h5">
-						Study activity
-					</Title>
-					<ActivityHeatmap
-						dailyActivity={dailyActivity}
-						dailyForecast={dailyForecast}
-					/>
-				</Stack>
-			</Paper>
+			<StudyActivity statistics={statistics} />
 		</Stack>
 	);
 }

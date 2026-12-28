@@ -50,6 +50,10 @@ import ColumnsMenu from "../../../components/SearchResultsTable/ColumnsMenu";
 /** In a short window, where the page scrolls too: the table's horizontal scrollbar still fits in view. */
 const RESULTS_MAX_HEIGHT = "60dvh";
 
+/** Reviews outlive their elements, so a day picked in the home page's heatmap can have none left. */
+const DELETED_NOT_LISTED =
+	"No elements match the current filters. Deleted ones aren't listed.";
+
 export default function ElementsBrowser() {
 	const dispatch = useAppDispatch();
 	const {
@@ -259,6 +263,14 @@ export default function ElementsBrowser() {
 									onActionComplete={() => void runSearch()}>
 									<SearchResultsTable
 										results={results}
+										emptyMessage={
+											filters.some(
+												({ field }) =>
+													field === "reviewedDate",
+											)
+												? DELETED_NOT_LISTED
+												: undefined
+										}
 										sort={sort}
 										onSortChange={next =>
 											dispatch(browserSortChanged(next))

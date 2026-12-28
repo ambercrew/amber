@@ -18,6 +18,11 @@ describe("HomeStatistics", () => {
 			extractCount: 34,
 			cardCount: 1250,
 			todayStudyDurationMs: 65 * 60_000,
+			studyHabit: {
+				daysStudiedPercent: 0,
+				longestStreakDays: 0,
+				currentStreakDays: 0,
+			},
 			dailyActivity: [],
 			dailyForecast: [],
 		});
@@ -62,6 +67,11 @@ describe("HomeStatistics", () => {
 			extractCount: 0,
 			cardCount: 0,
 			todayStudyDurationMs: 0,
+			studyHabit: {
+				daysStudiedPercent: 0,
+				longestStreakDays: 0,
+				currentStreakDays: 0,
+			},
 			dailyActivity: [],
 			dailyForecast: [],
 		});

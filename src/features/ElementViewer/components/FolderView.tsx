@@ -99,7 +99,7 @@ export default function FolderView() {
 									? "Import content into this folder, or pick one of its elements from the sidebar."
 									: isCollectionEmpty
 										? "The root of your collection. Import something to get started."
-										: "The root of your collection. Pick an element from the sidebar to open it."
+										: undefined
 							}
 						/>
 

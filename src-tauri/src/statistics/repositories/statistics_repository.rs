@@ -14,11 +14,10 @@ pub trait StatisticsRepository: Send + Sync {
         date: NaiveDate,
     ) -> Result<ElementCounts, RepositoryError>;
 
-    /// Card and learning asset reviews since `since` per local day, oldest first, each counting up to
+    /// Every card and learning asset review per local day, oldest first, each counting up to
     /// `max_review_duration_ms`; finishes outside a study session are left out.
-    async fn get_daily_activity_since(
+    async fn get_daily_activity(
         &self,
-        since: DateTime<Utc>,
         max_review_duration_ms: u64,
     ) -> Result<Vec<DailyActivity>, RepositoryError>;
 

@@ -49,6 +49,8 @@ describe("isBlankFilter", () => {
 	it.each<[Partial<DateFilter>, boolean]>([
 		[{ operator: "before" }, true],
 		[{ operator: "before", from: "2026-01-01" }, false],
+		[{ operator: "on" }, true],
+		[{ operator: "on", from: "2026-01-01" }, false],
 		[{ operator: "between" }, true],
 		[{ operator: "between", from: "2026-01-01" }, true],
 		[{ operator: "between", from: "2026-01-01", to: "2026-01-31" }, false],
