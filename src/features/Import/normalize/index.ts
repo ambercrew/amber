@@ -3,6 +3,7 @@ import { assetIdFromSrc, toCanonicalImageSrc } from "../../../utils/assetUrl";
 import { localizeImages } from "../images/localize";
 import { convertMath } from "./convertMath";
 import { prepareCodeBlocks } from "../../../components/Editor/plugins/CodePlugin/codeBlocks";
+import { guessCodeLanguages } from "./guessCodeLanguages";
 import { convertInlineSvgs } from "../images/svg";
 import { anchorsIn, markLinkTargets } from "./linkTargets";
 
@@ -21,10 +22,12 @@ export async function normalize(
 	opts: NormalizeOptions,
 ): Promise<string> {
 	const raw = new DOMParser().parseFromString(html, "text/html");
+	await guessCodeLanguages(raw);
 	return (await normalizeDocument(raw, opts)).innerHTML;
 }
 
-/** `normalize` for an already parsed document, returning the normalized body so callers needn't re-parse it. */
+/** `normalize` for an already parsed document, returning the normalized body so callers needn't re-parse it.
+ * It doesn't guess code languages: a card has too little code to tell, and Anki's would change on a sync. */
 export async function normalizeDocument(
 	raw: Document,
 	opts: NormalizeOptions,

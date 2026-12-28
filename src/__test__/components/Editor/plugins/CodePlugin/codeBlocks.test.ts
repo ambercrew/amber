@@ -1,4 +1,7 @@
-import { prepareCodeBlocks } from "../../../../../components/Editor/plugins/CodePlugin/codeBlocks";
+import {
+	markCodeLanguages,
+	prepareCodeBlocks,
+} from "../../../../../components/Editor/plugins/CodePlugin/codeBlocks";
 
 function languageAfterSetting(html: string) {
 	const doc = new DOMParser().parseFromString(html, "text/html");
@@ -17,6 +20,11 @@ describe("prepareCodeBlocks", () => {
 			"a data-lang alias",
 			'<pre><code data-lang="py">x</code></pre>',
 			"python",
+		],
+		[
+			"O'Reilly's attribute",
+			'<pre data-type="programlisting" data-code-language="sql">x</pre>',
+			"sql",
 		],
 		["a lang- class on the pre", '<pre class="lang-rust">x</pre>', "rust"],
 		[
@@ -96,4 +104,33 @@ describe("prepareCodeBlocks", () => {
 
 		expect(actual).toBe("plaintext");
 	});
+});
+
+describe("markCodeLanguages", () => {
+	it.each([
+		["no highlighting", '<pre class="nohighlight">x</pre>', "plaintext"],
+		[
+			"an unknown language",
+			'<pre><code class="language-output">x</code></pre>',
+			"plaintext",
+		],
+		["no language", "<pre>x</pre>", null],
+	])(
+		"Should set the expected language when the markup names %s",
+		(_, html, expected) => {
+			// Arrange
+
+			const doc = new DOMParser().parseFromString(html, "text/html");
+
+			// Act
+
+			markCodeLanguages(doc);
+
+			// Assert
+
+			expect(
+				doc.querySelector("pre")?.getAttribute("data-language"),
+			).toBe(expected);
+		},
+	);
 });

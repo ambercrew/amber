@@ -1,4 +1,5 @@
 import { normalize } from "../../../../features/Import/normalize";
+import { detectCodeLanguages } from "../../../../features/Import/normalize/detectCodeLanguages";
 import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
 import {
 	localizeImages,
@@ -6,6 +7,7 @@ import {
 } from "../../../../features/Import/images/localize";
 
 vi.mock(import("../../../../features/Import/images/localize"));
+vi.mock(import("../../../../features/Import/normalize/detectCodeLanguages"));
 
 interface SerializedNode {
 	type: string;
@@ -89,6 +91,24 @@ describe("normalize", () => {
 		// Act
 
 		const actual = await normalize(html, { baseUrl: null });
+
+		// Assert
+
+		expect(actual).toBe('<pre data-language="python">x = 1</pre>');
+	});
+
+	it("Should set a guessed language when the markup names none", async () => {
+		// Arrange
+
+		vi.mocked(detectCodeLanguages).mockResolvedValue([
+			[{ languageId: "py", confidence: 0.6 }],
+		]);
+
+		// Act
+
+		const actual = await normalize("<pre><code>x = 1</code></pre>", {
+			baseUrl: null,
+		});
 
 		// Assert
 

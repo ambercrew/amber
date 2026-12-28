@@ -48,6 +48,24 @@ function importIconsDirectly() {
 	};
 }
 
+/** Names the file VS Code's language detection loads its other half from, as a bundler can't follow the computed name. */
+function bundleLanguageDetection() {
+	return {
+		name: "bundle-language-detection",
+		transform: {
+			filter: { id: /vscode-languagedetection\/dist\/lib\/index\.js$/ },
+			handler: (code: string) => {
+				const computed = 'require("./"+r.u(e))';
+				if (!code.includes(computed))
+					throw new Error(
+						"@vscode/vscode-languagedetection loads its other half differently now: update bundleLanguageDetection",
+					);
+				return code.replace(computed, 'require("./979.js")');
+			},
+		},
+	};
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
 	plugins: [
@@ -58,6 +76,18 @@ export default defineConfig({
 		injectDevTools(),
 		...(process.env.VITEST ? [importIconsDirectly()] : []),
 	],
+
+	// The dev server bundles dependencies apart from the plugins above.
+	optimizeDeps: {
+		// Only a worker imports it, so it would be found, and the app reloaded, at the first import of code.
+		include: ["@vscode/vscode-languagedetection"],
+		rolldownOptions: { plugins: [bundleLanguageDetection()] },
+	},
+
+	worker: {
+		format: "es",
+		plugins: () => [bundleLanguageDetection()],
+	},
 
 	// Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
 	//
