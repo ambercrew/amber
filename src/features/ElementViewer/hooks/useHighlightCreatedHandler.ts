@@ -2,13 +2,23 @@ import { useCallback } from "react";
 import { $unwrapMarkNode } from "@lexical/mark";
 import { $dfs } from "@lexical/utils";
 import { $createTextNode } from "lexical";
-import { serializedNodesToLexicalJson } from "../../../components/Editor/lexicalJsonConversion";
+import {
+	serializedNodesToLexicalJson,
+	type SerializedLexicalNodeTree,
+} from "../../../components/Editor/lexicalJsonConversion";
 import { HighlightCreatedPayload } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
+import { ClozePartNode } from "../../../components/Editor/plugins/ClozePlugin/ClozePartNode";
+import { ClozeTokenNode } from "../../../components/Editor/plugins/ClozePlugin/ClozeTokenNode";
 import {
 	escapeClozeAnswer,
 	escapeClozeText,
 } from "../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
-import { $isSyntaxText } from "../../../components/Editor/plugins/ClozePlugin/clozeText";
+import {
+	$blockText,
+	$isSyntaxText,
+	$textBlocks,
+	$unwrapClozes,
+} from "../../../components/Editor/plugins/ClozePlugin/clozeText";
 import {
 	$isHighlightNode,
 	type HighlightNode,
@@ -38,6 +48,18 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 		}: HighlightCreatedPayload) => {
 			if (existingElement) return;
 			if (color === CLOZE_COLOR) {
+				const fromClozeText = hasMarkedCloze(fullNodes);
+				let hidesText = false;
+				const text = serializedNodesToLexicalJson(fullNodes, () => {
+					$prepareCopiedContent(id);
+					if (fromClozeText) $unwrapClozes();
+					hidesText = $turnHighlightIntoCloze(id);
+				});
+				// Only a hint or syntax was selected, which isn't in the new card's text.
+				if (!hidesText) {
+					$highlightsOf(id).forEach($unwrapMarkNode);
+					return;
+				}
 				const created = dispatch(
 					createCardAction({
 						id,
@@ -48,13 +70,7 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 						},
 						content: {
 							type: "cloze",
-							text: serializedNodesToLexicalJson(
-								fullNodes,
-								() => {
-									$prepareCopiedContent(id);
-									$turnHighlightIntoCloze(id);
-								},
-							),
+							text,
 							extra: null,
 						},
 					}),
@@ -94,30 +110,50 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 	);
 }
 
-// A cloze's text is the whole document, so the phrase is recalled in context.
-function $turnHighlightIntoCloze(highlightId: string): void {
-	const nodes = $dfs().map(({ node }) => node);
-	const clozes = nodes.filter(
-		(node): node is HighlightNode =>
-			$isHighlightNode(node) && node.getHighlightId() === highlightId,
+/** Whether the editor reads clozes in this text, as a cloze card's does; braces are only text elsewhere. */
+function hasMarkedCloze(nodes: SerializedLexicalNodeTree[]): boolean {
+	return nodes.some(
+		({ type, children }) =>
+			type === ClozePartNode.getType() ||
+			type === ClozeTokenNode.getType() ||
+			hasMarkedCloze(children ?? []),
 	);
+}
+
+/** Hides the highlight's text, giving whether it had any. The card's text is the whole document, so the phrase is
+ * recalled in context. */
+function $turnHighlightIntoCloze(highlightId: string): boolean {
+	const clozes = $highlightsOf(highlightId);
 	const answers = new Set(
 		clozes.flatMap(cloze =>
 			cloze.getAllTextNodes().map(node => node.getKey()),
 		),
 	);
 	// Only the highlight is a cloze, so what reads as syntax elsewhere, or in it (`{{Vec::std}}`), is escaped.
-	for (const node of nodes) {
-		if (!$isSyntaxText(node)) continue;
-		const text = node.getTextContent();
-		const escaped = answers.has(node.getKey())
-			? escapeClozeAnswer(text)
-			: escapeClozeText(text);
-		if (escaped !== text) node.setTextContent(escaped);
+	for (const block of $textBlocks()) {
+		const { text, runs } = $blockText(block);
+		for (const { node, start, end } of runs) {
+			if (!$isSyntaxText(node)) continue;
+			const escape = answers.has(node.getKey())
+				? escapeClozeAnswer
+				: escapeClozeText;
+			const escaped = escape(text, start, end);
+			if (escaped !== node.getTextContent()) node.setTextContent(escaped);
+		}
 	}
 	for (const cloze of clozes) {
 		cloze.insertBefore($createTextNode("{{"));
 		cloze.insertAfter($createTextNode("}}"));
 		$unwrapMarkNode(cloze);
 	}
+	return clozes.length > 0;
+}
+
+function $highlightsOf(id: string): HighlightNode[] {
+	return $dfs()
+		.map(({ node }) => node)
+		.filter(
+			(node): node is HighlightNode =>
+				$isHighlightNode(node) && node.getHighlightId() === id,
+		);
 }

@@ -32,7 +32,8 @@ Before migration 22 a card had two sides in `front`/`back`. `convert_cards_witho
 
 - Clozes are stored as plain text: `{{answer}}`, `{{answer::hint}}` or Anki's `{{c1::answer::hint}}`. The answer may hold formatting and equations. A blank or `...` hint counts as none.
 - **`clozeSyntax.ts` and `cloze_syntax.rs` must read it the same way**: a block at a time (a list item or table paragraph too), through an extract's highlight over it, never in code or inside an equation. The AI's cloze tools use the same parser.
-- `\` before `{`, `}`, `:` or `\` makes it text. **Whatever turns text into a cloze must escape what would read as syntax**: brace pairs in the text (`escapeClozeText`, `escape_cloze_text`), and in the hidden part every brace and `::` (`escapeClozeAnswer`, `escape_cloze_answer`), so a template's `{{name}}` stays text and `{{std\:\:vector}}` hides `std::vector`. A hint is escaped too (`escapeClozeHint`). Anki gets its sides without the escapes.
+- `\` before `{`, `}`, `:` or `\` makes it text. **Whatever turns text into a cloze must escape what would read as syntax**: brace pairs in the text (`escapeClozeText`, `escape_cloze_text`), and in the hidden part every brace and `::` (`escapeClozeAnswer`, `escape_cloze_answer`), read with the text around each run, as a pair may be half bold, so a template's `{{name}}` stays text and `{{std\:\:vector}}` hides `std::vector`. A hint is escaped too (`escapeClozeHint`). Anki gets its sides without the escapes.
+- Making a cloze from a cloze card makes a new card hiding only the selection: `$unwrapClozes` leaves the source's other clozes as their answers, and code blocks as they are. A selection holding only a hint or syntax makes no card. It runs only when the source's editor marks clozes, as braces in any other text are just text.
 - All clozes of a card are hidden together, as it has one schedule.
 
 ## Clozes in the editor

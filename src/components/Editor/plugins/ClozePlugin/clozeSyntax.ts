@@ -40,13 +40,16 @@ export function unescapeCloze(text: string): string {
 		.join("");
 }
 
-/** `text` with a `\` before each `\` that would escape, and before what `escaped` says must stay text. */
+/** `text` from `start` to `end`, with a `\` before each `\` that would escape, and before what `escaped` says must
+ * stay text. What's around it counts too, as a brace pair may be written over two runs. */
 function escapeWhere(
 	text: string,
 	escaped: (text: string, index: number) => boolean,
+	start = 0,
+	end = text.length,
 ): string {
 	let result = "";
-	for (let index = 0; index < text.length; index++) {
+	for (let index = start; index < end; index++) {
 		const ch = text[index];
 		const escapes = ch === "\\" && ESCAPABLE.has(text[index + 1] ?? "");
 		if (escapes || escaped(text, index)) result += "\\";
@@ -60,10 +63,11 @@ const inBracePair = (text: string, index: number) =>
 	(text[index - 1] === text[index] || text[index + 1] === text[index]);
 
 /** Text around a cloze written from elsewhere, its `{{` and `}}` kept as text (a template's `{{name}}`). */
-export const escapeClozeText = (text: string) => escapeWhere(text, inBracePair);
+export const escapeClozeText = (text: string, start?: number, end?: number) =>
+	escapeWhere(text, inBracePair, start, end);
 
 /** A cloze's answer written from elsewhere: its braces and `::` kept as text, so `{{Vec::std}}` stays whole. */
-export const escapeClozeAnswer = (text: string) =>
+export const escapeClozeAnswer = (text: string, start?: number, end?: number) =>
 	escapeWhere(
 		text,
 		(text, index) =>
@@ -71,6 +75,8 @@ export const escapeClozeAnswer = (text: string) =>
 			text[index] === "}" ||
 			(text[index] === ":" &&
 				(text[index - 1] === ":" || text[index + 1] === ":")),
+		start,
+		end,
 	);
 
 /** A cloze's hint written from elsewhere: as an answer's text, and so it doesn't join the `::` before it or escape

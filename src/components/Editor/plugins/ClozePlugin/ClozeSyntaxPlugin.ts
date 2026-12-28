@@ -2,11 +2,9 @@ import { useEffect, useLayoutEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $dfs, mergeRegister } from "@lexical/utils";
 import {
-	$getRoot,
 	$getSelection,
 	$isElementNode,
 	$isRangeSelection,
-	$isRootNode,
 	$isTextNode,
 	BLUR_COMMAND,
 	COMMAND_PRIORITY_LOW,
@@ -16,7 +14,6 @@ import {
 	HISTORY_MERGE_TAG,
 	type LexicalCommand,
 	type LexicalEditor,
-	type LexicalNode,
 	type PointType,
 	type RangeSelection,
 	SKIP_DOM_SELECTION_TAG,
@@ -28,9 +25,11 @@ import { $isClozePartNode, ClozePartNode } from "./ClozePartNode";
 import { $isClozeTokenNode } from "./ClozeTokenNode";
 import { type ClozeMatch, findClozes } from "./clozeSyntax";
 import {
+	$blockOf,
 	$blockText,
 	$markClozes,
 	$offsetIn,
+	$textBlocks,
 	$tokenizeClozes,
 } from "./clozeText";
 
@@ -42,32 +41,8 @@ const isFocused = (editor: LexicalEditor) =>
 const FOLDED_ATTRIBUTE = "data-cloze-folded";
 
 /** On what's in a cloze but isn't its text (inline code, an equation, a link), so it takes the cloze's colour
- * and tint while keeping its shape. */
+ * and tint. */
 const IN_CLOZE_ATTRIBUTE = "data-in-cloze";
-
-/** The block `node` is a line of. */
-function $blockOf(node: LexicalNode): ElementNode | null {
-	let current: LexicalNode | null = node.getParent();
-	while (current && $isElementNode(current) && current.isInline())
-		current = current.getParent();
-	return $isElementNode(current) ? current : null;
-}
-
-/** Every line of text in the editor, lists' items and tables' paragraphs included: the blocks holding inline
- * content, which `$blockOf` gives for their text. */
-function $textBlocks(): ElementNode[] {
-	return $dfs($getRoot())
-		.map(({ node }) => node)
-		.filter(
-			(node): node is ElementNode =>
-				$isElementNode(node) &&
-				!$isRootNode(node) &&
-				!node.isInline() &&
-				node
-					.getChildren()
-					.every(child => !$isElementNode(child) || child.isInline()),
-		);
-}
 
 /** The block a point is in: its node's, or the node itself when the point is in a block. */
 function $blockAt(point: PointType): ElementNode | null {

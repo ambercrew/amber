@@ -1,15 +1,20 @@
 import {
 	$copyNode,
 	$createTextNode,
+	$getRoot,
 	$getSelection,
+	$isElementNode,
 	$isLineBreakNode,
 	$isRangeSelection,
+	$isRootNode,
 	$isTextNode,
 	type ElementNode,
 	type LexicalNode,
 	type PointType,
 	type TextNode,
 } from "lexical";
+import { $isCodeNode } from "@lexical/code-core";
+import { $dfs } from "@lexical/utils";
 import { $isHighlightNode } from "../HighlightPlugin/HighlightNode";
 import {
 	$createClozePartNode,
@@ -26,6 +31,7 @@ import {
 	type ClozeMatch,
 	findClozes,
 	findEscapes,
+	HINT_SEPARATOR,
 	OPAQUE,
 	OPEN,
 } from "./clozeSyntax";
@@ -46,6 +52,30 @@ interface Span {
 
 interface PartSpan extends Span {
 	part: ClozePart;
+}
+
+/** The block `node` is a line of. */
+export function $blockOf(node: LexicalNode): ElementNode | null {
+	let current: LexicalNode | null = node.getParent();
+	while (current && $isElementNode(current) && current.isInline())
+		current = current.getParent();
+	return $isElementNode(current) ? current : null;
+}
+
+/** Every line of text in the editor, lists' items and tables' paragraphs included: the blocks holding inline
+ * content, which `$blockOf` gives for their text. */
+export function $textBlocks(): ElementNode[] {
+	return $dfs($getRoot())
+		.map(({ node }) => node)
+		.filter(
+			(node): node is ElementNode =>
+				$isElementNode(node) &&
+				!$isRootNode(node) &&
+				!node.isInline() &&
+				node
+					.getChildren()
+					.every(child => !$isElementNode(child) || child.isInline()),
+		);
 }
 
 /** Text the syntax is read in: plain text and the marked runs of it, never code. */
@@ -195,6 +225,26 @@ export function $markClozes(block: ElementNode) {
 	$forEachPiece(block, spans, (node, span) =>
 		$mark(node, span?.part ?? null),
 	);
+}
+
+/** Leaves each cloze's answer alone in the text, without its braces and hint, and escaped text as it reads.
+ * Code is kept as it is, as its braces are its own. */
+export function $unwrapClozes() {
+	for (const block of $textBlocks()) {
+		if ($isCodeNode(block)) continue;
+		$markClozes(block);
+		// What's in a hint but isn't text, such as an equation, has no part of its own.
+		let inHint = false;
+		for (const { node } of $blockText(block).runs) {
+			const part = $isClozePartNode(node) ? node.getPart() : null;
+			// An Anki number is a separator too, before the answer.
+			if (part === "separator")
+				inHint = node.getTextContent().startsWith(HINT_SEPARATOR);
+			else if (part === "close") inHint = false;
+			if (inHint || (part && part !== "answer")) node.remove();
+			else if ($isClozePartNode(node)) $mark(node, null);
+		}
+	}
 }
 
 /** Splits `node`'s ancestors up to `container` so it starts one of its children, which it returns. */

@@ -30,7 +30,9 @@ export interface ClozePageText {
 export function clozeTextToHtml(pages: ClozePageText[]): string {
 	return pages
 		.map(({ before, hidden, after }) => {
-			const [start, end] = [before, after].map(escapeClozeText);
+			const [start, end] = [before, after].map(text =>
+				escapeClozeText(text),
+			);
 			return hidden.trim()
 				? `<p>${escapeHtml(`${start}{{${escapeClozeAnswer(hidden)}}}${end}`)}</p>`
 				: `<p>${escapeHtml(start + escapeClozeText(hidden) + end)}</p>`;
