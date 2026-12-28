@@ -1,11 +1,17 @@
 import { useRef, useState } from "react";
-import { AppShellResizeSection, useAppShellResize } from "@mantine/core";
-import { useViewportSize } from "@mantine/hooks";
+import {
+	AppShellResizeSection,
+	useAppShellResize,
+	useMantineTheme,
+} from "@mantine/core";
+import { useMediaQuery, useViewportSize } from "@mantine/hooks";
 import { useIsSmallScreen } from "../../../hooks/useIsSmallScreen";
 import { useCloseSidebarOnSmallScreenNavigation } from "../../../hooks/useCloseSidebarOnSmallScreenNavigation";
 import useBackButtonPress from "../../../hooks/useBackButtonPress";
 import { BackButtonPriority } from "../../../managers/backButtonManager";
 
+/** The width of either panel until it's dragged. */
+export const PANEL_DEFAULT = 320;
 const SIDEBAR_MIN = 160;
 // Room for the AI chat's input, and more than its end of the title bar holds.
 const ASIDE_MIN = 240;
@@ -15,24 +21,33 @@ const PANEL_COLLAPSE_AT = 120;
 /** The sidebar and side panel: whether each is open, and their resize handles. */
 export function useAppPanels() {
 	const isSmallScreen = useIsSmallScreen();
+	// Up to here, two open panels would leave the page narrower than a phone, or cover each other.
+	const { breakpoints } = useMantineTheme();
+	const fitsOnePanel =
+		useMediaQuery(`(max-width: ${breakpoints.md})`) ?? false;
 	const [sidebarExpanded, setSidebarExpanded] = useState(!isSmallScreen);
 	const [asideExpanded, setAsideExpanded] = useState(false);
+	// The window shrank with both open: the side panel stays, as it's only ever opened on purpose.
+	if (fitsOnePanel && sidebarExpanded && asideExpanded)
+		setSidebarExpanded(false);
 
 	const { width: viewportWidth } = useViewportSize();
 	// Width each panel had before a drag collapsed it, keyed by panel.
 	const dragCollapsed = useRef<
 		Partial<Record<AppShellResizeSection, number | undefined>>
 	>({});
+	const sidebarMax = viewportWidth ? viewportWidth * 0.4 : Infinity;
+	const asideMax = viewportWidth ? viewportWidth * 0.35 : Infinity;
 	const resize = useAppShellResize({
 		navbar: {
 			min: SIDEBAR_MIN,
-			max: viewportWidth ? viewportWidth * 0.4 : undefined,
+			max: sidebarMax,
 			collapseThreshold: PANEL_COLLAPSE_AT,
 			label: "Resize sidebar",
 		},
 		aside: {
 			min: ASIDE_MIN,
-			max: viewportWidth ? viewportWidth * 0.35 : undefined,
+			max: asideMax,
 			collapseThreshold: PANEL_COLLAPSE_AT,
 			label: "Resize side panel",
 		},
@@ -72,18 +87,28 @@ export function useAppPanels() {
 		BackButtonPriority.Low,
 	);
 
-	// On a small screen one panel would hide the other, so showing one closes the other.
 	const showSidebar = (shown: boolean) => {
 		setSidebarExpanded(shown);
-		if (shown && isSmallScreen) setAsideExpanded(false);
+		if (shown && fitsOnePanel) setAsideExpanded(false);
 	};
 	const showAside = (shown: boolean) => {
 		setAsideExpanded(shown);
-		if (shown && isSmallScreen) setSidebarExpanded(false);
+		if (shown && fitsOnePanel) setSidebarExpanded(false);
 	};
 
+	// Mantine applies the maximums only while dragging, so a smaller window needs them here too. The
+	// widths themselves are kept, for when there's room again.
+	const { navbar, aside } = resize;
+	const sidebarWidth = Math.min(navbar.size ?? PANEL_DEFAULT, sidebarMax);
+	const asideWidth = Math.min(aside.size ?? PANEL_DEFAULT, asideMax);
+
 	return {
-		resize,
+		resize: {
+			...resize,
+			navbar: { ...navbar, size: sidebarWidth },
+			aside: { ...aside, size: asideWidth },
+			sizes: { ...resize.sizes, navbar: sidebarWidth, aside: asideWidth },
+		},
 		panelsCoverPage: isSmallScreen,
 		sidebarExpanded,
 		showSidebar,

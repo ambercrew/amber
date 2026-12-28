@@ -26,7 +26,7 @@ import {
 	SAFE_AREA_TOP_STYLE,
 	safeAreaVerticalStyle,
 } from "../../../utils/safeArea";
-import { useAppPanels } from "../hooks/useAppPanels";
+import { PANEL_DEFAULT, useAppPanels } from "../hooks/useAppPanels";
 import { useAppGlobalEffects } from "../hooks/useAppGlobalEffects";
 import AppHeader from "./AppHeader";
 import AppMain from "./AppMain";
@@ -34,9 +34,6 @@ import AppModals from "./AppModals";
 import AppNotifications from "./AppNotifications";
 import MainScrollHeadroom from "./MainScrollHeadroom";
 import SidebarToggle from "./SidebarToggle";
-
-const SIDEBAR_DEFAULT = 320;
-const ASIDE_DEFAULT = 320;
 
 function App() {
 	const [mainScrollElement, setMainScrollElement] =
@@ -112,7 +109,7 @@ function App() {
 					"--app-shell-transition-duration": "calc(200ms * 2)",
 				}}
 				navbar={{
-					width: SIDEBAR_DEFAULT,
+					width: PANEL_DEFAULT,
 					breakpoint: SMALL_SCREEN_BREAKPOINT,
 					collapsed: {
 						desktop: !sidebarExpanded,
@@ -120,7 +117,7 @@ function App() {
 					},
 				}}
 				aside={{
-					width: ASIDE_DEFAULT,
+					width: PANEL_DEFAULT,
 					breakpoint: SMALL_SCREEN_BREAKPOINT,
 					collapsed: {
 						desktop: !asideExpanded,
