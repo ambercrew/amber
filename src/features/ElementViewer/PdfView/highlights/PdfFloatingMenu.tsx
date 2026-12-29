@@ -35,7 +35,6 @@ import { paths } from "../../../../paths";
 import {
 	createCardAction,
 	createExtractAction,
-	existsInTree,
 } from "../../../../stores/elements/elementsActions";
 import { RootState } from "../../../../stores/store";
 import { selectSettings } from "../../../../stores/settings/settingsSelectors";
@@ -53,8 +52,13 @@ import {
 	EXTRACT_BUTTON,
 	NO_HIGHLIGHT_REASON,
 	OPEN_HIGHLIGHT_BUTTON,
+	PDF_CLOZE_TOOLTIP,
 	REMOVE_HIGHLIGHT_BUTTON,
 } from "../../utils/highlightFloatingMenuButtons";
+import { clozeCardMeta } from "../../utils/clozeCardMeta";
+import { elementsToTrash } from "../../utils/elementsToTrash";
+import { usePdfTextLayouts } from "../core/pdfTextLayoutPlugin";
+import { readClozePassage } from "./pdfClozePassage";
 import {
 	buildClozeCardDto,
 	buildExtractDto,
@@ -71,7 +75,6 @@ import {
 import { usePdfHighlights } from "./pdfHighlightsContext";
 import {
 	listSelectedPages,
-	readClozePageTexts,
 	readSelectedTexts,
 	SelectedPage,
 	selectedLineRects,
@@ -111,6 +114,7 @@ export default function PdfFloatingMenu({
 	const aiEnabled = useAppSelector(selectSettings)?.enableAi ?? false;
 	const selection = useSelection();
 	const documents = useDocuments();
+	const textLayouts = usePdfTextLayouts();
 	const { highlights, addHighlights, removeHighlights } = usePdfHighlights();
 	const parent = useMemo(
 		() => ({ type: "learningAsset" as const, id: learningAssetId }),
@@ -154,7 +158,7 @@ export default function PdfFloatingMenu({
 			),
 		);
 		if (underSelection.size === 0) return;
-		// As in the editor, the element goes with every highlight made for it, on every page.
+		// As in the editor, the element goes with every highlight made for it and for what's under it, on every page.
 		const elements = new Map(
 			highlights
 				.filter(({ id }) => underSelection.has(id))
@@ -163,19 +167,26 @@ export default function PdfFloatingMenu({
 					{ type: custom.elementType, id: custom.elementId },
 				]),
 		);
-		const highlightIds = highlights
-			.filter(({ custom }) => elements.has(custom.elementId))
-			.map(({ id }) => id);
-		const { tree } = store.getState().elements;
-		const elementIds = Array.from(elements.values()).filter(elementId =>
-			existsInTree(tree, elementId),
+		const { elementIds, allIds } = elementsToTrash(
+			store.getState().elements.tree,
+			Array.from(elements.values()),
 		);
+		const highlightIds = highlights
+			.filter(
+				({ custom: { elementId } }) =>
+					elements.has(elementId) || allIds.has(elementId),
+			)
+			.map(({ id }) => id);
 		// Nothing would be trashed, so there's nothing to confirm.
 		if (elementIds.length === 0) {
 			removeHighlights(highlightIds);
 			return;
 		}
-		onConfirmRemoval({ highlightIds, elementIds });
+		onConfirmRemoval({
+			highlightIds,
+			elementIds,
+			underCount: allIds.size - elementIds.length,
+		});
 	}, [highlights, selectedPages, store, removeHighlights, onConfirmRemoval]);
 
 	/** Attaches the selection to the AI chat, then sends `prompt` about it when given; without one, keeps the selection, as Collect does. */
@@ -251,8 +262,19 @@ export default function PdfFloatingMenu({
 	const handleCreateCloze = useCallback(() => {
 		const pages = selectedPages();
 		if (pages.length === 0) return;
-		void readClozePageTexts(selection, pages).then(async pageTexts => {
-			const dto = buildClozeCardDto(pageTexts, parent);
+		void readClozePassage(
+			{ selection, documents, textLayouts },
+			pages,
+			highlights,
+		).then(async passage => {
+			const dto = buildClozeCardDto(
+				passage.pages,
+				clozeCardMeta(
+					parent,
+					passage.extractId,
+					store.getState().elements.tree,
+				),
+			);
 			if (!dto) return;
 			// Awaited for the same reason as the extract's.
 			if (!(await dispatch(createCardAction(dto)))) return;
@@ -263,7 +285,17 @@ export default function PdfFloatingMenu({
 				CLOZE_HIGHLIGHT_COLOR,
 			);
 		});
-	}, [selectedPages, selection, parent, dispatch, highlightCreatedElement]);
+	}, [
+		selectedPages,
+		selection,
+		documents,
+		textLayouts,
+		highlights,
+		store,
+		parent,
+		dispatch,
+		highlightCreatedElement,
+	]);
 
 	// Keeps the selection, so the menu stays open with the new piece and Create at hand.
 	const handleCollect = useCallback(() => {
@@ -311,7 +343,11 @@ export default function PdfFloatingMenu({
 		() => [
 			{ ...EXTRACT_BUTTON, onClick: handleCreateExtract },
 			{ ...COLLECT_BUTTON, onClick: handleCollect },
-			{ ...CLOZE_BUTTON, onClick: handleCreateCloze },
+			{
+				...CLOZE_BUTTON,
+				tooltip: PDF_CLOZE_TOOLTIP,
+				onClick: handleCreateCloze,
+			},
 			...(aiEnabled
 				? [
 						{

@@ -25,7 +25,6 @@ import {
 } from "../../../stores/aiContext/aiContextReducer";
 import { requestFocus } from "../../../hooks/useFocusRequest";
 import { CONVERT_SNIPPET_TO_CARDS_PROMPT } from "../../Ai/utils/aiPrompts";
-import { existsInTree } from "../../../stores/elements/elementsActions";
 import { RootState } from "../../../stores/store";
 import { ElementId } from "../../../types/elements/elementId";
 import {
@@ -37,8 +36,10 @@ import {
 	NO_HIGHLIGHT_REASON,
 	OPEN_HIGHLIGHT_BUTTON,
 	REMOVE_HIGHLIGHT_BUTTON,
+	TEXT_CLOZE_TOOLTIP,
 } from "../utils/highlightFloatingMenuButtons";
 import { trashMadeElements } from "../utils/elementHistoryEffects";
+import { elementsToTrash } from "../utils/elementsToTrash";
 import { removeHighlights } from "../utils/removeHighlights";
 import CollectedPiecesStrip from "../components/CollectedPiecesStrip";
 import { COLLECT_SELECTION_COMMAND } from "../collect/collectCommands";
@@ -101,9 +102,12 @@ function $getHighlightElementIdsFromSelection(
 /** A highlight removal awaiting confirmation, since it also trashes the
  * highlights' extracts/cards. */
 export interface PendingHighlightRemoval {
+	/** Those of the elements, and of what's under them. */
 	highlightIds: string[];
-	/** Only the elements that still exist (not deleted or already trashed). */
+	/** Only the elements that still exist (not deleted or already trashed), and aren't under another. */
 	elementIds: ElementId[];
+	/** How many elements under those go with them. */
+	underCount: number;
 }
 
 /** The editor selection menu's items for the open element `source`, the same in every text view. */
@@ -119,11 +123,10 @@ export function useElementViewerButtons(source: ElementId) {
 		if (!pendingHighlightRemoval) return;
 		const { highlightIds, elementIds } = pendingHighlightRemoval;
 		void trashMadeElements(dispatch, elementIds).then(trashed => {
-			// One that couldn't be trashed keeps its highlights.
-			const kept = new Set(
-				elementIds
-					.filter(elementId => !trashed.includes(elementId))
-					.map(({ id }) => id),
+			// One that couldn't be trashed keeps its highlights, as does what's under it.
+			const { allIds: kept } = elementsToTrash(
+				store.getState().elements.tree,
+				elementIds.filter(elementId => !trashed.includes(elementId)),
 			);
 			const removed = highlightIds.filter(id => !kept.has(id));
 			if (removed.length > 0)
@@ -134,7 +137,7 @@ export function useElementViewerButtons(source: ElementId) {
 					}),
 				);
 		});
-	}, [pendingHighlightRemoval, dispatch, source]);
+	}, [pendingHighlightRemoval, dispatch, store, source]);
 
 	const cancelHighlightRemoval = useCallback(
 		() => setPendingHighlightRemoval(null),
@@ -166,6 +169,10 @@ export function useElementViewerButtons(source: ElementId) {
 			},
 			{
 				...CLOZE_BUTTON,
+				tooltip:
+					source.type === "learningAsset"
+						? TEXT_CLOZE_TOOLTIP
+						: undefined,
 				isActive: () => false,
 				onClick: editor => {
 					editor.dispatchCommand(
@@ -244,10 +251,12 @@ export function useElementViewerButtons(source: ElementId) {
 							: new Map<string, ElementId>();
 					});
 					if (highlights.size === 0) return;
-					const highlightIds = Array.from(highlights.keys());
-					const { tree } = store.getState().elements;
-					const elementIds = Array.from(highlights.values()).filter(
-						elementId => existsInTree(tree, elementId),
+					const { elementIds, allIds } = elementsToTrash(
+						store.getState().elements.tree,
+						Array.from(highlights.values()),
+					);
+					const highlightIds = Array.from(
+						new Set([...highlights.keys(), ...allIds]),
 					);
 					// Nothing would be trashed, so there's nothing to confirm.
 					if (elementIds.length === 0) {
@@ -257,6 +266,7 @@ export function useElementViewerButtons(source: ElementId) {
 					setPendingHighlightRemoval({
 						highlightIds,
 						elementIds,
+						underCount: allIds.size - elementIds.length,
 					});
 				},
 			},

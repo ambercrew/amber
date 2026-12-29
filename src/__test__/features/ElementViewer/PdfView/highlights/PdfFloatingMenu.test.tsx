@@ -13,7 +13,6 @@ import {
 import {
 	createCardAction,
 	createExtractAction,
-	existsInTree,
 } from "../../../../../stores/elements/elementsActions";
 import {
 	collectedPiecesCommitted,
@@ -21,6 +20,9 @@ import {
 	collectionOpened,
 } from "../../../../../stores/collectedPieces/collectedPiecesReducer";
 import { loadCollectedPieces } from "../../../../../features/ElementViewer/utils/collectedPiecesStorage";
+import { NodeDto } from "../../../../../api/elements/dto/nodeDto";
+import { ElementId } from "../../../../../types/elements/elementId";
+import { newTreeNode } from "../../../../../utils/elementTree";
 import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 import SettingsDto from "../../../../../api/settings/dto/settingsDto";
 import { CONVERT_SNIPPET_TO_CARDS_PROMPT } from "../../../../../features/Ai/utils/aiPrompts";
@@ -35,6 +37,14 @@ vi.mock("@embedpdf/react/selection", () => ({
 	SelectionToken: "selection",
 	useSelection: useSelectionMock,
 }));
+vi.mock(
+	"../../../../../features/ElementViewer/PdfView/core/pdfTextLayoutPlugin",
+	() => ({
+		usePdfTextLayouts: () => ({
+			read: () => Promise.resolve({ charCount: 0, charQuad: () => null }),
+		}),
+	}),
+);
 vi.mock("@embedpdf/react/runtime", () => ({
 	useDocuments: useDocumentsMock,
 	useSelector: (_token: unknown, select: (capability: unknown) => unknown) =>
@@ -53,11 +63,21 @@ function pageRef(pageIndex: number) {
 	};
 }
 
-function buildHighlight(id: string, pageIndex = 0): PdfHighlightAnnotation {
+function treeNode(elementId: ElementId): NodeDto {
+	return newTreeNode({ elementId, name: elementId.id, position: "a" });
+}
+
+const EXTRACT_NODE = treeNode({ type: "extract", id: "element-1" });
+
+function buildHighlight(
+	id: string,
+	pageIndex = 0,
+	{ type, id: elementId } = EXTRACT_NODE.meta.elementId,
+): PdfHighlightAnnotation {
 	const [highlight] = buildHighlightAnnotations(
 		[{ pageIndex, rect: RECT }],
-		"element-1",
-		"extract",
+		elementId,
+		type === "card" ? "card" : "extract",
 		"#FFCD45",
 	);
 	return { ...highlight, id };
@@ -109,12 +129,14 @@ function renderMenu({
 	end,
 	highlights = [],
 	aiEnabled = false,
+	tree = [],
 }: {
 	pageText: string;
 	start: number;
 	end: number;
 	highlights?: PdfHighlightAnnotation[];
 	aiEnabled?: boolean;
+	tree?: NodeDto[];
 }) {
 	const page = pageRef(0);
 	const selection = {
@@ -136,6 +158,7 @@ function renderMenu({
 	};
 	useSelectionMock.mockReturnValue(selection);
 	useDocumentsMock.mockReturnValue({
+		getPage: () => null,
 		getPageIndex: (ref: { objectNumber: number }) =>
 			ref.objectNumber - PAGE_OBJECT_OFFSET,
 	});
@@ -157,6 +180,13 @@ function renderMenu({
 		</TestHighlights>,
 		{
 			preloadedState: {
+				elements: {
+					tree,
+					isLoading: false,
+					error: null,
+					currentElement: null,
+					zoomOwnedByCurrentView: false,
+				},
 				settings: {
 					settings: { enableAi: aiEnabled } as SettingsDto,
 				},
@@ -168,10 +198,6 @@ function renderMenu({
 }
 
 describe("PdfFloatingMenu", () => {
-	afterEach(() => {
-		vi.mocked(existsInTree).mockReset();
-	});
-
 	it("Should attach the selection and ask the AI for cards when Make cards with AI is clicked", async () => {
 		// Arrange
 
@@ -385,12 +411,12 @@ describe("PdfFloatingMenu", () => {
 	it("Should ask to confirm instead of deleting when the highlight's element still exists", async () => {
 		// Arrange
 
-		vi.mocked(existsInTree).mockReturnValue(true);
 		const { onRemove, onConfirmRemoval } = renderMenu({
 			pageText: "Selected phrase",
 			start: 0,
 			end: 8,
 			highlights: [buildHighlight("h1")],
+			tree: [EXTRACT_NODE],
 		});
 
 		// Act
@@ -404,6 +430,7 @@ describe("PdfFloatingMenu", () => {
 		expect(onConfirmRemoval).toHaveBeenCalledWith({
 			highlightIds: ["h1"],
 			elementIds: [{ type: "extract", id: "element-1" }],
+			underCount: 0,
 		});
 		expect(onRemove).not.toHaveBeenCalled();
 	});
@@ -411,12 +438,12 @@ describe("PdfFloatingMenu", () => {
 	it("Should remove the element's highlights on other pages too when its highlight is removed", async () => {
 		// Arrange
 
-		vi.mocked(existsInTree).mockReturnValue(true);
 		const { onConfirmRemoval } = renderMenu({
 			pageText: "Selected phrase",
 			start: 0,
 			end: 8,
 			highlights: [buildHighlight("h1"), buildHighlight("h2", 1)],
+			tree: [EXTRACT_NODE],
 		});
 
 		// Act
@@ -430,6 +457,41 @@ describe("PdfFloatingMenu", () => {
 		expect(onConfirmRemoval).toHaveBeenCalledWith(
 			expect.objectContaining({ highlightIds: ["h1", "h2"] }),
 		);
+	});
+
+	it("Should count the card under the extract and remove its highlight too when the extract's is removed", async () => {
+		// Arrange
+
+		const card: ElementId = { type: "card", id: "card-1" };
+		const { onConfirmRemoval } = renderMenu({
+			pageText: "Selected phrase",
+			start: 0,
+			end: 8,
+			highlights: [buildHighlight("h1"), buildHighlight("h2", 1, card)],
+			tree: [
+				{
+					...EXTRACT_NODE,
+					children: {
+						...EXTRACT_NODE.children,
+						cards: [treeNode(card)],
+					},
+				},
+			],
+		});
+
+		// Act
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Remove Highlight" }),
+		);
+
+		// Assert
+
+		expect(onConfirmRemoval).toHaveBeenCalledWith({
+			highlightIds: ["h1", "h2"],
+			elementIds: [EXTRACT_NODE.meta.elementId],
+			underCount: 1,
+		});
 	});
 
 	it("Should save the piece for its own document when that was left while its text was read", async () => {

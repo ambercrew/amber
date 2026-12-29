@@ -55,8 +55,16 @@ vi.mock("@embedpdf/react/selection", () => ({
 	SelectionToken: "selection",
 	useSelection: () => selection,
 }));
+vi.mock(
+	"../../../../../features/ElementViewer/PdfView/core/pdfTextLayoutPlugin",
+	() => ({
+		usePdfTextLayouts: () => ({
+			read: () => Promise.resolve({ charCount: 0, charQuad: () => null }),
+		}),
+	}),
+);
 vi.mock("@embedpdf/react/runtime", () => ({
-	useDocuments: () => ({ getPageIndex: () => 0 }),
+	useDocuments: () => ({ getPage: () => null, getPageIndex: () => 0 }),
 	useSelector: () => null,
 }));
 

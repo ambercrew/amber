@@ -6,10 +6,17 @@ import {
 	selectedTextToHtml,
 } from "../../../../../features/ElementViewer/PdfView/highlights/pdfFloatingMenuContent";
 import { type SerializedLexicalNodeTree } from "../../../../../components/Editor/lexicalJsonConversion";
+import { CreateMetaDto } from "../../../../../types/elements/createMetaDto";
 import { ElementId } from "../../../../../types/elements/elementId";
 import { escapeHtml } from "../../../../../utils/escapeHtml";
 
 const PARENT: ElementId = { type: "learningAsset", id: "learningAsset-1" };
+
+const META: CreateMetaDto = {
+	name: null,
+	parent: PARENT,
+	origin: { type: "inherited" },
+};
 
 function parseRoot(json: string): SerializedLexicalNodeTree {
 	return (JSON.parse(json) as { root: SerializedLexicalNodeTree }).root;
@@ -264,7 +271,7 @@ describe("buildClozeCardDto", () => {
 
 		// Act
 
-		const dto = buildClozeCardDto(pages, PARENT);
+		const dto = buildClozeCardDto(pages, META);
 
 		// Assert
 
@@ -280,7 +287,7 @@ describe("buildClozeCardDto", () => {
 
 		// Act
 
-		const dto = buildClozeCardDto(pages, PARENT);
+		const dto = buildClozeCardDto(pages, META);
 
 		// Assert
 
@@ -304,7 +311,7 @@ describe("buildClozeCardDto", () => {
 
 		// Act
 
-		const dto = buildClozeCardDto(pages, PARENT);
+		const dto = buildClozeCardDto(pages, META);
 
 		// Assert
 

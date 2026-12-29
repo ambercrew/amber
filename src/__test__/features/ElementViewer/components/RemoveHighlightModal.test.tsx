@@ -4,13 +4,14 @@ import RemoveHighlightModal from "../../../../features/ElementViewer/components/
 import { PendingHighlightRemoval } from "../../../../features/ElementViewer/hooks/useElementViewerButtons";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
-function makeRemoval(count: number): PendingHighlightRemoval {
+function makeRemoval(count: number, underCount = 0): PendingHighlightRemoval {
 	return {
 		highlightIds: Array.from({ length: count }, (_, i) => `id-${i}`),
 		elementIds: Array.from({ length: count }, (_, i) => ({
 			type: "extract" as const,
 			id: `id-${i}`,
 		})),
+		underCount,
 	};
 }
 
@@ -56,6 +57,26 @@ describe("RemoveHighlightModal", () => {
 
 		expect(
 			screen.getByText(/3 elements created from these highlights/),
+		).toBeInTheDocument();
+	});
+
+	it("Should state how many go along when elements are under the one trashed", () => {
+		// Arrange & Act
+
+		renderWithProviders(
+			<RemoveHighlightModal
+				removal={makeRemoval(1, 2)}
+				onConfirm={vi.fn()}
+				onClose={vi.fn()}
+			/>,
+		);
+
+		// Assert
+
+		expect(
+			screen.getByText(
+				"1 element created from this highlight, and 2 under it, will be moved to the trash, where you can restore them until purged.",
+			),
 		).toBeInTheDocument();
 	});
 

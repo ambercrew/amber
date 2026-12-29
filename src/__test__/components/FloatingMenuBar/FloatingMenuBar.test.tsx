@@ -4,7 +4,7 @@ import FloatingMenuBar from "../../../components/FloatingMenuBar/FloatingMenuBar
 import { OpenIcon } from "../../../config/icons";
 import { renderWithProviders } from "../../test-utils/renderWithProviders";
 
-function renderBar(disabledReason?: string) {
+function renderBar(disabledReason?: string, tooltip?: string) {
 	const onClick = vi.fn();
 	renderWithProviders(
 		<FloatingMenuBar
@@ -17,6 +17,7 @@ function renderBar(disabledReason?: string) {
 					row: 2,
 					Icon: OpenIcon,
 					disabledReason,
+					tooltip,
 					onClick,
 				},
 			]}
@@ -41,6 +42,26 @@ describe("FloatingMenuBar", () => {
 		expect(button).toHaveAttribute("aria-disabled", "true");
 		expect(onClick).not.toHaveBeenCalled();
 	});
+
+	it.each([
+		["its tooltip", undefined, "Open the extract"],
+		["its disabled reason", "Nothing to open", "Nothing to open"],
+	])(
+		"Should show %s and keep its name when hovered",
+		async (_case, disabledReason, expected) => {
+			// Arrange
+
+			renderBar(disabledReason, "Open the extract");
+
+			// Act
+
+			await userEvent.hover(screen.getByRole("button", { name: "Open" }));
+
+			// Assert
+
+			expect(await screen.findByText(expected)).toBeInTheDocument();
+		},
+	);
 
 	it("Should run a button when it has no disabled reason", async () => {
 		// Arrange

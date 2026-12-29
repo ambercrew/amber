@@ -15,6 +15,7 @@ import { ReadingPosition } from "../../../types/elements/readingPosition";
 import { base64ToArrayBuffer } from "../../../utils/base64ToArrayBuffer";
 import { SPOT_LANDING_FRACTION } from "../../../config/layout";
 import { SEARCH_MATCH_COLOR } from "../../../theme";
+import { pdfTextLayoutPlugin } from "./core/pdfTextLayoutPlugin";
 import PdfStatus from "./core/PdfStatus";
 import PdfDocumentContent from "./PdfDocumentContent";
 
@@ -49,6 +50,7 @@ const plugins = [
 	renderPlugin(),
 	interactionPlugin(),
 	selectionPlugin(),
+	pdfTextLayoutPlugin(),
 	searchPlugin({
 		// Lands a match a third of the way down, clear of the header.
 		reveal: {

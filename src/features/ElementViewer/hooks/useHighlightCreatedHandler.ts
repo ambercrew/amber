@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useStore } from "react-redux";
 import { $unwrapMarkNode } from "@lexical/mark";
 import { $dfs } from "@lexical/utils";
 import { $createTextNode } from "lexical";
@@ -29,14 +30,18 @@ import {
 	createCardAction,
 	createExtractAction,
 } from "../../../stores/elements/elementsActions";
+import { RootState } from "../../../stores/store";
 import { ElementId } from "../../../types/elements/elementId";
+import { clozeCardMeta } from "../utils/clozeCardMeta";
 import { elementCreatedEffect } from "../utils/elementHistoryEffects";
 import { CLOZE_COLOR } from "../utils/highlightColors";
+import { $keepClozePassage } from "../utils/keepClozePassage";
 import { $prepareCopiedContent } from "../utils/prepareCopiedContent";
 
 /** Makes the element of a new highlight. Runs inside the update that made it, so undoing that trashes the element. */
 export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 	const dispatch = useAppDispatch();
+	const store = useStore<RootState>();
 
 	return useCallback(
 		({
@@ -50,7 +55,11 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 			if (color === CLOZE_COLOR) {
 				const fromClozeText = hasMarkedCloze(fullNodes);
 				let hidesText = false;
+				let extractId: string | null = null;
 				const text = serializedNodesToLexicalJson(fullNodes, () => {
+					// Before the extracts' highlights are unwrapped, as it goes by them.
+					if (elementId?.type === "learningAsset")
+						extractId = $keepClozePassage(id);
 					$prepareCopiedContent(id);
 					if (fromClozeText) $unwrapClozes();
 					hidesText = $turnHighlightIntoCloze(id);
@@ -63,11 +72,11 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 				const created = dispatch(
 					createCardAction({
 						id,
-						meta: {
-							name: null,
-							parent: elementId!,
-							origin: { type: "inherited" },
-						},
+						meta: clozeCardMeta(
+							elementId!,
+							extractId,
+							store.getState().elements.tree,
+						),
 						content: {
 							type: "cloze",
 							text,
@@ -106,7 +115,7 @@ export function useHighlightCreatedHandler(elementId: ElementId | undefined) {
 				),
 			);
 		},
-		[dispatch, elementId],
+		[dispatch, store, elementId],
 	);
 }
 
@@ -120,7 +129,7 @@ function hasMarkedCloze(nodes: SerializedLexicalNodeTree[]): boolean {
 	);
 }
 
-/** Hides the highlight's text, giving whether it had any. The card's text is the whole document, so the phrase is
+/** Hides the highlight's text, giving whether it had any. The rest of the text stays, so the phrase is
  * recalled in context. */
 function $turnHighlightIntoCloze(highlightId: string): boolean {
 	const clozes = $highlightsOf(highlightId);

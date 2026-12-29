@@ -376,28 +376,32 @@ impl DefaultElementCreationService {
         parent: Option<ElementId>,
         origin: Origin,
     ) -> Result<ResolvedOrigin, ElementCreationError> {
-        match origin {
+        let source = match origin {
             Origin::Custom {
                 derived_from,
                 bibliographical_source_id,
-            } => Ok(ResolvedOrigin {
-                derived_from,
-                bibliographical_source_id,
-            }),
-            Origin::Inherited => match parent {
-                Some(parent_id) => {
-                    let parent_meta = self.meta_repository.get_by_id(parent_id.id()).await?;
-                    Ok(ResolvedOrigin {
-                        derived_from: Some(parent_id),
-                        bibliographical_source_id: parent_meta.bibliographical_source_id,
-                    })
-                }
-                None => Ok(ResolvedOrigin {
-                    derived_from: None,
-                    bibliographical_source_id: None,
-                }),
-            },
-        }
+            } => {
+                return Ok(ResolvedOrigin {
+                    derived_from,
+                    bibliographical_source_id,
+                });
+            }
+            Origin::Inherited => parent,
+            Origin::InheritedFrom { element } => Some(element),
+        };
+        let bibliographical_source_id = match source {
+            Some(source) => {
+                self.meta_repository
+                    .get_by_id(source.id())
+                    .await?
+                    .bibliographical_source_id
+            }
+            None => None,
+        };
+        Ok(ResolvedOrigin {
+            derived_from: source,
+            bibliographical_source_id,
+        })
     }
 
     /// Places a new element relative to what it was derived from (else its tree parent), so it needn't be
@@ -513,6 +517,11 @@ impl DefaultElementCreationService {
 
 #[cfg(test)]
 mod tests {
+    use crate::bibliographical_sources::entities::bibliographical_source::BibliographicalSource;
+    use crate::bibliographical_sources::repositories::bibliographical_source_repository::BibliographicalSourceRepository;
+    use crate::bibliographical_sources::value_objects::bibliographical_source_type::BibliographicalSourceType;
+    use crate::elements::dto::create_meta_dto::CreateMetaDto;
+    use crate::infrastructure::repositories::sqlite::sqlite_bibliographical_source_repository::SqliteBibliographicalSourceRepository;
     use crate::study::value_objects::priority_inheritance_policy::{
         Placement, PriorityInheritancePolicy,
     };
@@ -1424,6 +1433,67 @@ mod tests {
             .unwrap();
         let tag_names: Vec<String> = tags.into_iter().map(|tag| tag.name).collect();
         assert_eq!(vec!["a".to_string(), "b".to_string()], tag_names);
+    }
+
+    #[tokio::test]
+    async fn create_card_inherited_from_another_element_takes_its_origin_and_the_parents_tags() {
+        // Arrange
+
+        let mut injector = initialize_test_injector().await;
+        register_scope!(
+            injector,
+            dyn BibliographicalSourceRepository,
+            SqliteBibliographicalSourceRepository
+        );
+        let scope = injector.start_scope();
+        create_test_profile(&scope, 1.0).await;
+        let source = BibliographicalSource {
+            id: Uuid::new_v4(),
+            title: "Book".into(),
+            authors: None,
+            publication_date: None,
+            source_type: BibliographicalSourceType::File,
+            location: None,
+            created_at: Utc::now(),
+            modified_at: Utc::now(),
+        };
+        scope
+            .resolve::<dyn BibliographicalSourceRepository>()
+            .await
+            .create(&source)
+            .await
+            .unwrap();
+        let origin_id = create_tagged_parent_folder(&scope, vec!["origin".into()]).await;
+        let meta_repository = scope.resolve::<dyn MetaRepository>().await;
+        meta_repository
+            .set_bibliographical_source(origin_id, Some(source.id))
+            .await
+            .unwrap();
+        let parent_id = create_tagged_parent_folder(&scope, vec!["parent".into()]).await;
+        let service = create_service(&scope).await;
+        let dto = CreateCardDto {
+            id: Uuid::new_v4(),
+            meta: CreateMetaDto {
+                origin: Origin::InheritedFrom { element: origin_id },
+                ..dto_meta(Some(parent_id))
+            },
+            content: Default::default(),
+        };
+        let element_id = ElementId::Card(dto.id);
+
+        // Act
+
+        service.create_card(dto).await.unwrap();
+
+        // Assert
+
+        let created = meta_repository.get_by_id(element_id.id()).await.unwrap();
+        assert_eq!(Some(parent_id), created.parent);
+        assert_eq!(Some(origin_id), created.derived_from);
+        assert_eq!(Some(source.id), created.bibliographical_source_id);
+        let tags = meta_repository.get_tags(element_id).await.unwrap();
+        let tag_names: Vec<String> = tags.into_iter().map(|tag| tag.name).collect();
+        assert_eq!(vec!["parent".to_string()], tag_names);
     }
 
     #[tokio::test]

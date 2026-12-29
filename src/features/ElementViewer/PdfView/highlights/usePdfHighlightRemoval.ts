@@ -6,9 +6,12 @@ import { usePdfHighlights } from "./pdfHighlightsContext";
 
 /** Highlights to delete along with the elements created from them, which go to the trash. */
 export interface PdfHighlightRemoval {
+	/** Those of the elements, and of what's under them. */
 	highlightIds: string[];
-	/** Only the elements that still exist (not deleted or already trashed). */
+	/** Only the elements that still exist (not deleted or already trashed), and aren't under another. */
 	elementIds: ElementId[];
+	/** How many elements under those go with them. */
+	underCount: number;
 }
 
 /** A highlight removal awaiting confirmation, as in the editor; held above the floating menu, which unmounts with the selection. */

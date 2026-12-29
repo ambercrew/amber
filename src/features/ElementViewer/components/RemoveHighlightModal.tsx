@@ -4,7 +4,7 @@ import { ElementId } from "../../../types/elements/elementId";
 
 interface RemoveHighlightModalProps {
 	/** The elements the removal would trash; `null` while nothing awaits confirmation. */
-	removal: { elementIds: ElementId[] } | null;
+	removal: { elementIds: ElementId[]; underCount: number } | null;
 	onConfirm: () => void;
 	onClose: () => void;
 }
@@ -15,6 +15,7 @@ export default function RemoveHighlightModal({
 	onClose,
 }: RemoveHighlightModalProps) {
 	const count = removal?.elementIds.length ?? 0;
+	const underCount = removal?.underCount ?? 0;
 
 	return (
 		<ConfirmModal
@@ -27,9 +28,11 @@ export default function RemoveHighlightModal({
 			<Text>
 				{count === 1
 					? "1 element created from this highlight"
-					: `${count} elements created from these highlights`}{" "}
+					: `${count} elements created from these highlights`}
+				{underCount > 0 &&
+					`, and ${underCount} under ${count === 1 ? "it" : "them"},`}{" "}
 				will be moved to the trash, where you can restore{" "}
-				{count === 1 ? "it" : "them"} until purged.
+				{count + underCount === 1 ? "it" : "them"} until purged.
 			</Text>
 		</ConfirmModal>
 	);

@@ -22,12 +22,14 @@ import { useHighlightCreatedHandler } from "../../../../features/ElementViewer/h
 import {
 	createCardAction,
 	createExtractAction,
-	existsInTree,
 } from "../../../../stores/elements/elementsActions";
 import {
 	restoreElementAction,
 	trashElementAction,
 } from "../../../../stores/trash/trashActions";
+import { setTree } from "../../../../stores/elements/elementsReducer";
+import { AppStore } from "../../../../stores/store";
+import { newTreeNode } from "../../../../utils/elementTree";
 import { ElementId } from "../../../../types/elements/elementId";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
@@ -123,6 +125,19 @@ async function highlight(editor: LexicalEditor, color: string) {
 	);
 }
 
+/** Puts an extract in the element tree, as making it would have, with a card under it if given. */
+function addToTree(store: AppStore, extractId: string, cardId?: string) {
+	const node = (elementId: ElementId) =>
+		newTreeNode({ elementId, name: elementId.id, position: "a" });
+	const extract = node({ type: "extract", id: extractId });
+	if (cardId) extract.children.cards.push(node({ type: "card", id: cardId }));
+	act(() => void store.dispatch(setTree([extract])));
+}
+
+function createdExtractId() {
+	return vi.mocked(createExtractAction).mock.calls[0][0].id;
+}
+
 async function dispatch(editor: LexicalEditor, command: typeof UNDO_COMMAND) {
 	await act(async () => void editor.dispatchCommand(command, undefined));
 }
@@ -147,7 +162,6 @@ describe("undoing a highlight", () => {
 		vi.mocked(restoreElementAction).mockReturnValue(() =>
 			Promise.resolve(true),
 		);
-		vi.mocked(existsInTree).mockReturnValue(true);
 	});
 
 	it.each([
@@ -231,8 +245,12 @@ describe("undoing a highlight", () => {
 		// Arrange
 
 		let viewer!: ViewerButtons;
-		const editor = await renderEditor(latest => (viewer = latest));
+		const {
+			store,
+			editors: [editor],
+		} = await renderEditors(latest => (viewer = latest));
 		await highlight(editor, "yellow");
+		addToTree(store, createdExtractId());
 		const removeButton = viewer.buttons.find(
 			({ name }) => name === "remove-highlight",
 		) as FloatingMenuButton;
@@ -252,6 +270,55 @@ describe("undoing a highlight", () => {
 		expect(highlightedAfterUndo).toBe(true);
 		expect(restoreElementAction).toHaveBeenCalledTimes(1);
 		expect(trashElementAction).toHaveBeenCalledTimes(2);
+	});
+
+	it("Should bring back the highlight of a card under the extract when removing the extract's is undone", async () => {
+		// Arrange
+
+		let viewer!: ViewerButtons;
+		const {
+			store,
+			editors: [editor],
+		} = await renderEditors(
+			latest => (viewer = latest),
+			markdownToLexicalJson("First passage\n\nSecond passage"),
+		);
+		for (const [block, id, color] of [
+			[1, "card", "blue"],
+			// Last, so its passage is what stays selected.
+			[0, "extract", "yellow"],
+		] as const)
+			await act(async () =>
+				editor.update(() => {
+					$getRoot().select(block, block + 1);
+					editor.dispatchCommand(CREATE_HIGHLIGHT_COMMAND, {
+						id,
+						color,
+					});
+				}),
+			);
+		addToTree(store, "extract", "card");
+		const removeButton = viewer.buttons.find(
+			({ name }) => name === "remove-highlight",
+		) as FloatingMenuButton;
+		await act(async () => removeButton.onClick(editor, false, vi.fn()));
+		await act(async () => viewer.confirmHighlightRemoval());
+		const highlightedAfterRemoval = hasHighlight(editor);
+
+		// Act
+
+		await dispatch(editor, UNDO_COMMAND);
+
+		// Assert
+
+		const restored = JSON.stringify(editor.getEditorState());
+		expect(highlightedAfterRemoval).toBe(false);
+		expect(restored).toContain('"extract"');
+		expect(restored).toContain('"card"');
+		expect(restoreElementAction).toHaveBeenCalledExactlyOnceWith({
+			type: "extract",
+			id: "extract",
+		});
 	});
 
 	it.each([0, 1])(
@@ -412,10 +479,11 @@ describe("undoing a highlight", () => {
 			() => new Promise(resolve => (finishTrashing = resolve)),
 		);
 		let viewer!: ViewerButtons;
-		const { editors, unmount } = await renderEditors(
+		const { store, editors, unmount } = await renderEditors(
 			latest => (viewer = latest),
 		);
 		await highlight(editors[0], "yellow");
+		addToTree(store, createdExtractId());
 		const content = JSON.stringify(editors[0].getEditorState());
 		const removeButton = viewer.buttons.find(
 			({ name }) => name === "remove-highlight",

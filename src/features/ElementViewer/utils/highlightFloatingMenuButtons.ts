@@ -68,6 +68,12 @@ export const CLOZE_BUTTON: ButtonMetadata = {
 	shortcut: CREATE_CLOZE_SHORTCUT,
 };
 
+/** What a cloze made in a learning asset holds, as it doesn't take the whole text. */
+export const TEXT_CLOZE_TOOLTIP =
+	"Create a cloze with this paragraph, or the extract it's in";
+export const PDF_CLOZE_TOOLTIP =
+	"Create a cloze with this sentence, or the extract it's in";
+
 /** Attaches the selection to the AI chat once, keeping it so its menu stays open, as Collect does. */
 export const ADD_AI_CONTEXT_BUTTON: ButtonMetadata = {
 	name: "add-ai-context",

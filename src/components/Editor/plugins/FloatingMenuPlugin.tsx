@@ -42,6 +42,8 @@ export interface FloatingMenuButton {
 	divider?: false;
 	name: string;
 	title: string;
+	/** Says more than `title`, which stays the button's name. */
+	tooltip?: string;
 	label?: ReactNode;
 	showLabel?: boolean;
 	color?: MantineColor;
@@ -401,6 +403,7 @@ export function FloatingMenuPlugin({ buttons }: Props) {
 		return {
 			name: btn.name,
 			title: btn.title,
+			tooltip: btn.tooltip,
 			label: btn.label,
 			showLabel: btn.showLabel,
 			color: btn.color,

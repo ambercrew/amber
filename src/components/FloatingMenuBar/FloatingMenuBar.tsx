@@ -29,6 +29,8 @@ export interface FloatingMenuBarButton {
 	divider?: false;
 	name: string;
 	title: string;
+	/** Says more than `title`, which stays the button's name. */
+	tooltip?: string;
 	label?: ReactNode;
 	showLabel?: boolean;
 	color?: MantineColor;
@@ -89,6 +91,12 @@ function disabledProps(item: FloatingMenuBarButton) {
 	return item.disabledReason
 		? { "data-disabled": true, "aria-disabled": true }
 		: { onClick: item.onClick };
+}
+
+function tooltipProps(item: FloatingMenuBarButton) {
+	return item.disabledReason
+		? { label: item.disabledReason }
+		: { label: item.tooltip ?? item.title, shortcut: item.shortcut };
 }
 
 type Props = PaperProps &
@@ -211,14 +219,7 @@ const FloatingMenuBar = forwardRef<HTMLDivElement, Props>(
 								orientation="vertical"
 							/>
 						) : item.showLabel ? (
-							<AppTooltip
-								key={item.name}
-								label={item.disabledReason ?? item.title}
-								shortcut={
-									item.disabledReason
-										? undefined
-										: item.shortcut
-								}>
+							<AppTooltip key={item.name} {...tooltipProps(item)}>
 								<Button
 									variant={
 										item.isActive ? "filled" : "subtle"
@@ -236,14 +237,7 @@ const FloatingMenuBar = forwardRef<HTMLDivElement, Props>(
 								</Button>
 							</AppTooltip>
 						) : (
-							<AppTooltip
-								key={item.name}
-								label={item.disabledReason ?? item.title}
-								shortcut={
-									item.disabledReason
-										? undefined
-										: item.shortcut
-								}>
+							<AppTooltip key={item.name} {...tooltipProps(item)}>
 								<ActionIcon
 									variant={
 										item.isActive ? "filled" : "subtle"
@@ -272,9 +266,7 @@ FloatingMenuBar.displayName = "FloatingMenuBar";
 function MainButton({ item }: { item: FloatingMenuBarButton }) {
 	if (!item.showLabel)
 		return (
-			<AppTooltip
-				label={item.disabledReason ?? item.title}
-				shortcut={item.disabledReason ? undefined : item.shortcut}>
+			<AppTooltip {...tooltipProps(item)}>
 				<ActionIcon
 					variant={item.isActive ? "filled" : "subtle"}
 					color={item.color}
@@ -287,9 +279,7 @@ function MainButton({ item }: { item: FloatingMenuBarButton }) {
 			</AppTooltip>
 		);
 	return (
-		<AppTooltip
-			label={item.disabledReason ?? item.title}
-			shortcut={item.disabledReason ? undefined : item.shortcut}>
+		<AppTooltip {...tooltipProps(item)}>
 			<Button
 				variant={item.isActive ? "filled" : "subtle"}
 				color={item.color}
@@ -310,9 +300,7 @@ function MainButton({ item }: { item: FloatingMenuBarButton }) {
 /** One of the other actions: small, labelled below its icon. */
 function OtherButton({ item }: { item: FloatingMenuBarButton }) {
 	return (
-		<AppTooltip
-			label={item.disabledReason ?? item.title}
-			shortcut={item.disabledReason ? undefined : item.shortcut}>
+		<AppTooltip {...tooltipProps(item)}>
 			<Button
 				variant="subtle"
 				color={item.color}

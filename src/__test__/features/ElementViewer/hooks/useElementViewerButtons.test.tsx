@@ -37,6 +37,7 @@ import {
 import { setupStore } from "../../../../stores/store";
 import SettingsDto from "../../../../api/settings/dto/settingsDto";
 import type { trashElementAction } from "../../../../stores/trash/trashActions";
+import { setTree } from "../../../../stores/elements/elementsReducer";
 import { NodeDto } from "../../../../api/elements/dto/nodeDto";
 import { ElementId } from "../../../../types/elements/elementId";
 
@@ -170,8 +171,9 @@ function makeWrapper(store: ReturnType<typeof makeStore>) {
 
 function renderViewerButtons(
 	store: ReturnType<typeof makeStore> = makeStore(),
+	source = SOURCE,
 ) {
-	return renderHook(() => useElementViewerButtons(SOURCE), {
+	return renderHook(() => useElementViewerButtons(source), {
 		wrapper: makeWrapper(store),
 	}).result;
 }
@@ -366,6 +368,29 @@ describe("useElementViewerButtons", () => {
 	});
 
 	describe("cloze button", () => {
+		it.each([
+			[
+				"learningAsset",
+				"Create a cloze with this paragraph, or the extract it's in",
+			],
+			["extract", undefined],
+			["card", undefined],
+		] as const)(
+			"Should say what the cloze holds only when the source doesn't give its whole text (%s)",
+			(type, expected) => {
+				// Arrange & Act
+
+				const { buttons } = renderViewerButtons(makeStore(), {
+					type,
+					id: "source",
+				}).current;
+
+				// Assert
+
+				expect(findButton(buttons, "cloze").tooltip).toBe(expected);
+			},
+		);
+
 		it("Should have no isVisible restriction when button is cloze", () => {
 			// Arrange
 
@@ -502,6 +527,7 @@ describe("useElementViewerButtons", () => {
 			expect(result.current.pendingHighlightRemoval).toEqual({
 				highlightIds: ["id-1", "id-2"],
 				elementIds: [{ type: "card", id: "id-2" }],
+				underCount: 0,
 			});
 			expect(removals).toEqual([]);
 			expect(mockTrashElementAction).not.toHaveBeenCalled();
@@ -582,6 +608,83 @@ describe("useElementViewerButtons", () => {
 			// Assert
 
 			expect(removals).toEqual([]);
+		});
+
+		/** An extract highlighted around a cloze whose card is under it, beside another extract. */
+		function renderNested() {
+			const store = makeStore(false, [{ type: "extract", id: "id-3" }]);
+			const extract = makeTreeNode({ type: "extract", id: "id-1" });
+			extract.children.cards.push(
+				makeTreeNode({ type: "card", id: "id-2" }),
+			);
+			store.dispatch(
+				setTree([...store.getState().elements.tree, extract]),
+			);
+			const editor = createTestEditor();
+			setContent(editor, [
+				{ text: "Alpha", highlight: { id: "id-1", color: "yellow" } },
+				{ text: "Bravo", highlight: { id: "id-2", color: "blue" } },
+				{ text: "Charlie", highlight: { id: "id-3", color: "yellow" } },
+			]);
+			return {
+				editor,
+				removals: trackRemovals(store),
+				result: renderViewerButtons(store),
+			};
+		}
+
+		it("Should count and remove the highlight of a card under the extract when only the extract's is selected", async () => {
+			// Arrange
+
+			const { editor, removals, result } = renderNested();
+			selectSegments(editor, 0, 0);
+			clickRemove(result, editor);
+			const pending = result.current.pendingHighlightRemoval;
+
+			// Act
+
+			await act(async () => result.current.confirmHighlightRemoval());
+
+			// Assert
+
+			expect(pending?.underCount).toBe(1);
+			expect(removals).toEqual([["id-1", "id-2"]]);
+		});
+
+		it("Should trash only the extract when the highlight of a card under it is selected too", async () => {
+			// Arrange
+
+			const { editor, result } = renderNested();
+			selectSegments(editor, 0, 1);
+			clickRemove(result, editor);
+
+			// Act
+
+			await act(async () => result.current.confirmHighlightRemoval());
+
+			// Assert
+
+			expect(mockTrashElementAction).toHaveBeenCalledExactlyOnceWith({
+				type: "extract",
+				id: "id-1",
+			});
+		});
+
+		it("Should keep the highlight of a card under the extract when the extract can't be trashed", async () => {
+			// Arrange
+
+			mockTrashElementAction.mockReturnValueOnce(async () => false);
+			const { editor, removals, result } = renderNested();
+			selectSegments(editor, 0, 2);
+			clickRemove(result, editor);
+
+			// Act
+
+			await act(async () => result.current.confirmHighlightRemoval());
+
+			// Assert
+
+			expect(removals).toEqual([["id-3"]]);
 		});
 
 		it("Should remove only the trashed extract's highlight when another can't be trashed", async () => {

@@ -5,6 +5,7 @@ import {
 } from "../../../../components/Editor/plugins/ClozePlugin/clozeSyntax";
 import { CreateCardDto } from "../../../../types/elements/createCardDto";
 import { CreateExtractDto } from "../../../../types/elements/createExtractDto";
+import { CreateMetaDto } from "../../../../types/elements/createMetaDto";
 import { ElementId } from "../../../../types/elements/elementId";
 import { escapeHtml } from "../../../../utils/escapeHtml";
 import { sanitizeHtml } from "../../../../utils/sanitizeHtml";
@@ -64,17 +65,13 @@ export function buildExtractDto(
  * `null` when the selection was empty/whitespace-only. */
 export function buildClozeCardDto(
 	pages: ClozePageText[],
-	parent: ElementId,
+	meta: CreateMetaDto,
 ): CreateCardDto | null {
 	if (!pages.some(({ hidden }) => hidden.trim())) return null;
 
 	return {
 		id: crypto.randomUUID(),
-		meta: {
-			name: null,
-			parent,
-			origin: { type: "inherited" },
-		},
+		meta,
 		content: {
 			type: "cloze",
 			text: htmlToLexicalJson(sanitizeHtml(clozeTextToHtml(pages))),
