@@ -288,6 +288,8 @@ pub async fn run() {
             reset_repetitions_bulk,
             get_fuzz_factor,
             set_fuzz_factor,
+            get_cards_per_reading,
+            set_cards_per_reading,
             // Statistics
             get_home_statistics,
             get_reviewed_today_count,

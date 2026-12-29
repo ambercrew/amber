@@ -9,10 +9,16 @@ import {
 	Stack,
 	Text,
 } from "@mantine/core";
+import { useLocalStorage } from "@mantine/hooks";
 import AppModal from "../../../components/AppModal/AppModal";
 import ModalActions from "../../../components/AppModal/ModalActions";
 import useApi from "../../../hooks/useApi";
-import { getFuzzFactor, setFuzzFactor } from "../../../api/study/api/studyApi";
+import {
+	getCardsPerReading,
+	getFuzzFactor,
+	setCardsPerReading,
+	setFuzzFactor,
+} from "../../../api/study/api/studyApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { closeStudySessionSettingsModal } from "../../../stores/app/appReducer";
@@ -27,11 +33,13 @@ import {
 	selectStudyStatus,
 } from "../../../stores/study/studySelectors";
 import ApplySessionSettingsButton from "./ApplySessionSettingsButton";
+import ReadingMixSettings from "./ReadingMixSettings";
 import SessionSetting from "./SessionSetting";
 import StudyAheadSettings from "./StudyAheadSettings";
 import StudyScopeSettings from "./StudyScopeSettings";
 import { useRecentCustomQueries } from "../../../components/QueryPicker/useRecentCustomQueries";
 
+const DEFAULT_CARDS_PER_READING = 5;
 /** The backend's own, in `FuzzFactorConfiguration`. */
 const DEFAULT_FUZZ_FACTOR = 10;
 
@@ -57,7 +65,18 @@ function StudySessionSettingsModal() {
 	} = useApi();
 
 	const [fuzzFactor, setLocalFuzzFactor] = useState<number | null>(null);
-	const [savedFuzzFactor, setSavedFuzzFactor] = useState<number | null>(null);
+	// The setting itself has no number while priority decides, so the last one is kept on this device.
+	const [lastCards, setLastCards] = useLocalStorage({
+		key: "study.cardsPerReading",
+		defaultValue: DEFAULT_CARDS_PER_READING,
+	});
+	const [isMixed, setIsMixed] = useState(false);
+	const [cards, setCards] = useState(DEFAULT_CARDS_PER_READING);
+	const cardsPerReading = isMixed ? cards : null;
+	const [saved, setSaved] = useState<{
+		fuzzFactor: number;
+		cardsPerReading: number | null;
+	} | null>(null);
 	// Edited here and only committed on Apply, like the fuzz factor.
 	const [scopeDraft, setScopeDraft] = useState<StudyScopeDto | null>(null);
 	const [aheadDraft, setAheadDraft] = useState(daysAhead);
@@ -68,9 +87,14 @@ function StudySessionSettingsModal() {
 		clearLoadError();
 		clearApplyError();
 		void callLoadApi(async () => {
-			const fuzzFactor = await getFuzzFactor();
-			setSavedFuzzFactor(fuzzFactor);
+			const [fuzzFactor, cardsPerReading] = await Promise.all([
+				getFuzzFactor(),
+				getCardsPerReading(),
+			]);
+			setSaved({ fuzzFactor, cardsPerReading });
 			setLocalFuzzFactor(fuzzFactor);
+			setIsMixed(cardsPerReading !== null);
+			setCards(cardsPerReading ?? lastCards);
 			setScopeDraft(studyScope);
 			setAheadDraft(daysAhead);
 		});
@@ -85,11 +109,15 @@ function StudySessionSettingsModal() {
 	const isDefault =
 		scopeDraft === null &&
 		aheadDraft === null &&
+		!isMixed &&
+		cards === DEFAULT_CARDS_PER_READING &&
 		fuzzFactor === DEFAULT_FUZZ_FACTOR;
 
 	function handleReset() {
 		setScopeDraft(null);
 		setAheadDraft(null);
+		setIsMixed(false);
+		setCards(DEFAULT_CARDS_PER_READING);
 		setLocalFuzzFactor(DEFAULT_FUZZ_FACTOR);
 	}
 
@@ -100,9 +128,11 @@ function StudySessionSettingsModal() {
 			scopeDraft?.type === "custom" && scopeDraft.filters.length === 0
 				? null
 				: scopeDraft;
+		setLastCards(cards);
 		// Applying the same settings leaves a running session's queue as it is.
 		if (
-			fuzzFactor === savedFuzzFactor &&
+			fuzzFactor === saved?.fuzzFactor &&
+			cardsPerReading === saved?.cardsPerReading &&
 			scope === studyScope &&
 			aheadDraft === daysAhead
 		) {
@@ -111,8 +141,9 @@ function StudySessionSettingsModal() {
 		}
 		void callApplyApi(async () => {
 			// Unknown until it's done, as one that fails may have saved some.
-			setSavedFuzzFactor(null);
+			setSaved(null);
 			await setFuzzFactor(fuzzFactor);
+			await setCardsPerReading(cardsPerReading);
 			await dispatch(
 				changeSessionSettingsAction(scope, aheadDraft, navigate),
 			);
@@ -157,6 +188,15 @@ function StudySessionSettingsModal() {
 								value={aheadDraft}
 								onChange={setAheadDraft}
 								isStudying={isStudying}
+							/>
+							<Divider />
+							<ReadingMixSettings
+								isMixed={isMixed}
+								cards={cards}
+								onChange={(isMixed, cards) => {
+									setIsMixed(isMixed);
+									setCards(cards);
+								}}
 							/>
 							<Divider />
 							<SessionSetting

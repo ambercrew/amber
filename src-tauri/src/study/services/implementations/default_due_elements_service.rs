@@ -30,6 +30,9 @@ use crate::study::value_objects::due_window::DueWindow;
 use crate::study::value_objects::fuzz_factor_configuration::{
     FUZZ_FACTOR_CONFIGURATION_NAME, FuzzFactorConfiguration,
 };
+use crate::study::value_objects::reading_mix_configuration::{
+    READING_MIX_CONFIGURATION_NAME, ReadingMixConfiguration,
+};
 
 #[derive(ScopeInjectable)]
 pub struct DefaultDueElementsService {
@@ -65,6 +68,34 @@ impl DefaultDueElementsService {
             due.retain(|entry| matching.contains(&entry.element_id));
         }
         Ok(())
+    }
+
+    /// Spreads learning assets and extracts among the cards, if the user chose to.
+    async fn mix_reading(
+        &self,
+        ordered: Vec<DueElement>,
+    ) -> Result<Vec<DueElement>, RepositoryError> {
+        let Some(cards_per_reading) = self
+            .synced_configuration_repository
+            .get_by_name::<ReadingMixConfiguration>(READING_MIX_CONFIGURATION_NAME)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .cards_per_reading
+        else {
+            return Ok(ordered);
+        };
+        // Carries on where today's reviews left off, or a queue loaded again would put reading off each time.
+        let cards_since_reading = self
+            .card_review_log_repository
+            .count_cards_since_last_reading(start_of_today_utc())
+            .await?;
+        Ok(spread_reading(
+            ordered,
+            cards_per_reading.get() as usize,
+            cards_since_reading as usize,
+        ))
     }
 
     /// Applies each profile's sibling burying and daily new-card limit in one walk, so a new card the
@@ -228,6 +259,7 @@ impl DueElementsService for DefaultDueElementsService {
         // Stable, and `None` sorts first: what's due, then each day's by priority.
         ordered.sort_by_key(|entry| entry.ahead_of.map(local_date));
         let ordered = self.apply_daily_rules(ordered).await?;
+        let ordered = self.mix_reading(ordered).await?;
 
         let deferred = self
             .learning_asset_deferral_repository
@@ -312,6 +344,43 @@ fn known_or_default(rules: &HashMap<Uuid, DailyRule>, profile_id: Uuid, default_
     }
 }
 
+/// Puts a learning asset or extract after every `cards_per_reading` cards, the first sooner by the
+/// `cards_since_reading` already reviewed. Days studied ahead are spread each on their own, both kinds
+/// keep their order, and what's left once one runs out follows.
+fn spread_reading(
+    entries: Vec<DueElement>,
+    cards_per_reading: usize,
+    cards_since_reading: usize,
+) -> Vec<DueElement> {
+    let mut day = None;
+    let mut cards = 0;
+    let mut cards_before_reading = cards_per_reading.saturating_sub(cards_since_reading);
+    let mut keyed: Vec<_> = entries
+        .into_iter()
+        .map(|entry| {
+            let entry_day = entry.ahead_of.map(local_date);
+            if day.is_some_and(|day| day != entry_day) {
+                cards = 0;
+                cards_before_reading = cards_per_reading;
+            }
+            day = Some(entry_day);
+
+            let is_card = matches!(entry.element_id, ElementId::Card(_));
+            let (next, step) = if is_card {
+                (&mut cards, 1)
+            } else {
+                (&mut cards_before_reading, cards_per_reading)
+            };
+            let place = *next;
+            *next += step;
+            // At the same place, the reading comes before the card.
+            ((entry_day, place, is_card), entry)
+        })
+        .collect();
+    keyed.sort_by_key(|(key, _)| *key);
+    keyed.into_iter().map(|(_, entry)| entry).collect()
+}
+
 /// Moves the elements in `deferred` (earliest first) to the end, in the order they were deferred.
 fn move_deferred_last(mut entries: Vec<DueElement>, deferred: &[Uuid]) -> Vec<DueElement> {
     if deferred.is_empty() {
@@ -382,7 +451,7 @@ fn splitmix64(value: u64) -> u64 {
 mod tests {
     use crate::elements::value_objects::element_id::ElementId;
     use crate::elements::value_objects::name_source::NameSource;
-    use chrono::{Duration, NaiveDate, Utc};
+    use chrono::{DateTime, Duration, NaiveDate, Utc};
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
     use uuid::Uuid;
@@ -970,6 +1039,141 @@ mod tests {
             });
         }
         entries
+    }
+
+    /// `c` for a card and `r` for an extract, in order, all on one day.
+    fn entries_of(kinds: &str, ahead_of: Option<DateTime<Utc>>) -> Vec<DueElement> {
+        ordered_entries(kinds.len())
+            .into_iter()
+            .zip(kinds.chars())
+            .map(|(entry, kind)| DueElement {
+                element_id: match kind {
+                    'c' => ElementId::Card(Uuid::new_v4()),
+                    _ => ElementId::Extract(Uuid::new_v4()),
+                },
+                ahead_of,
+                ..entry
+            })
+            .collect()
+    }
+
+    fn kinds_of(entries: &[DueElement]) -> String {
+        entries
+            .iter()
+            .map(|entry| match entry.element_id {
+                ElementId::Card(_) => 'c',
+                _ => 'r',
+            })
+            .collect()
+    }
+
+    #[test]
+    fn spread_reading_puts_one_after_every_few_cards() {
+        // Arrange
+
+        let cases = [
+            ("rrcccccc", 0, "ccrccrcc"),
+            ("ccccrr", 1, "crccrc"),
+            ("ccccrr", 5, "rccrcc"),
+            ("crrrr", 0, "crrrr"),
+            ("cccc", 0, "cccc"),
+        ];
+
+        // Act
+
+        let actual = cases.map(|(kinds, cards_since_reading, _)| {
+            kinds_of(&spread_reading(
+                entries_of(kinds, None),
+                2,
+                cards_since_reading,
+            ))
+        });
+
+        // Assert
+
+        assert_eq!(cases.map(|(_, _, expected)| expected.to_string()), actual);
+    }
+
+    #[test]
+    fn spread_reading_keeps_each_kind_in_order() {
+        // Arrange
+
+        let entries = entries_of("rcrccrcc", None);
+        let is_card = |id: &ElementId| matches!(id, ElementId::Card(_));
+        let (cards, reading): (Vec<_>, Vec<_>) =
+            ids(entries.clone()).into_iter().partition(is_card);
+
+        // Act
+
+        let actual = ids(spread_reading(entries, 2, 0));
+
+        // Assert
+
+        let actual: (Vec<_>, Vec<_>) = actual.into_iter().partition(is_card);
+        assert_eq!((cards, reading), actual);
+    }
+
+    #[test]
+    fn spread_reading_days_ahead_are_spread_each_on_their_own() {
+        // Arrange
+
+        let tomorrow = Some(start_of_day_utc(today() + Duration::days(1)));
+        let mut entries = entries_of("rccc", None);
+        entries.extend(entries_of("rccc", tomorrow));
+
+        // Act
+
+        let actual = spread_reading(entries, 2, 1);
+
+        // Assert
+
+        assert_eq!("crccccrc", kinds_of(&actual));
+        assert!(actual[..4].iter().all(|entry| entry.ahead_of.is_none()));
+    }
+
+    #[tokio::test]
+    async fn get_due_elements_reading_mix_chosen_carries_on_from_todays_cards() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let extract = create_extract_due_in(&scope, 0).await;
+        for _ in 0..3 {
+            create_card_due_in(&scope, 0, 5, CardState::Review).await;
+        }
+        let reviewed = create_card_due_in(&scope, 5, 0, CardState::Review).await;
+        scope
+            .resolve::<dyn CardReviewLogRepository>()
+            .await
+            .create(&CardReviewLog {
+                id: Uuid::new_v4(),
+                card_id: Some(reviewed.id()),
+                reviewed_at: Utc::now(),
+                rating: Rating::Good,
+                duration_ms: None,
+            })
+            .await
+            .unwrap();
+        scope
+            .resolve::<dyn SyncedConfigurationRepository>()
+            .await
+            .set_by_name(
+                READING_MIX_CONFIGURATION_NAME,
+                &ReadingMixConfiguration {
+                    cards_per_reading: std::num::NonZeroU32::new(3),
+                },
+            )
+            .await
+            .unwrap();
+        let service = scope.resolve::<dyn DueElementsService>().await;
+
+        // Act
+
+        let actual = ids(service.get_due_elements(None, None).await.unwrap());
+
+        // Assert
+
+        assert_eq!(Some(2), actual.iter().position(|id| *id == extract));
     }
 
     #[test]

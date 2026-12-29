@@ -168,6 +168,26 @@ impl CardReviewLogRepository for SqliteCardReviewLogRepository {
             .map(|row| (row.sibling_group.into_uuid(), row.card_id.into_uuid()))
             .collect())
     }
+
+    async fn count_cards_since_last_reading(
+        &self,
+        since: DateTime<Utc>,
+    ) -> Result<u32, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let count = sqlx::query_scalar!(
+            r#"SELECT COUNT(DISTINCT card_id) AS "count!: u32"
+            FROM card_review_logs INDEXED BY card_review_logs_reviewed_at_index
+            WHERE reviewed_at >= datetime($1)
+              AND reviewed_at > COALESCE((SELECT MAX(reviewed_at) FROM learning_asset_review_logs), '')"#,
+            since
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+
+        Ok(count)
+    }
 }
 
 #[cfg(test)]
@@ -188,11 +208,15 @@ mod tests {
         infrastructure::repositories::sqlite::{
             sqlite_card_repository::SqliteCardRepository,
             sqlite_card_review_repository::SqliteCardReviewRepository,
+            sqlite_learning_asset_review_log_repository::SqliteLearningAssetReviewLogRepository,
             sqlite_meta_repository::SqliteMetaRepository,
         },
         study::entities::card_review::CardReview,
+        study::entities::learning_asset_review_log::LearningAssetReviewLog,
         study::repositories::card_review_repository::CardReviewRepository,
+        study::repositories::learning_asset_review_log_repository::LearningAssetReviewLogRepository,
         study::value_objects::card_state::CardState,
+        study::value_objects::learning_asset_action::LearningAssetAction,
         study::value_objects::rating::Rating,
         test_utils::create_test_injector,
     };
@@ -269,6 +293,52 @@ mod tests {
         // Assert
 
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn count_cards_since_last_reading_counts_each_card_after_it_once() {
+        // Arrange
+
+        let mut injector = initialize_test_injector().await;
+        register_scope!(
+            injector,
+            dyn LearningAssetReviewLogRepository,
+            SqliteLearningAssetReviewLogRepository
+        );
+        let scope = injector.start_scope();
+        let card_repo = scope.resolve::<dyn CardRepository>().await;
+        let repo = scope.resolve::<dyn CardReviewLogRepository>().await;
+        let reading_repo = scope
+            .resolve::<dyn LearningAssetReviewLogRepository>()
+            .await;
+        let start = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+        let minute = |minutes| start + Duration::minutes(minutes);
+        let [first, second] = [create_card(&card_repo).await, create_card(&card_repo).await];
+        for (card_id, minutes) in [(first, 1), (first, 3), (second, 4), (second, 5)] {
+            repo.create(&make_log(card_id, minute(minutes)))
+                .await
+                .unwrap();
+        }
+
+        // Act
+
+        let before_reading = repo.count_cards_since_last_reading(minute(4)).await;
+        reading_repo
+            .create(&LearningAssetReviewLog {
+                id: Uuid::new_v4(),
+                element_id: None,
+                reviewed_at: minute(2),
+                action: LearningAssetAction::Next,
+                duration_ms: None,
+            })
+            .await
+            .unwrap();
+        let after_reading = repo.count_cards_since_last_reading(start).await;
+
+        // Assert
+
+        assert_eq!(1, before_reading.unwrap());
+        assert_eq!(2, after_reading.unwrap());
     }
 
     #[tokio::test]

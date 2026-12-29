@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use tauri::State;
@@ -38,6 +39,9 @@ use crate::study::value_objects::fuzz_factor_configuration::{
     FUZZ_FACTOR_CONFIGURATION_NAME, FuzzFactorConfiguration,
 };
 use crate::study::value_objects::rating::Rating;
+use crate::study::value_objects::reading_mix_configuration::{
+    READING_MIX_CONFIGURATION_NAME, ReadingMixConfiguration,
+};
 use injector::injector::Injector;
 
 #[tauri::command]
@@ -223,6 +227,38 @@ pub async fn set_fuzz_factor(
         .set_by_name(
             FUZZ_FACTOR_CONFIGURATION_NAME,
             &FuzzFactorConfiguration { fuzz_factor },
+        )
+        .await?;
+    scope.save_changes().await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_cards_per_reading(
+    injector: State<'_, Arc<Injector>>,
+) -> Result<Option<NonZeroU32>, ApiError> {
+    let scope = injector.start_scope();
+    let configuration = scope
+        .resolve::<dyn SyncedConfigurationRepository>()
+        .await
+        .get_by_name::<ReadingMixConfiguration>(READING_MIX_CONFIGURATION_NAME)
+        .await?
+        .unwrap_or_default();
+    Ok(configuration.cards_per_reading)
+}
+
+#[tauri::command]
+pub async fn set_cards_per_reading(
+    injector: State<'_, Arc<Injector>>,
+    cards_per_reading: Option<NonZeroU32>,
+) -> Result<(), ApiError> {
+    let scope = injector.start_write_scope().await?;
+    scope
+        .resolve::<dyn SyncedConfigurationRepository>()
+        .await
+        .set_by_name(
+            READING_MIX_CONFIGURATION_NAME,
+            &ReadingMixConfiguration { cards_per_reading },
         )
         .await?;
     scope.save_changes().await?;

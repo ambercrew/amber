@@ -30,4 +30,10 @@ pub trait CardReviewLogRepository: Send + Sync {
         &self,
         since: DateTime<Utc>,
     ) -> Result<Vec<(Uuid, Uuid)>, RepositoryError>;
+
+    /// How many cards were reviewed at or after `since` and after the last learning asset or extract was.
+    async fn count_cards_since_last_reading(
+        &self,
+        since: DateTime<Utc>,
+    ) -> Result<u32, RepositoryError>;
 }

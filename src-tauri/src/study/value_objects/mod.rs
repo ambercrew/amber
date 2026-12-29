@@ -9,6 +9,7 @@ pub mod learning_asset_action;
 pub mod leech_action;
 pub mod priority_inheritance_policy;
 pub mod rating;
+pub mod reading_mix_configuration;
 pub mod reading_schedule;
 pub mod spread_due;
 pub mod step_unit;

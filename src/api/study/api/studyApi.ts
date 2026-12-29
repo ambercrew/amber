@@ -131,3 +131,14 @@ export function getFuzzFactor(): Promise<number> {
 export function setFuzzFactor(fuzzFactor: number): Promise<void> {
 	return invoke("set_fuzz_factor", { fuzzFactor });
 }
+
+/** One learning asset or extract follows this many cards; `null` when only priority decides. */
+export function getCardsPerReading(): Promise<number | null> {
+	return invoke("get_cards_per_reading");
+}
+
+export function setCardsPerReading(
+	cardsPerReading: number | null,
+): Promise<void> {
+	return invoke("set_cards_per_reading", { cardsPerReading });
+}

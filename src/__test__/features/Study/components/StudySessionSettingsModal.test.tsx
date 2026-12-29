@@ -4,7 +4,9 @@ import StudySessionSettingsModal from "../../../../features/Study/components/Stu
 import {
 	countDueElements,
 	getDueElements,
+	getCardsPerReading,
 	getFuzzFactor,
+	setCardsPerReading,
 	setFuzzFactor,
 } from "../../../../api/study/api/studyApi";
 import { listSavedQueries } from "../../../../api/savedQueries/api/savedQueriesApi";
@@ -34,6 +36,8 @@ describe("StudySessionSettingsModal", () => {
 		vi.mocked(getDueElements).mockReset();
 		vi.mocked(getFuzzFactor).mockResolvedValue(10);
 		vi.mocked(setFuzzFactor).mockResolvedValue(undefined);
+		vi.mocked(getCardsPerReading).mockResolvedValue(null);
+		vi.mocked(setCardsPerReading).mockResolvedValue(undefined);
 		vi.mocked(countDueElements).mockResolvedValue(1234);
 		vi.mocked(listSavedQueries).mockResolvedValue([
 			{
@@ -83,6 +87,112 @@ describe("StudySessionSettingsModal", () => {
 		await waitFor(() =>
 			expect(store.getState().study.daysAhead).toEqual(30),
 		);
+	});
+
+	it("Should save the cards between learning assets when they are typed and apply is clicked", async () => {
+		// Arrange
+
+		const { user } = await renderOpened();
+		const cards = screen.getByRole("textbox", {
+			name: "Cards before each learning asset or extract",
+		});
+		await user.clear(cards);
+		await user.type(cards, "8");
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: /^Apply/ }));
+
+		// Assert
+
+		await waitFor(() => expect(setCardsPerReading).toHaveBeenCalledWith(8));
+	});
+
+	it("Should leave the order to priority when that's picked over a saved mix", async () => {
+		// Arrange
+
+		vi.mocked(getCardsPerReading).mockResolvedValue(8);
+		const { user } = await renderOpened();
+		await user.click(
+			screen.getByRole("radio", {
+				name: "Where their priority puts them",
+			}),
+		);
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: /^Apply/ }));
+
+		// Assert
+
+		await waitFor(() =>
+			expect(setCardsPerReading).toHaveBeenLastCalledWith(null),
+		);
+	});
+
+	it("Should show the saved cards between learning assets when reopened after a cancelled change", async () => {
+		// Arrange
+
+		vi.mocked(getCardsPerReading).mockResolvedValue(5);
+		const { user, store } = await renderOpened();
+		const name = "Cards before each learning asset or extract";
+		await user.clear(screen.getByRole("textbox", { name }));
+		await user.type(screen.getByRole("textbox", { name }), "9");
+		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+		);
+
+		// Act
+
+		act(() => {
+			store.dispatch(openStudySessionSettingsModal());
+		});
+
+		// Assert
+
+		await waitFor(() =>
+			expect(screen.getByRole("textbox", { name })).toHaveValue("5"),
+		);
+	});
+
+	it("Should remember the typed cards after a restart when priority was applied", async () => {
+		// Arrange
+
+		const name = "Cards before each learning asset or extract";
+		const user = userEvent.setup();
+		const first = renderWithProviders(<StudySessionSettingsModal />);
+		act(() => {
+			first.store.dispatch(openStudySessionSettingsModal());
+		});
+		await user.clear(await screen.findByRole("textbox", { name }));
+		await user.type(screen.getByRole("textbox", { name }), "9");
+		await user.click(
+			screen.getByRole("radio", {
+				name: "Where their priority puts them",
+			}),
+		);
+		await user.click(screen.getByRole("button", { name: /^Apply/ }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+		);
+		first.unmount();
+
+		// Act
+
+		const second = renderWithProviders(<StudySessionSettingsModal />);
+		act(() => {
+			second.store.dispatch(openStudySessionSettingsModal());
+		});
+
+		// Assert
+
+		expect(await screen.findByRole("textbox", { name })).toHaveValue("9");
+		expect(
+			screen.getByRole("radio", {
+				name: "Where their priority puts them",
+			}),
+		).toBeChecked();
 	});
 
 	it("Should show how many elements the settings hold when the scope or the days change", async () => {
@@ -162,6 +272,45 @@ describe("StudySessionSettingsModal", () => {
 		expect(getDueElements).not.toHaveBeenCalled();
 	});
 
+	it("Should save the first settings again when apply failed halfway and they're set back", async () => {
+		// Arrange
+
+		vi.mocked(getCardsPerReading).mockResolvedValue(8);
+		const user = userEvent.setup();
+		const { store } = renderWithProviders(<StudySessionSettingsModal />);
+		act(() => {
+			store.dispatch(openStudySessionSettingsModal());
+		});
+		const priority = await screen.findByRole("radio", {
+			name: "Where their priority puts them",
+		});
+		const apply = screen.getByRole("button", { name: /^Apply/ });
+		act(() => {
+			store.dispatch(
+				sessionStarted([
+					{ elementId: { type: "card", id: "1" }, title: "1" },
+				]),
+			);
+		});
+		vi.mocked(getDueElements).mockRejectedValueOnce(new Error("Busy"));
+		await user.click(priority);
+		await user.click(apply);
+		await screen.findByText("Couldn't apply the settings");
+
+		// Act
+
+		await user.click(
+			screen.getByRole("radio", { name: "One after every" }),
+		);
+		await user.click(apply);
+
+		// Assert
+
+		await waitFor(() =>
+			expect(setCardsPerReading).toHaveBeenLastCalledWith(8),
+		);
+	});
+
 	it("Should leave the count out while it can't be counted when counting fails once", async () => {
 		// Arrange
 
@@ -191,6 +340,7 @@ describe("StudySessionSettingsModal", () => {
 		// Arrange
 
 		vi.mocked(getFuzzFactor).mockResolvedValue(80);
+		vi.mocked(getCardsPerReading).mockResolvedValue(8);
 		vi.mocked(setFuzzFactor).mockClear();
 		const { user, store } = await renderOpened();
 		const days = screen.getByRole("textbox", { name: "Days ahead" });
@@ -217,6 +367,7 @@ describe("StudySessionSettingsModal", () => {
 			),
 		);
 		expect(setFuzzFactor).toHaveBeenCalledWith(10);
+		expect(setCardsPerReading).toHaveBeenLastCalledWith(null);
 		expect(store.getState().study.studyScope).toBeNull();
 		expect(store.getState().study.daysAhead).toBeNull();
 	});
