@@ -54,6 +54,8 @@ export const CLEAR_SELECTION_SHORTCUT = "Escape";
 // Study session
 export const TOGGLE_STUDY_SESSION_SHORTCUT = "mod+shift+L";
 export const RETURN_TO_STUDY_SESSION_SHORTCUT = "mod+shift+S";
+// Q for queue: Option+L and the like type letters or symbols on some Mac keyboards.
+export const OPEN_STUDY_SESSION_SETTINGS_SHORTCUT = "alt+Q";
 export const SHOW_ANSWER_SHORTCUT = "space";
 export const GRADE_AGAIN_SHORTCUT = "1";
 export const GRADE_HARD_SHORTCUT = "2";

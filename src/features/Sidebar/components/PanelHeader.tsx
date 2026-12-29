@@ -10,6 +10,8 @@ const ICON_INSET = 5;
 export interface PanelHeaderAction {
 	icon: ReactElement<IconProps>;
 	label: string;
+	/** Shown in the tooltip, in `useHotkeys` notation. */
+	shortcut?: string;
 	onClick?: () => void;
 	disabled?: boolean;
 	/** Dropdown content (e.g. <Menu.Dropdown>...</Menu.Dropdown>). When set,
@@ -55,7 +57,10 @@ function PanelHeader({ title, actions = [] }: PanelHeaderProps) {
 					}
 
 					return (
-						<AppTooltip key={action.label} label={action.label}>
+						<AppTooltip
+							key={action.label}
+							label={action.label}
+							shortcut={action.shortcut}>
 							{button}
 						</AppTooltip>
 					);

@@ -18,6 +18,7 @@ import {
 	ExtractElementIcon,
 	LearningAssetElementIcon,
 } from "../../../config/icons";
+import { OPEN_STUDY_SESSION_SETTINGS_SHORTCUT } from "../../../config/shortcuts";
 import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -103,6 +104,7 @@ function StudyQueuePanel() {
 							"open-study-session-settings",
 						) as ReactElement<IconProps>,
 						label: "Study session settings",
+						shortcut: OPEN_STUDY_SESSION_SETTINGS_SHORTCUT,
 						onClick: () =>
 							dispatch(openStudySessionSettingsModal()),
 					},

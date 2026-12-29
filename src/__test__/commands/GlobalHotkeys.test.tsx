@@ -36,4 +36,19 @@ describe("GlobalHotkeys", () => {
 		expect(afterAltH).toBe(paths.root());
 		expect(input).toHaveValue("");
 	});
+
+	it("Should open the study session settings when Alt+Q is pressed", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { store } = renderWithProviders(<GlobalHotkeys />);
+
+		// Act
+
+		await user.keyboard("{Alt>}q{/Alt}");
+
+		// Assert
+
+		expect(store.getState().app.studySessionSettingsModalOpened).toBe(true);
+	});
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useWindowEvent } from "@mantine/hooks";
 import { ActionIcon, Alert, Group, Stack, Text } from "@mantine/core";
 import { DrillInIcon, StudyScopeIcon } from "../../../config/icons";
+import { OPEN_STUDY_SESSION_SETTINGS_SHORTCUT } from "../../../config/shortcuts";
 import { listSavedQueries } from "../../../api/savedQueries/api/savedQueriesApi";
 import { SavedQueryResponseDto } from "../../../api/savedQueries/dto/savedQueryResponseDto";
 import useApi from "../../../hooks/useApi";
@@ -81,7 +82,9 @@ export default function StudyScopeBanner() {
 						</Text>
 					</AppTooltip>
 				</Stack>
-				<AppTooltip label="Change study scope">
+				<AppTooltip
+					label="Change study scope"
+					shortcut={OPEN_STUDY_SESSION_SETTINGS_SHORTCUT}>
 					<ActionIcon
 						variant="subtle"
 						// Only its icon is gray: an amber hover suits the amber banner.
