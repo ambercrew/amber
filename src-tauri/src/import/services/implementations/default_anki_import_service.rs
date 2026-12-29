@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::assets::services::asset_service::AssetService;
+use crate::common::utils::day_boundary::today;
 use crate::elements::dto::create_card_dto::CreateCardDto;
 use crate::elements::dto::create_folder_dto::CreateFolderDto;
 use crate::elements::dto::create_meta_dto::CreateMetaDto;
@@ -34,7 +34,6 @@ use crate::import::services::anki_import_service::{
 use crate::import::services::imported_html_converter::{
     ImportedHtmlConverter, ImportedHtmlConverterError,
 };
-use crate::study::utils::day_boundary::local_date;
 
 /// Both sides of this many cards, so progress moves on a large deck.
 const CONVERSION_BATCH: usize = 100;
@@ -157,7 +156,7 @@ impl DefaultAnkiImportService {
             bibliographical_source_id,
         };
         // Due today, as Anki shows a new card right away.
-        let due = NewCardDue::On(local_date(Utc::now()));
+        let due = NewCardDue::On(today());
         let mut first_root = None;
 
         for deck in extraction.decks {

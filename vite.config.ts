@@ -8,6 +8,9 @@ import babel from "@rolldown/plugin-babel";
 
 const host = process.env.TAURI_DEV_HOST as string | null;
 
+// Tests run in one timezone, whose clocks skip a midnight, so mistakes in counting days show on any machine.
+if (process.env.VITEST) process.env.TZ = "Africa/Cairo";
+
 function injectDevTools() {
 	return {
 		name: "inject-devtools",

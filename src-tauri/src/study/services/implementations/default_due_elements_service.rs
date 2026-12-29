@@ -9,6 +9,7 @@ use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::common::repository_error::RepositoryError;
+use crate::common::utils::day_boundary::{start_of_today_utc, today};
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
@@ -24,7 +25,6 @@ use crate::study::services::due_elements_service::DueElementsService;
 use crate::study::services::profile_resolution_service::{
     ProfileResolutionError, ProfileResolutionService,
 };
-use crate::study::utils::day_boundary::{local_date, start_of_today_utc};
 use crate::study::value_objects::due_element::DueElement;
 use crate::study::value_objects::fuzz_factor_configuration::{
     FUZZ_FACTOR_CONFIGURATION_NAME, FuzzFactorConfiguration,
@@ -224,8 +224,7 @@ impl DueElementsService for DefaultDueElementsService {
             .fuzz_factor;
 
         let priorities = self.meta_repository.get_priorities_ordered().await?;
-        let ordered =
-            order_by_priority_with_fuzz(due, &priorities, fuzz_factor, local_date(Utc::now()));
+        let ordered = order_by_priority_with_fuzz(due, &priorities, fuzz_factor, today());
         let ordered = self.apply_daily_rules(ordered).await?;
 
         let deferred = self

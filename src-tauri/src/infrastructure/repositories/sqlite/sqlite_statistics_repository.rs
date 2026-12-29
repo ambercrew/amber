@@ -138,8 +138,9 @@ impl StatisticsRepository for SqliteStatisticsRepository {
 
 #[cfg(test)]
 mod tests {
+    use crate::common::utils::day_boundary::local_date;
     use crate::elements::value_objects::name_source::NameSource;
-    use chrono::{Duration, Local};
+    use chrono::Duration;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
     use uuid::Uuid;
@@ -175,7 +176,6 @@ mod tests {
                 card_review_repository::CardReviewRepository,
                 learning_asset_review_log_repository::LearningAssetReviewLogRepository,
             },
-            utils::day_boundary::local_date,
             value_objects::{
                 card_state::CardState, learning_asset_action::LearningAssetAction, rating::Rating,
             },
@@ -252,14 +252,14 @@ mod tests {
         let card_repo = scope.resolve::<dyn CardRepository>().await;
         let card_log_repo = scope.resolve::<dyn CardReviewLogRepository>().await;
         let repo = scope.resolve::<dyn StatisticsRepository>().await;
-        let today = chrono::Local::now().date_naive();
+        let today = crate::common::utils::day_boundary::today();
         let card_id = Uuid::new_v4();
         card_repo.create(card(card_id)).await.unwrap();
         card_log_repo
             .create(&CardReviewLog {
                 id: Uuid::new_v4(),
                 card_id: Some(card_id),
-                reviewed_at: crate::study::utils::day_boundary::start_of_day_utc(today),
+                reviewed_at: crate::common::utils::day_boundary::start_of_day_utc(today),
                 rating: Rating::Good,
                 duration_ms: None,
             })
@@ -334,10 +334,7 @@ mod tests {
 
         // Act
 
-        let actual = repo
-            .count_reviewed_elements(now.with_timezone(&Local).date_naive())
-            .await
-            .unwrap();
+        let actual = repo.count_reviewed_elements(local_date(now)).await.unwrap();
 
         // Assert
 
@@ -532,7 +529,7 @@ mod tests {
 
         assert_eq!(
             vec![DailyForecast {
-                date: (now + Duration::days(3)).with_timezone(&Local).date_naive(),
+                date: local_date(now + Duration::days(3)),
                 reviews: 2,
             }],
             actual

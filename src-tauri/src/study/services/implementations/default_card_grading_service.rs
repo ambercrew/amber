@@ -6,6 +6,7 @@ use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::common::event_manager::EventManager;
+use crate::common::utils::day_boundary::start_of_due_day;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::image_occlusion::repositories::image_occlusion_repository::ImageOcclusionRepository;
@@ -20,7 +21,6 @@ use crate::study::services::card_grading_service::{
     CardGradingService, GradeCardError, RegisteredReview,
 };
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
-use crate::study::utils::day_boundary::start_of_due_day;
 use crate::study::value_objects::card_state::CardState;
 use crate::study::value_objects::leech_action::LeechAction;
 use crate::study::value_objects::rating::Rating;

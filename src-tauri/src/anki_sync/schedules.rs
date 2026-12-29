@@ -2,9 +2,9 @@ use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
 use serde::Deserialize;
 
 use super::entities::synced_schedule::SyncedSchedule;
+use crate::common::utils::day_boundary::{local_date, start_of_day_utc};
 use crate::import::anki::value_objects::anki_card_id::AnkiCardId;
 use crate::study::entities::card_review::CardReview;
-use crate::study::utils::day_boundary::{local_date, start_of_day_utc};
 use crate::study::value_objects::card_state::CardState;
 
 /// Anki's default hour for its day to start; AnkiConnect can't tell which one the user chose.

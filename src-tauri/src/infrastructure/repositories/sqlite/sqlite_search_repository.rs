@@ -700,7 +700,7 @@ enum DateDirection {
 }
 
 /// Today in the user's timezone: timestamps are UTC, but the app rolls the day over at local
-/// midnight (`study::utils::day_boundary`).
+/// midnight (`common::utils::day_boundary`).
 const TODAY: &str = "date('now', 'localtime')";
 
 /// The stored UTC timestamp in `column_expr` as a local calendar date, so it
@@ -943,6 +943,7 @@ mod tests {
     use crate::bibliographical_sources::entities::bibliographical_source::BibliographicalSource;
     use crate::bibliographical_sources::repositories::bibliographical_source_repository::BibliographicalSourceRepository;
     use crate::bibliographical_sources::value_objects::bibliographical_source_type::BibliographicalSourceType;
+    use crate::common::utils::day_boundary::{local_date as local_date_of, start_of_today_utc};
     use crate::elements::entities::card::Card;
     use crate::elements::entities::folder::Folder;
     use crate::elements::entities::learning_asset::LearningAsset;
@@ -981,7 +982,6 @@ mod tests {
     use crate::study::repositories::learning_asset_review_log_repository::LearningAssetReviewLogRepository;
     use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
     use crate::study::repositories::study_profile_repository::StudyProfileRepository;
-    use crate::study::utils::day_boundary::{local_date as local_date_of, start_of_today_utc};
     use crate::study::value_objects::card_state::CardState;
     use crate::study::value_objects::element_status::ElementStatus;
     use crate::study::value_objects::learning_asset_action::LearningAssetAction;

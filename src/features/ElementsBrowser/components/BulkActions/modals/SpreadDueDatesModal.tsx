@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Group, Stack, Text } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
-import dayjs from "dayjs";
+import { localToday } from "../../../../../utils/localDay";
 import {
 	DueSpreadPlanResponseDto,
 	SpreadDueDatesRequestDto,
@@ -44,7 +44,7 @@ export default function SpreadDueDatesModal({
 	onSpread,
 	onClose,
 }: SpreadDueDatesModalProps) {
-	const today = dayjs().format("YYYY-MM-DD");
+	const today = localToday();
 	const [firstDay, setFirstDay] = useState(today);
 	const [typedDays, setTypedDays] = useState(DEFAULT_DAYS);
 	// The field only clamps once it's left.

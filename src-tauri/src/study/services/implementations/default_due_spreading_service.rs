@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use injector_derive::ScopeInjectable;
 
+use crate::common::utils::day_boundary::{start_of_day_utc, start_of_today_utc};
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
@@ -13,7 +14,6 @@ use crate::study::services::due_spreading_service::{
     DueSpreadPlan, DueSpreadingError, DueSpreadingService,
 };
 use crate::study::services::learning_asset_scheduling_service::LearningAssetSchedulingService;
-use crate::study::utils::day_boundary::{start_of_day_utc, start_of_today_utc};
 use crate::study::value_objects::spread_due::SpreadDue;
 
 #[derive(ScopeInjectable)]
@@ -131,13 +131,14 @@ fn day_of(index: usize, count: usize, days: u32) -> Days {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, Local};
+    use chrono::Duration;
     use fractional_index::FractionalIndex;
     use injector::injector_scope::InjectorScope;
     use injector::{injector::Injector, register_scope};
     use uuid::Uuid;
 
     use super::*;
+    use crate::common::utils::day_boundary::{local_date, today};
     use crate::elements::entities::card::Card;
     use crate::elements::entities::extract::Extract;
     use crate::elements::repositories::card_repository::CardRepository;
@@ -165,7 +166,6 @@ mod tests {
     use crate::study::services::implementations::default_learning_asset_scheduling_service::DefaultLearningAssetSchedulingService;
     use crate::study::services::implementations::default_profile_resolution_service::DefaultProfileResolutionService;
     use crate::study::services::profile_resolution_service::ProfileResolutionService;
-    use crate::study::utils::day_boundary::local_date;
     use crate::test_utils::create_test_injector;
 
     async fn initialize_test_injector() -> Injector {
@@ -305,7 +305,7 @@ mod tests {
         let scope = injector.start_scope();
         let ids = create_cards(&scope, 4, false).await;
         let service = scope.resolve::<dyn DueSpreadingService>().await;
-        let first_day = Local::now().date_naive();
+        let first_day = today();
         let shuffled = [ids[2], ids[0], ids[3], ids[1]];
 
         // Act
@@ -387,7 +387,7 @@ mod tests {
         let scope = injector.start_scope();
         let ids = create_cards(&scope, 2, false).await;
         let service = scope.resolve::<dyn DueSpreadingService>().await;
-        let today = Local::now().date_naive();
+        let today = today();
         for &id in &ids {
             make_due(&scope, id, -5).await;
         }
@@ -411,7 +411,7 @@ mod tests {
         let scope = injector.start_scope();
         let ids = create_cards(&scope, 2, false).await;
         let service = scope.resolve::<dyn DueSpreadingService>().await;
-        let today = Local::now().date_naive();
+        let today = today();
         let spread_dues = service.spread(&ids, today + Days::new(3), 1).await.unwrap();
         make_due(&scope, ids[0], 20).await;
         let changed = due_days(&scope, &ids[..1], today).await[0];
@@ -433,7 +433,7 @@ mod tests {
         let scope = injector.start_scope();
         let element_id = create_extract(&scope).await;
         let service = scope.resolve::<dyn DueSpreadingService>().await;
-        let first_day = Local::now().date_naive() + Days::new(3);
+        let first_day = today() + Days::new(3);
         let spread_dues = service.spread(&[element_id], first_day, 1).await.unwrap();
         scope
             .resolve::<dyn LearningAssetSchedulingService>()

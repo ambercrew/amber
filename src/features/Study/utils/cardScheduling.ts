@@ -13,7 +13,7 @@ import { FsrsVersion } from "../../../api/study/dto/fsrsVersion";
 import { StudyProfileDto } from "../../../api/study/dto/studyProfileDto";
 import { CardState } from "../../../types/study/cardState";
 import { Rating } from "../../../types/study/rating";
-import { startOfLocalDay } from "../../../utils/startOfLocalDay";
+import { startOfLocalDay } from "../../../utils/localDay";
 import { fsrsVersionOf } from "./fsrsVersion";
 
 // Scheduled here, not in the backend, because ts-fsrs implements the whole scheduler (states, steps,

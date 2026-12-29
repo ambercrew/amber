@@ -12,6 +12,7 @@ Naming, structure and where tests go are in CLAUDE.md.
 - A fixed bug gets a test that fails without the fix. When a test breaks, find out whether the code or the test is wrong before changing either.
 - Render with `renderWithProviders` (`src/__test__/test-utils/`), never a file's own set of providers. Look there for a shared helper before writing one.
 - Build Rust services from `create_test_injector` (`test_utils.rs`) rather than by hand; `create_file_backed_test_injector` is for tests that open a second connection.
+- Frontend tests run in Cairo's time (`vite.config.ts`), whose clocks skip a midnight, so mistakes in counting days show on any machine.
 - A passing test prints nothing: fix what logs a warning or an error rather than leaving it in the output.
 
 ## Pitfalls

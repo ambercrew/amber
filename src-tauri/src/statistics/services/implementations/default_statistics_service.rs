@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{Datelike, Days, Local, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use injector_derive::ScopeInjectable;
 
 use crate::common::repository_error::RepositoryError;
+use crate::common::utils::day_boundary::{start_of_day_utc, today};
 use crate::statistics::repositories::statistics_repository::StatisticsRepository;
 use crate::statistics::services::statistics_service::StatisticsService;
 use crate::statistics::value_objects::daily_activity::DailyActivity;
@@ -12,7 +13,6 @@ use crate::statistics::value_objects::daily_forecast::DailyForecast;
 use crate::statistics::value_objects::element_counts::ElementCounts;
 use crate::statistics::value_objects::home_statistics::HomeStatistics;
 use crate::statistics::value_objects::study_habit::StudyHabit;
-use crate::study::utils::day_boundary::start_of_day_utc;
 
 /// Caps a single review's time so an element left open overnight doesn't count as study.
 const MAX_COUNTED_REVIEW_DURATION_MS: u64 = 60 * 60 * 1000;
@@ -25,7 +25,7 @@ pub struct DefaultStatisticsService {
 #[async_trait]
 impl StatisticsService for DefaultStatisticsService {
     async fn get_home_statistics(&self) -> Result<HomeStatistics, RepositoryError> {
-        let today = Local::now().date_naive();
+        let today = today();
         let tomorrow = today.checked_add_days(Days::new(1)).unwrap_or(today);
         let end_of_next_year = NaiveDate::from_yo_opt(today.year() + 2, 1).unwrap_or(tomorrow);
 
@@ -56,7 +56,7 @@ impl StatisticsService for DefaultStatisticsService {
     async fn count_reviewed_today(&self) -> Result<i64, RepositoryError> {
         let counts = self
             .statistics_repository
-            .count_reviewed_elements(Local::now().date_naive())
+            .count_reviewed_elements(today())
             .await?;
         Ok(counts.learning_assets + counts.extracts + counts.cards)
     }

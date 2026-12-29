@@ -429,7 +429,7 @@ mod tests {
     }
 
     fn due_on(day: i64) -> DateTime<Utc> {
-        crate::study::utils::day_boundary::start_of_day_utc(today().date_of(day))
+        crate::common::utils::day_boundary::start_of_day_utc(today().date_of(day))
     }
 
     #[test]

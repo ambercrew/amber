@@ -6,7 +6,7 @@ import {
 	scheduleAllRatings,
 } from "../../../../features/Study/utils/cardScheduling";
 import { FSRS_DEFAULT_PARAMS } from "../../../../features/Study/utils/fsrsVersion";
-import { startOfLocalDay } from "../../../../utils/startOfLocalDay";
+import { startOfLocalDay } from "../../../../utils/localDay";
 
 const NOW = new Date("2024-06-01T12:00:00Z");
 

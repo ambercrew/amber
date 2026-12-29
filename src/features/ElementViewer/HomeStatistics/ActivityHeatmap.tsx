@@ -1,8 +1,8 @@
 import { Heatmap } from "@mantine/charts";
 import { Button, Group, Stack, Text } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import dayjs from "dayjs";
 import { formatDate } from "../../../utils/formatDate";
+import { localToday } from "../../../utils/localDay";
 import { ComponentProps, useState } from "react";
 import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import {
@@ -80,12 +80,12 @@ export default function ActivityHeatmap({
 	const forecastByDate = new Map(
 		dailyForecast.filter(isShown).map(day => [day.date, day.reviews]),
 	);
-	const today = dayjs().format("YYYY-MM-DD");
+	const today = localToday();
 	const maxActivity = Math.max(0, ...Object.values(data));
 	const maxForecast = Math.max(0, ...forecastByDate.values());
 
 	const dayLabel = (date: string) =>
-		dayjs(date).isAfter(dayjs(), "day")
+		date > today
 			? forecastLabel(date, forecastByDate.get(date))
 			: activityLabel(date, activityByDate.get(date));
 	const canOpen = (date: string) => date in data || forecastByDate.has(date);
@@ -173,7 +173,7 @@ function activityLabel(
 ): string {
 	const formattedDate = formatDate(date);
 	// Today always shows its study time, even before any review.
-	const isToday = dayjs(date).isSame(dayjs(), "day");
+	const isToday = date === localToday();
 	if (!day && !isToday) return `${formattedDate} – No reviews`;
 
 	const count = day?.reviews ?? 0;

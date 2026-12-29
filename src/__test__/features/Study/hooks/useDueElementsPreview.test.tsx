@@ -71,6 +71,29 @@ describe("useDueElementsPreview", () => {
 		});
 	});
 
+	it("Should refresh once when the day changes", async () => {
+		// Arrange
+
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 0, 1, 23, 58));
+		vi.mocked(getDueElements).mockClear().mockResolvedValue([]);
+		renderWithProviders(<HookWrapper />, {
+			preloadedState: { study: studyStateFor("editing") },
+		});
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		const callsBeforeMidnight = vi.mocked(getDueElements).mock.calls.length;
+
+		// Act
+
+		await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+
+		// Assert
+
+		expect(callsBeforeMidnight).toBe(1);
+		expect(getDueElements).toHaveBeenCalledTimes(2);
+		vi.useRealTimers();
+	});
+
 	it("Should not fetch due elements when a session is already studying", () => {
 		// Arrange
 

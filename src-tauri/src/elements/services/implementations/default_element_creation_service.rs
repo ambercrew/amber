@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use base64::{Engine as _, engine::general_purpose};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use fractional_index::FractionalIndex;
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::assets::services::asset_service::AssetService;
 use crate::common::event_manager::EventManager;
+use crate::common::utils::day_boundary::{due_in_days, start_of_day_utc};
 use crate::elements::dto::create_card_dto::CreateCardDto;
 use crate::elements::dto::create_extract_dto::CreateExtractDto;
 use crate::elements::dto::create_folder_dto::CreateFolderDto;
@@ -49,7 +50,6 @@ use crate::study::entities::study_profile::StudyProfile;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
-use crate::study::utils::day_boundary::{start_of_day_utc, start_of_today_utc};
 
 /// Where a new element comes from, with an inherited origin resolved from its parent.
 struct ResolvedOrigin {
@@ -472,7 +472,7 @@ impl DefaultElementCreationService {
 
         let review = LearningAssetReview {
             element_id,
-            due: due_from_today(profile.reading_schedule(element_id).initial_interval_days),
+            due: due_in_days(profile.reading_schedule(element_id).initial_interval_days),
             interval_days: 0.0,
             last_reviewed: None,
             finished_at: None,
@@ -511,22 +511,19 @@ impl DefaultElementCreationService {
     }
 }
 
-fn due_from_today(initial_interval_days: f32) -> DateTime<Utc> {
-    start_of_today_utc()
-        + Duration::seconds((initial_interval_days as f64 * 86400.0).round() as i64)
-}
-
 #[cfg(test)]
 mod tests {
     use crate::study::value_objects::priority_inheritance_policy::{
         Placement, PriorityInheritancePolicy,
     };
     use crate::study::value_objects::reading_schedule::ReadingSchedule;
+    use chrono::Days;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
 
     use crate::{
         common::event_manager::{EventManager, MockEventManager},
+        common::utils::day_boundary::today,
         elements::repositories::meta_repository::MetaRepository,
         elements::services::implementations::default_element_index_service::DefaultElementIndexService,
         elements::services::implementations::default_priority_service::DefaultPriorityService,
@@ -738,12 +735,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_learning_asset_creates_review_due_today_plus_initial_interval() {
+    async fn create_learning_asset_fractional_initial_interval_is_due_from_the_start_of_the_day() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
-        create_test_profile(&scope, 3.0).await;
+        create_test_profile(&scope, 3.5).await;
         let service = create_service(&scope).await;
         let dto = CreateLearningAssetDto {
             id: Uuid::new_v4(),
@@ -770,7 +767,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(due_from_today(3.0), review.due);
+        assert_eq!(start_of_day_utc(today() + Days::new(3)), review.due);
     }
 
     #[tokio::test]
@@ -879,7 +876,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(due_from_today(2.0), review.due);
+        assert_eq!(due_in_days(2.0), review.due);
         assert_eq!(CardState::New, review.state);
     }
 
@@ -1137,7 +1134,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(due_from_today(4.0), review.due);
+        assert_eq!(due_in_days(4.0), review.due);
     }
 
     #[tokio::test]

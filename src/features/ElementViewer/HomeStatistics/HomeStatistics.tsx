@@ -1,5 +1,4 @@
 import { Alert, Paper, SimpleGrid, Stack, Title } from "@mantine/core";
-import dayjs from "dayjs";
 import { useCallback, useEffect, useState } from "react";
 import { getHomeStatistics } from "../../../api/statistics/api/statisticsApi";
 import { HomeStatisticsDto } from "../../../api/statistics/dto/homeStatisticsDto";
@@ -11,6 +10,7 @@ import {
 } from "../../../config/icons";
 import useApi from "../../../hooks/useApi";
 import useAppSelector from "../../../hooks/useAppSelector";
+import { useNewDay } from "../../../hooks/useNewDay";
 import { selectElementTree } from "../../../stores/elements/elementsSelectors";
 import {
 	defaultGlobalSyncEventManager,
@@ -43,11 +43,7 @@ export default function HomeStatistics() {
 	}, [load, elementTree]);
 
 	// "Today" and the heatmap's year roll over at midnight.
-	useEffect(() => {
-		const msUntilMidnight = dayjs().add(1, "day").startOf("day").diff();
-		const timeout = setTimeout(() => void load(), msUntilMidnight);
-		return () => clearTimeout(timeout);
-	}, [load, statistics]);
+	useNewDay(() => void load());
 
 	useEffect(() => {
 		defaultGlobalSyncEventManager.addListener(

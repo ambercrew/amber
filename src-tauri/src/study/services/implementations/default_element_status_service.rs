@@ -6,6 +6,7 @@ use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::common::event_manager::EventManager;
+use crate::common::utils::day_boundary::start_of_today_utc;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::events::element_due_changed_event::emit_element_due_changed;
@@ -15,7 +16,6 @@ use crate::study::services::element_status_service::ElementStatusService;
 use crate::study::services::learning_asset_scheduling_service::{
     LearningAssetSchedulingError, LearningAssetSchedulingService,
 };
-use crate::study::utils::day_boundary::start_of_today_utc;
 use crate::study::value_objects::element_status::ElementStatus;
 
 /// Keeps `meta.suspended` and `finished_at` mutually exclusive so each element has one status.

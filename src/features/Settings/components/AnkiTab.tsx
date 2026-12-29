@@ -6,7 +6,7 @@ import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { startAnkiSync } from "../../../stores/ankiSync/ankiSyncActions";
-import { formatDateTime } from "../../../utils/formatDate";
+import { formatDateTime, formatTime } from "../../../utils/formatDate";
 import { selectIsAnkiSyncBusy } from "../../../stores/ankiSync/ankiSyncSelectors";
 
 const ANKI_CONNECT_CODE = "2055492159";
@@ -97,7 +97,7 @@ function AnkiTab() {
 							</Text>
 						)}
 						<Text size="xs" c="dimmed">
-							Tested at {testedAt.toLocaleTimeString()}
+							Tested at {formatTime(testedAt)}
 						</Text>
 					</Stack>
 				</Alert>

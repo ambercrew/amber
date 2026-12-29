@@ -24,6 +24,7 @@ import FieldLabel from "../../../components/FieldLabel/FieldLabel";
 import { AI_PROVIDERS } from "../../../config/aiProviders";
 import { ErrorIcon, SuccessIcon } from "../../../config/icons";
 import useApi from "../../../hooks/useApi";
+import { formatTime } from "../../../utils/formatDate";
 
 interface AppInfo {
 	setupUrl: string;
@@ -186,7 +187,7 @@ function LocalAppFields({
 						{errorMessage && <Text size="sm">{errorMessage}</Text>}
 						{checkedAt && (
 							<Text size="xs" c="dimmed">
-								Checked at {checkedAt.toLocaleTimeString()}
+								Checked at {formatTime(checkedAt)}
 							</Text>
 						)}
 					</Alert>

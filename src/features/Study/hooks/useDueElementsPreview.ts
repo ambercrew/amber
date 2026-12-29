@@ -8,6 +8,7 @@ import { getDueElements } from "../../../api/study/api/studyApi";
 import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
+import { useNewDay } from "../../../hooks/useNewDay";
 import { useTauriEvent } from "../../../hooks/useTauriEvent";
 import { queueLoaded } from "../../../stores/study/studyReducer";
 import {
@@ -84,6 +85,12 @@ export function useDueElementsPreview() {
 	});
 
 	useWindowEvent(STUDY_SESSION_SETTINGS_CHANGED, () => {
+		if (isStudying) return;
+		refresh();
+	});
+
+	// What's due from today is due from midnight.
+	useNewDay(() => {
 		if (isStudying) return;
 		refresh();
 	});

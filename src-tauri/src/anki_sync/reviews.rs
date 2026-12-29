@@ -7,10 +7,10 @@ use super::clients::anki_connect::{
     AGAIN_EASE, AnkiCardValues, AnkiReview, AnkiReviewRow, free_id_in_second,
 };
 use super::schedules::{AnkiCardSchedule, AnkiToday, amber_due_day, anki_date};
+use crate::common::utils::day_boundary::{local_date, start_of_day_utc};
 use crate::import::anki::value_objects::anki_card_id::AnkiCardId;
 use crate::study::entities::card_review::CardReview;
 use crate::study::entities::card_review_log::CardReviewLog;
-use crate::study::utils::day_boundary::{local_date, start_of_day_utc};
 use crate::study::value_objects::card_state::CardState;
 use crate::study::value_objects::rating::Rating;
 

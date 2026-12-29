@@ -7,6 +7,8 @@ const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
 	timeStyle: "short",
 });
 
+const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+
 /** Whether the system's times are written with AM and PM. */
 export const usesTwelveHourClock =
 	dateTimeFormat.resolvedOptions().hour12 ?? false;
@@ -19,4 +21,9 @@ export function formatDate(date: string | Date): string {
 /** "Dec 31, 2026, 12:23 PM", in the system's own order and clock. */
 export function formatDateTime(date: string | Date): string {
 	return dateTimeFormat.format(dayjs(date).toDate());
+}
+
+/** "12:23:05 PM", in the system's own clock, for something that just happened. */
+export function formatTime(date: string | Date): string {
+	return timeFormat.format(dayjs(date).toDate());
 }

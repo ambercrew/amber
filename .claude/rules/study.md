@@ -17,6 +17,10 @@ paths:
 - Only cards whose state moved are written, as each write bumps `meta.modified_at` and syncs the row. An assignment looks only at the cards under the assigned elements (`CardScope::Under`).
 - A rebuild emits `CARD_MEMORY_STATES_CHANGED_EVENT`, which reloads the card being graded. The post-sync default repair doesn't rebuild, as devices' defaults conflict too rarely.
 
+## Reading intervals
+
+- **Due from the start of its day**, by calendar days (`due_in_days`): a 1.44-day interval is due tomorrow from midnight, as cards are, not halfway through the day.
+
 ## The due queue (backend)
 
 - **Its order is stateless** (`order_by_priority_with_fuzz`): each element's rank among every live element's priority, nudged by a seed fixed per element and day, so reviews never reorder the rest and every device agrees. Today's deferrals (the Later button, `learning_asset_skips`, synced) go last.

@@ -3,11 +3,12 @@ use crate::elements::value_objects::reading_position::ReadingPosition;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::common::event_manager::EventManager;
+use crate::common::utils::day_boundary::{due_in_days, start_of_today_utc};
 use crate::elements::repositories::extract_repository::ExtractRepository;
 use crate::elements::repositories::learning_asset_repository::LearningAssetRepository;
 use crate::elements::repositories::meta_repository::MetaRepository;
@@ -21,7 +22,6 @@ use crate::study::services::learning_asset_scheduling_service::{
     LearningAssetSchedulingError, LearningAssetSchedulingService,
 };
 use crate::study::services::profile_resolution_service::ProfileResolutionService;
-use crate::study::utils::day_boundary::start_of_today_utc;
 use crate::study::value_objects::learning_asset_action::LearningAssetAction;
 
 #[derive(ScopeInjectable)]
@@ -51,7 +51,7 @@ impl LearningAssetSchedulingService for DefaultLearningAssetSchedulingService {
         let now = Utc::now();
         let review = LearningAssetReview {
             element_id,
-            due: due_from_interval(interval),
+            due: due_in_days(interval),
             interval_days: interval,
             last_reviewed: Some(now),
             finished_at: existing.and_then(|review| review.finished_at),
@@ -76,7 +76,7 @@ impl LearningAssetSchedulingService for DefaultLearningAssetSchedulingService {
             .await?;
         let interval = self.compute_next_interval(element_id, &existing).await?;
 
-        Ok(due_from_interval(interval))
+        Ok(due_in_days(interval))
     }
 
     async fn finish(
@@ -248,10 +248,6 @@ impl DefaultLearningAssetSchedulingService {
     }
 }
 
-fn due_from_interval(interval_days: f32) -> DateTime<Utc> {
-    start_of_today_utc() + Duration::seconds((interval_days as f64 * 86400.0).round() as i64)
-}
-
 #[cfg(test)]
 mod tests {
     use crate::elements::value_objects::name_source::NameSource;
@@ -282,6 +278,7 @@ mod tests {
     };
 
     use super::*;
+    use chrono::Duration;
 
     async fn initialize_test_injector() -> Injector {
         let mut injector = create_test_injector().await;

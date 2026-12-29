@@ -1,8 +1,8 @@
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::common::utils::day_boundary::due_in_days;
 use crate::study::entities::study_profile::StudyProfile;
-use crate::study::utils::day_boundary::start_of_today_utc;
 use crate::study::value_objects::card_state::CardState;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,10 +25,7 @@ impl CardReview {
     pub fn new_for_profile(card_id: Uuid, profile: &StudyProfile) -> CardReview {
         CardReview {
             card_id,
-            due: start_of_today_utc()
-                + Duration::seconds(
-                    (profile.card_initial_interval_days as f64 * 86400.0).round() as i64,
-                ),
+            due: due_in_days(profile.card_initial_interval_days),
             stability: 0.0,
             stability_fast: 0.0,
             difficulty: 0.0,

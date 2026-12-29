@@ -125,6 +125,36 @@ describe("formatRelativeDueDate", () => {
 		expect(actual).toBe("Tomorrow");
 	});
 
+	it("Should return Tomorrow when tomorrow starts within the hour", () => {
+		// Arrange
+
+		vi.setSystemTime(new Date(2024, 0, 1, 23, 20));
+		const due = new Date(2024, 0, 2).toISOString();
+
+		// Act
+
+		const actual = formatRelativeDueDate(due);
+
+		// Assert
+
+		expect(actual).toBe("Tomorrow");
+	});
+
+	it("Should return minutes when a learning step ends just after midnight", () => {
+		// Arrange
+
+		vi.setSystemTime(new Date(2024, 0, 1, 23, 55));
+		const due = new Date(2024, 0, 2, 0, 5).toISOString();
+
+		// Act
+
+		const actual = formatRelativeDueDate(due);
+
+		// Assert
+
+		expect(actual).toBe("In 10 minutes");
+	});
+
 	it("Should return day count when due several days away", () => {
 		// Arrange
 

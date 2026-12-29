@@ -25,6 +25,7 @@ use crate::common::services::lexical_html_converter::{
 };
 use crate::common::utils::create_injector::create_injector;
 use crate::common::utils::create_sqlite_pool::create_sqlite_pool;
+use crate::common::utils::day_boundary::start_of_day_utc;
 use crate::elements::dto::create_card_dto::CreateCardDto;
 use crate::elements::dto::create_folder_dto::CreateFolderDto;
 use crate::elements::dto::create_meta_dto::CreateMetaDto;
@@ -53,7 +54,6 @@ use crate::study::entities::card_review::CardReview;
 use crate::study::entities::card_review_log::CardReviewLog;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
 use crate::study::services::card_grading_service::CardGradingService;
-use crate::study::utils::day_boundary::start_of_day_utc;
 use crate::study::value_objects::card_state::CardState;
 use crate::study::value_objects::rating::Rating;
 use crate::sync::store::MockSyncStore;
