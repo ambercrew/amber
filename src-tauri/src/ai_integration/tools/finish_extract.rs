@@ -106,6 +106,8 @@ impl AppTool for FinishExtract {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+    use crate::elements::services::priority_service::PriorityService;
     use crate::elements::value_objects::name_source::NameSource;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
@@ -182,6 +184,7 @@ mod tests {
             dyn ProfileResolutionService,
             DefaultProfileResolutionService
         );
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
         register_scope!(
             injector,
             dyn LearningAssetSchedulingService,

@@ -23,6 +23,13 @@ pub trait LearningAssetReviewRepository: Send + Sync {
         due: Option<DateTime<Utc>>,
     ) -> Result<Vec<Uuid>, RepositoryError>;
 
+    /// Makes the ones among `element_ids` due before `day` due then, leaving the finished ones alone.
+    async fn move_overdue_to(
+        &self,
+        element_ids: &[Uuid],
+        day: DateTime<Utc>,
+    ) -> Result<(), RepositoryError>;
+
     /// Creates the review row if it doesn't exist yet, otherwise updates it in place.
     async fn upsert(&self, review: &LearningAssetReview) -> Result<(), RepositoryError>;
 

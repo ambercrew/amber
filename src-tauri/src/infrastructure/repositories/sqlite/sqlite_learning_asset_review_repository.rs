@@ -72,6 +72,28 @@ impl LearningAssetReviewRepository for SqliteLearningAssetReviewRepository {
             .collect())
     }
 
+    async fn move_overdue_to(
+        &self,
+        element_ids: &[Uuid],
+        day: DateTime<Utc>,
+    ) -> Result<(), RepositoryError> {
+        let ids = ids_json(element_ids.iter().copied());
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+        sqlx::query!(
+            r#"UPDATE learning_asset_reviews
+               SET due = datetime($2)
+               WHERE element_id IN (SELECT value FROM json_each($1))
+                 AND finished_at IS NULL
+                 AND due < datetime($2)"#,
+            ids,
+            day
+        )
+        .execute(&mut *tx)
+        .await?;
+        Ok(())
+    }
+
     async fn get_by_element_id(
         &self,
         element_id: Uuid,

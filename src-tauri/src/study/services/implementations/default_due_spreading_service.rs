@@ -131,6 +131,8 @@ fn day_of(index: usize, count: usize, days: u32) -> Days {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+    use crate::elements::services::priority_service::PriorityService;
     use chrono::Duration;
     use fractional_index::FractionalIndex;
     use injector::injector_scope::InjectorScope;
@@ -214,6 +216,7 @@ mod tests {
             SqliteImageOcclusionRepository
         );
         register_scope!(injector, dyn CardGradingService, DefaultCardGradingService);
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
         register_scope!(
             injector,
             dyn LearningAssetSchedulingService,

@@ -27,6 +27,7 @@ import {
 	sessionElementShown,
 	sessionLeft,
 } from "../../../../stores/study/studyReducer";
+import { PRIORITY_CHANGED } from "../../../../types/events/priorityChangedEvent";
 import { CARD_MEMORY_STATES_CHANGED_EVENT } from "../../../../api/study/events/cardMemoryStatesChangedEvent";
 
 vi.mock(import("../../../../api/study/api/studyApi.ts"));
@@ -399,6 +400,42 @@ describe("StudySessionBar", () => {
 		await user.hover(againButton);
 		expect(await screen.findByRole("tooltip")).toHaveTextContent("(1)");
 		expect(screen.queryByText(/In \d/)).not.toBeInTheDocument();
+	});
+
+	it("Should preview the next due date again when a priority changes", async () => {
+		// Arrange
+
+		vi.mocked(previewNextLearningAsset).mockResolvedValue(inMs(0));
+		renderWithProviders(
+			<ModalsProvider>
+				<StudySessionBar />
+			</ModalsProvider>,
+			{
+				preloadedState: {
+					study: {
+						...BASE_STUDY_STATE,
+						queue: [learningAssetQueueItem],
+						timedElementId: learningAssetElementId,
+						cardPhase: "question",
+					},
+					elements: elementsStateFor(learningAssetCurrentElement),
+				},
+			},
+		);
+		await act(async () => {});
+		vi.mocked(previewNextLearningAsset).mockClear();
+
+		// Act
+
+		await act(async () => {
+			window.dispatchEvent(new Event(PRIORITY_CHANGED));
+		});
+
+		// Assert
+
+		expect(previewNextLearningAsset).toHaveBeenCalledWith(
+			learningAssetElementId,
+		);
 	});
 
 	it("Should show a due date preview in the Next button's tooltip once the preview loads", async () => {

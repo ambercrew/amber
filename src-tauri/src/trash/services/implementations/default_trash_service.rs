@@ -5,10 +5,12 @@ use chrono::{Duration, Utc};
 use injector_derive::ScopeInjectable;
 
 use crate::common::event_manager::EventManager;
+use crate::common::utils::day_boundary::start_of_today_utc;
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::services::element_index_service::ElementIndexService;
 use crate::elements::services::priority_service::PriorityService;
 use crate::elements::value_objects::element_id::ElementId;
+use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
 use crate::trash::events::elements_deleted_event::{
     ELEMENTS_DELETED_EVENT, ElementsDeletedEventDto,
 };
@@ -28,6 +30,7 @@ pub struct DefaultTrashService {
     meta_repository: Arc<dyn MetaRepository>,
     element_index_service: Arc<dyn ElementIndexService>,
     priority_service: Arc<dyn PriorityService>,
+    learning_asset_review_repository: Arc<dyn LearningAssetReviewRepository>,
     event_manager: Arc<dyn EventManager>,
 }
 
@@ -54,6 +57,11 @@ impl TrashService for DefaultTrashService {
             return Err(TrashServiceError::Deleted);
         }
         self.reassign_priorities(restored_ids.clone()).await?;
+        // The time in the trash isn't lateness, which would lengthen the next interval by it.
+        let uuids: Vec<_> = restored_ids.iter().map(|id| id.id()).collect();
+        self.learning_asset_review_repository
+            .move_overdue_to(&uuids, start_of_today_utc())
+            .await?;
 
         // An ancestor deleted for good or still trashed would leave the element invisible,
         // so it goes back at the root instead.
@@ -197,11 +205,13 @@ mod tests {
             repositories::sqlite::{
                 sqlite_folder_repository::SqliteFolderRepository,
                 sqlite_learning_asset_repository::SqliteLearningAssetRepository,
+                sqlite_learning_asset_review_repository::SqliteLearningAssetReviewRepository,
                 sqlite_meta_repository::SqliteMetaRepository,
                 sqlite_trash_repository::SqliteTrashRepository,
             },
             value_objects::db_transaction::DbTransaction,
         },
+        study::entities::learning_asset_review::LearningAssetReview,
         test_utils::create_test_injector,
     };
 
@@ -218,6 +228,11 @@ mod tests {
             SqliteLearningAssetRepository
         );
         register_scope!(injector, dyn MetaRepository, SqliteMetaRepository);
+        register_scope!(
+            injector,
+            dyn LearningAssetReviewRepository,
+            SqliteLearningAssetReviewRepository
+        );
         register_scope!(injector, dyn TrashRepository, SqliteTrashRepository);
         register_scope!(
             injector,
@@ -365,6 +380,56 @@ mod tests {
         assert_eq!(ELEMENTS_RESTORED_EVENT, name);
         let actual: Vec<ElementId> = serde_json::from_value(body["elementIds"].clone()).unwrap();
         assert_eq!(vec![folder_id], actual);
+    }
+
+    #[tokio::test]
+    async fn restore_element_overdue_asset_in_folder_makes_it_due_today() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn TrashService>().await;
+        let review_repository = scope.resolve::<dyn LearningAssetReviewRepository>().await;
+        let folder = make_folder("Science", None);
+        let folder_id = folder.meta.element_id;
+        let learning_asset = make_learning_asset("Photosynthesis", Some(folder_id));
+        let element_id = learning_asset.meta.element_id;
+        scope
+            .resolve::<dyn FolderRepository>()
+            .await
+            .create(folder)
+            .await
+            .unwrap();
+        scope
+            .resolve::<dyn LearningAssetRepository>()
+            .await
+            .create(learning_asset, LearningAssetContent::Extracted(Vec::new()))
+            .await
+            .unwrap();
+        review_repository
+            .upsert(&LearningAssetReview {
+                element_id,
+                due: start_of_today_utc() - Duration::days(100),
+                interval_days: 10.0,
+                last_reviewed: Some(Utc::now() - Duration::days(110)),
+                finished_at: None,
+            })
+            .await
+            .unwrap();
+        service.trash_element(folder_id).await.unwrap();
+
+        // Act
+
+        service.restore_element(folder_id).await.unwrap();
+
+        // Assert
+
+        let review = review_repository
+            .get_by_element_id(element_id.id())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(start_of_today_utc(), review.due);
     }
 
     #[tokio::test]

@@ -51,6 +51,12 @@ impl ElementStatusService for DefaultElementStatusService {
                 emit_element_due_changed(&self.event_manager).await;
                 if suspended {
                     emit_elements_suspended(&self.event_manager, changed).await;
+                } else {
+                    // The time suspended isn't lateness, which would lengthen the next interval by it.
+                    let uuids: Vec<Uuid> = changed.iter().map(|id| id.id()).collect();
+                    self.learning_asset_review_repository
+                        .move_overdue_to(&uuids, start_of_today_utc())
+                        .await?;
                 }
             }
         }
@@ -68,7 +74,7 @@ impl ElementStatusService for DefaultElementStatusService {
 
 impl DefaultElementStatusService {
     /// Finishes or unfinishes only on a change, so the review log gets no repeated finish entries.
-    /// Suspending keeps the due date, so a later reactivation resumes the old schedule.
+    /// Suspending keeps the due date, so a later reactivation resumes the old schedule, from today if overdue.
     async fn set_finished(
         &self,
         ids: &[ElementId],
@@ -104,6 +110,8 @@ impl DefaultElementStatusService {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+    use crate::elements::services::priority_service::PriorityService;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
@@ -162,6 +170,7 @@ mod tests {
             dyn ProfileResolutionService,
             DefaultProfileResolutionService
         );
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
         register_scope!(
             injector,
             dyn LearningAssetSchedulingService,
@@ -318,6 +327,44 @@ mod tests {
             .unwrap();
         assert_eq!(scheduled.due, review.due);
         assert!(review.finished_at.is_none());
+    }
+
+    #[tokio::test]
+    async fn set_status_many_reactivating_overdue_asset_makes_it_due_today() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let id = create_learning_asset(&scope).await;
+        scope
+            .resolve::<dyn LearningAssetSchedulingService>()
+            .await
+            .set_due(id, start_of_today_utc() - chrono::Duration::days(300))
+            .await
+            .unwrap();
+        let service = scope.resolve::<dyn ElementStatusService>().await;
+        service
+            .set_status_many(vec![id], ElementStatus::Suspended)
+            .await
+            .unwrap();
+
+        // Act
+
+        service
+            .set_status_many(vec![id], ElementStatus::Active)
+            .await
+            .unwrap();
+
+        // Assert
+
+        let review = scope
+            .resolve::<dyn LearningAssetReviewRepository>()
+            .await
+            .get_by_element_id(id.id())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(start_of_today_utc(), review.due);
     }
 
     #[tokio::test]

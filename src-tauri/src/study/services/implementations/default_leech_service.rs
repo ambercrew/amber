@@ -49,6 +49,8 @@ impl LeechService for DefaultLeechService {
 
 #[cfg(test)]
 mod tests {
+    use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+    use crate::elements::services::priority_service::PriorityService;
     use chrono::Utc;
     use fractional_index::FractionalIndex;
     use injector::{injector::Injector, register_scope};
@@ -110,6 +112,7 @@ mod tests {
             dyn ProfileResolutionService,
             DefaultProfileResolutionService
         );
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
         register_scope!(
             injector,
             dyn LearningAssetSchedulingService,

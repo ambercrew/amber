@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Group } from "@mantine/core";
+import { useWindowEvent } from "@mantine/hooks";
 import { useNavigate } from "react-router";
 import { previewNextLearningAsset } from "../../../api/study/api/studyApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -20,6 +21,7 @@ import {
 	selectStudySessionElement,
 } from "../../../stores/study/studySelectors";
 import { ElementId } from "../../../types/elements/elementId";
+import { PRIORITY_CHANGED } from "../../../types/events/priorityChangedEvent";
 import { Rating } from "../../../types/study/rating";
 import { formatRelativeDueDate } from "../../../utils/formatRelativeDueDate";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
@@ -58,6 +60,11 @@ function StudySessionBar() {
 	const [nextLearningAssetDue, setNextLearningAssetDue] = useState<
 		string | null
 	>(null);
+	// How late reading counts depends on its priority, so a change of it moves the previewed date.
+	const [priorityChanges, setPriorityChanges] = useState(0);
+	useWindowEvent(PRIORITY_CHANGED, () =>
+		setPriorityChanges(count => count + 1),
+	);
 	const { preview: cardDuePreview, schedule } = useCardScheduling(
 		current?.type === "card" ? current.id : null,
 		cardPhase,
@@ -70,8 +77,14 @@ function StudySessionBar() {
 
 	useEffect(() => {
 		if (!current || current.type === "card") return;
-		void previewNextLearningAsset(current).then(setNextLearningAssetDue);
-	}, [current]);
+		let isStale = false;
+		void previewNextLearningAsset(current).then(due => {
+			if (!isStale) setNextLearningAssetDue(due);
+		});
+		return () => {
+			isStale = true;
+		};
+	}, [current, priorityChanges]);
 
 	const answerHidden = current?.type === "card" && cardPhase === "question";
 

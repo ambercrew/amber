@@ -19,7 +19,12 @@ paths:
 
 ## Reading intervals
 
+- **Lateness counts by priority:** a late asset or extract's next interval is `(interval + days late × priority percentile) × multiplier`, so an overload thins out the least important reading while the top keeps its pace, even after a holiday. FSRS counts a card's lateness itself.
+- **Read early**, as when studying ahead, it grows only from the days since the last read, and never shrinks, or studying ahead often would stretch intervals too fast. Counted from the last read rather than the due date, which may have been moved, and in whole days, as a 1.2-day interval is due after 1.
+- **No more days count than have passed since the last read**, as a due date moved earlier makes an element late before its interval is over.
+- Reactivating a suspended element or restoring one from the trash makes it due today if overdue, as the time away isn't lateness.
 - **Due from the start of its day**, by calendar days (`due_in_days`): a 1.44-day interval is due tomorrow from midnight, as cards are, not halfway through the day.
+- An element's first pass has no interval to extend, so it takes the profile's initial one however late it is.
 
 ## The due queue (backend)
 

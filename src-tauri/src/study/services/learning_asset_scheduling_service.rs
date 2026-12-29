@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use thiserror::Error;
 
 use crate::common::repository_error::RepositoryError;
+use crate::elements::services::priority_service::PriorityError;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::study::entities::learning_asset_review::LearningAssetReview;
 use crate::study::services::profile_resolution_service::ProfileResolutionError;
@@ -10,7 +11,9 @@ use crate::study::services::profile_resolution_service::ProfileResolutionError;
 #[async_trait]
 pub trait LearningAssetSchedulingService: Send + Sync {
     /// Advances to the next interval (`interval_days * interval_multiplier`, or the element's `ReadingSchedule`'s
-    /// `initial_interval_days` at first), at least its `min_interval_days`; `duration_ms` is logged as study time.
+    /// `initial_interval_days` at first), at least its `min_interval_days`. Days late lengthen it by priority, and
+    /// days early slow its growth.
+    /// `duration_ms` is logged as study time.
     async fn next(
         &self,
         element_id: ElementId,
@@ -52,6 +55,9 @@ pub enum LearningAssetSchedulingError {
 
     #[error(transparent)]
     ProfileResolution(#[from] ProfileResolutionError),
+
+    #[error(transparent)]
+    Priority(#[from] PriorityError),
 
     #[error("element has never been reviewed")]
     NeverReviewed,
