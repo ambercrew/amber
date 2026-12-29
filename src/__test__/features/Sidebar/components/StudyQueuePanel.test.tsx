@@ -2,6 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { getReviewedTodayCount } from "../../../../api/statistics/api/statisticsApi";
 import { getDueElements } from "../../../../api/study/api/studyApi";
+
 import { DueElementDto } from "../../../../api/study/dto/dueElementDto";
 import StudyQueuePanel from "../../../../features/Sidebar/components/StudyQueuePanel";
 import {
@@ -37,7 +38,14 @@ describe("StudyQueuePanel", () => {
 
 		expect(await screen.findByText("Key passage")).toBeInTheDocument();
 		expect(screen.getByText("Capital of France")).toBeInTheDocument();
-		expect(screen.getByText("1 extract · 2 cards")).toBeInTheDocument();
+		const breakdown = ["learning assets", "extract", "cards"].map(
+			name => screen.getByText(name).parentElement?.textContent,
+		);
+		expect(breakdown).toEqual([
+			"0 learning assets",
+			"1 extract",
+			"2 cards",
+		]);
 	});
 
 	it("Should show the share reviewed today when some are done", async () => {
@@ -49,6 +57,34 @@ describe("StudyQueuePanel", () => {
 
 		expect(await screen.findByText("25%")).toBeInTheDocument();
 	});
+
+	it.each([
+		["only what's due", undefined, "Share of today's reviews done"],
+		[
+			"elements studied ahead",
+			"2030-01-01T00:00:00Z",
+			"Share done, including what you study ahead",
+		],
+	])(
+		"Should say what the share counts when the queue holds %s",
+		async (_, aheadOf, expected) => {
+			// Arrange
+
+			vi.mocked(getDueElements).mockResolvedValue([
+				{ ...QUEUE[0], aheadOf },
+			]);
+			const user = userEvent.setup();
+			renderWithProviders(<StudyQueuePanel />);
+
+			// Act
+
+			await user.hover(await screen.findByText("50%"));
+
+			// Assert
+
+			expect(await screen.findByText(expected)).toBeInTheDocument();
+		},
+	);
 
 	it("Should show no progress when nothing was reviewed today", async () => {
 		// Arrange

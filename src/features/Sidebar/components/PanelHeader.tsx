@@ -4,6 +4,8 @@ import { cloneElement, ReactElement, ReactNode } from "react";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 
 const ICON_SIZE = 18;
+/** The empty space a button leaves beside its icon, taken back so the last icon lines up with the content below. */
+const ICON_INSET = 5;
 
 export interface PanelHeaderAction {
 	icon: ReactElement<IconProps>;
@@ -26,7 +28,7 @@ function PanelHeader({ title, actions = [] }: PanelHeaderProps) {
 			<Text size="sm" fw={600} c="dimmed">
 				{title}
 			</Text>
-			<Group gap="xs">
+			<Group gap="xs" mr={-ICON_INSET}>
 				{actions.map(action => {
 					const button = (
 						<ActionIcon

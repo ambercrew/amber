@@ -6,12 +6,18 @@ import {
 	Progress,
 	Stack,
 	Text,
+	VisuallyHidden,
 } from "@mantine/core";
-import type { IconProps } from "@phosphor-icons/react";
+import type { Icon, IconProps } from "@phosphor-icons/react";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 import { getReviewedTodayCount } from "../../../api/statistics/api/statisticsApi";
 import { commandIcon } from "../../../commands/commandIcon";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
+import {
+	CardElementIcon,
+	ExtractElementIcon,
+	LearningAssetElementIcon,
+} from "../../../config/icons";
 import useApi from "../../../hooks/useApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
@@ -26,17 +32,26 @@ import StudyScopeBanner from "./StudyScopeBanner";
 // Only the types that can actually be due, in the order they're shown.
 const COUNTED_TYPES: {
 	type: ElementNodeType;
+	icon: Icon;
 	singular: string;
 	plural: string;
 }[] = [
 	{
 		type: "learningAsset",
+		icon: LearningAssetElementIcon,
 		singular: "learning asset",
 		plural: "learning assets",
 	},
-	{ type: "extract", singular: "extract", plural: "extracts" },
-	{ type: "card", singular: "card", plural: "cards" },
+	{
+		type: "extract",
+		icon: ExtractElementIcon,
+		singular: "extract",
+		plural: "extracts",
+	},
+	{ type: "card", icon: CardElementIcon, singular: "card", plural: "cards" },
 ];
+
+const TYPE_ICON_SIZE = 16;
 
 function StudyQueuePanel() {
 	const dispatch = useAppDispatch();
@@ -77,13 +92,6 @@ function StudyQueuePanel() {
 			: Math.round(
 					(reviewedToday / (reviewedToday + queue.length)) * 100,
 				);
-
-	const breakdown = COUNTED_TYPES.filter(({ type }) => counts[type])
-		.map(({ type, singular, plural }) => {
-			const count = counts[type] ?? 0;
-			return `${count} ${count === 1 ? singular : plural}`;
-		})
-		.join(" · ");
 
 	const header = (
 		<Stack gap={6}>
@@ -132,29 +140,60 @@ function StudyQueuePanel() {
 			<Box px="md" py="sm">
 				<Stack gap="xs">
 					{header}
-					<Group justify="space-between" align="baseline">
-						<Group gap="xs" align="baseline">
-							<Text size="1.75rem" fw={700}>
-								{queue.length}
-							</Text>
-							<Text size="sm" c="dimmed">
-								{hasElementsAhead ? "to study" : "due"}
-							</Text>
+					<Text fw={500}>
+						{queue.length.toLocaleString()}{" "}
+						{hasElementsAhead ? "to study" : "due"}
+					</Text>
+					<Progress value={progress ?? 0} size="sm" radius="xl" />
+					<Group justify="space-between" wrap="nowrap">
+						{/* Every type, so none moves when another runs out. */}
+						<Group gap="sm" c="dimmed">
+							{COUNTED_TYPES.map(
+								({
+									type,
+									icon: TypeIcon,
+									singular,
+									plural,
+								}) => {
+									const count = counts[type] ?? 0;
+									const name =
+										count === 1 ? singular : plural;
+									return (
+										<AppTooltip
+											key={type}
+											label={`${count.toLocaleString()} ${name}`}
+											touch>
+											<Group gap={4} wrap="nowrap">
+												<TypeIcon
+													size={TYPE_ICON_SIZE}
+												/>
+												<Text size="sm">
+													{count.toLocaleString()}
+													<VisuallyHidden>
+														{" "}
+														{name}
+													</VisuallyHidden>
+												</Text>
+											</Group>
+										</AppTooltip>
+									);
+								},
+							)}
 						</Group>
 						{progress !== null && (
 							<AppTooltip
-								label="Share of today's reviews done"
+								label={
+									hasElementsAhead
+										? "Share done, including what you study ahead"
+										: "Share of today's reviews done"
+								}
 								touch>
-								<Text size="xs" c="dimmed">
+								<Text size="sm" c="dimmed" flex="none">
 									{progress}%
 								</Text>
 							</AppTooltip>
 						)}
 					</Group>
-					<Progress value={progress ?? 0} size="sm" radius="xl" />
-					<Text size="sm" c="dimmed">
-						{breakdown}
-					</Text>
 				</Stack>
 			</Box>
 			<Divider mb="xs" />
