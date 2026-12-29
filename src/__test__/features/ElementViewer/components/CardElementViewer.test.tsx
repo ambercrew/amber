@@ -172,6 +172,7 @@ function render(
 						},
 						summary: null,
 						studyScope: null,
+						daysAhead: null,
 						away: false,
 						timedElementId: ELEMENT_ID,
 						timeSpent: {},

@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use fractional_index::FractionalIndex;
 use uuid::Uuid;
 
@@ -19,4 +20,6 @@ pub struct DueElement {
     /// The element's own study profile and parent, so its effective profile resolves without walking from each element.
     pub study_profile_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
+    /// When an element studied ahead is due; `None` for one that is due.
+    pub ahead_of: Option<DateTime<Utc>>,
 }

@@ -271,6 +271,7 @@ pub async fn run() {
             get_card_review,
             get_learning_asset_review,
             get_due_elements,
+            count_due_elements,
             defer_learning_asset,
             register_card_review,
             get_card_scheduling,

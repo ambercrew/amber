@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::common::repository_error::RepositoryError;
 use crate::study::entities::learning_asset_review::LearningAssetReview;
 use crate::study::value_objects::due_element::DueElement;
+use crate::study::value_objects::due_window::DueWindow;
 
 #[async_trait]
 pub trait LearningAssetReviewRepository: Send + Sync {
@@ -33,10 +34,8 @@ pub trait LearningAssetReviewRepository: Send + Sync {
     /// Creates the review row if it doesn't exist yet, otherwise updates it in place.
     async fn upsert(&self, review: &LearningAssetReview) -> Result<(), RepositoryError>;
 
-    /// LearningAssets/extracts due on or before `as_of`, including elements that have never
+    /// LearningAssets/extracts due within `window`, including elements that have never
     /// been reviewed, with their name and priority. Finished elements are excluded.
-    async fn get_due_elements(
-        &self,
-        as_of: DateTime<Utc>,
-    ) -> Result<Vec<DueElement>, RepositoryError>;
+    async fn get_due_elements(&self, window: DueWindow)
+    -> Result<Vec<DueElement>, RepositoryError>;
 }

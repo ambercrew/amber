@@ -128,9 +128,10 @@ describe("ElementTreeMenuItems", () => {
 
 		// Assert
 
-		expect(getDueElements).toHaveBeenCalledWith(
-			store.getState().study.studyScope,
-		);
+		expect(getDueElements).toHaveBeenCalledWith({
+			studyScope: store.getState().study.studyScope,
+			daysAhead: null,
+		});
 		await waitFor(() => {
 			expect(store.getState().study.status).toBe("studying");
 		});

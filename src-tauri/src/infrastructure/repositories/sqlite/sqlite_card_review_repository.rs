@@ -15,6 +15,7 @@ use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::study::entities::card_review::CardReview;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
 use crate::study::value_objects::due_element::DueElement;
+use crate::study::value_objects::due_window::DueWindow;
 
 #[derive(ScopeInjectable)]
 pub struct SqliteCardReviewRepository {
@@ -219,10 +220,7 @@ impl CardReviewRepository for SqliteCardReviewRepository {
         Ok(())
     }
 
-    async fn get_due_cards(
-        &self,
-        as_of: DateTime<Utc>,
-    ) -> Result<Vec<DueElement>, RepositoryError> {
+    async fn get_due_cards(&self, window: DueWindow) -> Result<Vec<DueElement>, RepositoryError> {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
 
@@ -233,7 +231,8 @@ impl CardReviewRepository for SqliteCardReviewRepository {
                 (cr.state IS 'review') AS "is_review_card!: bool",
                 m.study_profile_id AS "study_profile_id: uuid::fmt::Hyphenated",
                 m.parent_id AS "parent_id: uuid::fmt::Hyphenated",
-                COALESCE(ioc.occlusion_id, p.element_id) AS "sibling_group: uuid::fmt::Hyphenated"
+                COALESCE(ioc.occlusion_id, p.element_id) AS "sibling_group: uuid::fmt::Hyphenated",
+                CASE WHEN cr.state <> 'new' AND cr.due > datetime($1) THEN cr.due END AS "ahead_of: DateTime<Utc>"
             FROM meta m NOT INDEXED
             LEFT JOIN card_reviews cr ON cr.card_id = m.element_id
             -- Siblings as in `get_sibling_reviews_since`: same occlusion, else same parent extract.
@@ -242,9 +241,15 @@ impl CardReviewRepository for SqliteCardReviewRepository {
             WHERE m.element_type = 'card'
               AND m.trashed_at IS NULL
               AND m.suspended = 0
-              AND (cr.card_id IS NULL OR cr.due <= datetime($1))
+              AND (cr.card_id IS NULL
+                   OR cr.due <= datetime($1)
+                   OR (cr.due < datetime($2)
+                       AND cr.state <> 'new'
+                       AND (cr.last_reviewed IS NULL OR cr.last_reviewed < datetime($3))))
               AND EXISTS (SELECT 1 FROM cards c WHERE c.id = m.element_id)"#,
-            as_of
+            window.now,
+            window.ahead_until,
+            window.start_of_today
         )
         .fetch_all(&mut *tx)
         .await?
@@ -258,6 +263,7 @@ impl CardReviewRepository for SqliteCardReviewRepository {
             sibling_group: row.sibling_group.map(|id| id.into_uuid()),
             study_profile_id: row.study_profile_id.map(|id| id.into_uuid()),
             parent_id: row.parent_id.map(|id| id.into_uuid()),
+            ahead_of: row.ahead_of,
         })
         .collect();
 
@@ -446,7 +452,7 @@ mod tests {
         // Act
 
         let due: Vec<Uuid> = repo
-            .get_due_cards(Utc::now())
+            .get_due_cards(DueWindow::new(Utc::now(), None))
             .await
             .unwrap()
             .into_iter()
@@ -483,7 +489,10 @@ mod tests {
 
         // Act
 
-        let due = repo.get_due_cards(Utc::now()).await.unwrap();
+        let due = repo
+            .get_due_cards(DueWindow::new(Utc::now(), None))
+            .await
+            .unwrap();
 
         // Assert
 

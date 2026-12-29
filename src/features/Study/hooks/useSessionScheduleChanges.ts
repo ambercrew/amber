@@ -16,7 +16,7 @@ import { selectStudyStatus } from "../../../stores/study/studySelectors";
 import {
 	addNewlyDueElementsAction,
 	applyScheduleChangeAction,
-	dropSuspendedElementsAction,
+	dropSessionElementsAction,
 } from "../../../stores/study/studyActions";
 
 // Applies schedule changes made outside the running session (due date, finish, reset) to its queue, or
@@ -38,7 +38,7 @@ export function useSessionScheduleChanges() {
 	useTauriEvent<ElementsSuspendedEventDto>(
 		ELEMENTS_SUSPENDED_EVENT,
 		({ elementIds }) => {
-			void dispatch(dropSuspendedElementsAction(elementIds, navigate));
+			void dispatch(dropSessionElementsAction(elementIds, navigate));
 		},
 	);
 
@@ -47,9 +47,7 @@ export function useSessionScheduleChanges() {
 		ELEMENTS_TRASHED_EVENT,
 		({ elementIds }) => {
 			if (studying)
-				void dispatch(
-					dropSuspendedElementsAction(elementIds, navigate),
-				);
+				void dispatch(dropSessionElementsAction(elementIds, navigate));
 		},
 	);
 }

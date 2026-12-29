@@ -1,4 +1,12 @@
-import { Box, Divider, Group, Progress, Stack, Text } from "@mantine/core";
+import {
+	Box,
+	Button,
+	Divider,
+	Group,
+	Progress,
+	Stack,
+	Text,
+} from "@mantine/core";
 import type { IconProps } from "@phosphor-icons/react";
 import { ReactElement, useEffect, useMemo, useState } from "react";
 import { getReviewedTodayCount } from "../../../api/statistics/api/statisticsApi";
@@ -36,7 +44,7 @@ function StudyQueuePanel() {
 	const { callApi } = useApi();
 	const [reviewedToday, setReviewedToday] = useState<number | null>(null);
 
-	useDueElementsPreview();
+	const loaded = useDueElementsPreview();
 
 	// The queue shrinks as elements are reviewed, so refetch alongside it.
 	useEffect(() => {
@@ -60,6 +68,8 @@ function StudyQueuePanel() {
 			),
 		[queue],
 	);
+
+	const hasElementsAhead = queue.some(({ aheadOf }) => aheadOf);
 
 	const progress =
 		reviewedToday === null
@@ -98,9 +108,21 @@ function StudyQueuePanel() {
 		return (
 			<Stack p="md" gap="xs">
 				{header}
-				<Text size="sm" c="dimmed">
-					Nothing due right now.
-				</Text>
+				{loaded && (
+					<Stack gap="xs" align="flex-start">
+						<Text size="sm" c="dimmed">
+							Nothing due right now.
+						</Text>
+						<Button
+							variant="default"
+							size="xs"
+							onClick={() =>
+								dispatch(openStudySessionSettingsModal())
+							}>
+							Study ahead
+						</Button>
+					</Stack>
+				)}
 			</Stack>
 		);
 	}
@@ -116,7 +138,7 @@ function StudyQueuePanel() {
 								{queue.length}
 							</Text>
 							<Text size="sm" c="dimmed">
-								due
+								{hasElementsAhead ? "to study" : "due"}
 							</Text>
 						</Group>
 						{progress !== null && (

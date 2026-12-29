@@ -54,7 +54,7 @@ function ElementTreeMenuItems({
 				/>
 			</Menu.Sub>
 			<Menu.Divider />
-			{/* Like the scope setting, locked while a session runs. */}
+			{/* It starts a session, so not while one runs. */}
 			<Menu.Item
 				leftSection={<StudyScopeIcon size={16} />}
 				disabled={isStudying}

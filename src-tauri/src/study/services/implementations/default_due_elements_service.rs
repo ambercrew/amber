@@ -9,7 +9,7 @@ use injector_derive::ScopeInjectable;
 use uuid::Uuid;
 
 use crate::common::repository_error::RepositoryError;
-use crate::common::utils::day_boundary::{start_of_today_utc, today};
+use crate::common::utils::day_boundary::{local_date, start_of_today_utc, today};
 use crate::elements::repositories::meta_repository::MetaRepository;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
@@ -26,6 +26,7 @@ use crate::study::services::profile_resolution_service::{
     ProfileResolutionError, ProfileResolutionService,
 };
 use crate::study::value_objects::due_element::DueElement;
+use crate::study::value_objects::due_window::DueWindow;
 use crate::study::value_objects::fuzz_factor_configuration::{
     FUZZ_FACTOR_CONFIGURATION_NAME, FuzzFactorConfiguration,
 };
@@ -44,13 +45,11 @@ pub struct DefaultDueElementsService {
 }
 
 impl DefaultDueElementsService {
-    async fn all_due(&self) -> Result<Vec<DueElement>, RepositoryError> {
-        let as_of = Utc::now();
-
-        let mut due = self.card_review_repository.get_due_cards(as_of).await?;
+    async fn all_due(&self, window: DueWindow) -> Result<Vec<DueElement>, RepositoryError> {
+        let mut due = self.card_review_repository.get_due_cards(window).await?;
         due.extend(
             self.learning_asset_review_repository
-                .get_due_elements(as_of)
+                .get_due_elements(window)
                 .await?,
         );
         Ok(due)
@@ -204,8 +203,9 @@ impl DueElementsService for DefaultDueElementsService {
     async fn get_due_elements(
         &self,
         scope: Option<ElementScope>,
+        days_ahead: Option<u32>,
     ) -> Result<Vec<DueElement>, ProfileResolutionError> {
-        let mut due = self.all_due().await?;
+        let mut due = self.all_due(DueWindow::new(Utc::now(), days_ahead)).await?;
 
         if let Some(scope) = scope {
             self.retain_matching(&mut due, scope).await?;
@@ -224,7 +224,9 @@ impl DueElementsService for DefaultDueElementsService {
             .fuzz_factor;
 
         let priorities = self.meta_repository.get_priorities_ordered().await?;
-        let ordered = order_by_priority_with_fuzz(due, &priorities, fuzz_factor, today());
+        let mut ordered = order_by_priority_with_fuzz(due, &priorities, fuzz_factor, today());
+        // Stable, and `None` sorts first: what's due, then each day's by priority.
+        ordered.sort_by_key(|entry| entry.ahead_of.map(local_date));
         let ordered = self.apply_daily_rules(ordered).await?;
 
         let deferred = self
@@ -433,6 +435,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::common::utils::day_boundary::start_of_day_utc;
     use crate::saved_queries::entities::saved_query_filter::ElementFilter;
 
     async fn initialize_test_injector() -> Injector {
@@ -685,7 +688,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -717,7 +720,7 @@ mod tests {
 
         // Act
 
-        let actual = ids(service.get_due_elements(None).await.unwrap());
+        let actual = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -749,7 +752,7 @@ mod tests {
 
         // Act
 
-        let actual = ids(service.get_due_elements(None).await.unwrap());
+        let actual = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -790,7 +793,7 @@ mod tests {
 
         // Act
 
-        let actual = service.get_due_elements(None).await.unwrap();
+        let actual = service.get_due_elements(None, None).await.unwrap();
 
         // Assert
 
@@ -844,7 +847,7 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(ElementScope::SavedQuery(saved_query_id)))
+            .get_due_elements(Some(ElementScope::SavedQuery(saved_query_id)), None)
             .await
             .unwrap());
 
@@ -868,7 +871,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -890,7 +893,7 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(ElementScope::SavedQuery(Uuid::new_v4())))
+            .get_due_elements(Some(ElementScope::SavedQuery(Uuid::new_v4())), None)
             .await
             .unwrap());
 
@@ -914,7 +917,10 @@ mod tests {
         // Act
 
         let due = ids(service
-            .get_due_elements(Some(ElementScope::Custom(vec![name_contains("Rust")])))
+            .get_due_elements(
+                Some(ElementScope::Custom(vec![name_contains("Rust")])),
+                None,
+            )
             .await
             .unwrap());
 
@@ -947,6 +953,7 @@ mod tests {
             sibling_group: None,
             study_profile_id: None,
             parent_id: None,
+            ahead_of: None,
         });
         for _ in 1..count {
             priority = FractionalIndex::new_after(&priority);
@@ -959,6 +966,7 @@ mod tests {
                 sibling_group: None,
                 study_profile_id: None,
                 parent_id: None,
+                ahead_of: None,
             });
         }
         entries
@@ -1118,7 +1126,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -1137,7 +1145,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -1156,7 +1164,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -1203,7 +1211,7 @@ mod tests {
 
         // Act
 
-        let due = service.get_due_elements(None).await.unwrap();
+        let due = service.get_due_elements(None, None).await.unwrap();
 
         // Assert
 
@@ -1225,7 +1233,7 @@ mod tests {
 
         // Act
 
-        let due: HashSet<ElementId> = ids(service.get_due_elements(None).await.unwrap())
+        let due: HashSet<ElementId> = ids(service.get_due_elements(None, None).await.unwrap())
             .into_iter()
             .collect();
 
@@ -1565,7 +1573,7 @@ mod tests {
 
         // Act
 
-        let due = service.get_due_elements(None).await.unwrap();
+        let due = service.get_due_elements(None, None).await.unwrap();
 
         // Assert
 
@@ -1614,7 +1622,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -1655,7 +1663,7 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
@@ -1723,10 +1731,166 @@ mod tests {
 
         // Act
 
-        let due = ids(service.get_due_elements(None).await.unwrap());
+        let due = ids(service.get_due_elements(None, None).await.unwrap());
 
         // Assert
 
         assert_eq!(vec![cards[0], cards[2], cards[3]], due);
+    }
+
+    /// Creates a card in `state` due `days` after today, last reviewed `days_ago`.
+    async fn create_card_due_in(
+        scope: &injector::injector_scope::InjectorScope<'_>,
+        days: i64,
+        days_ago: i64,
+        state: CardState,
+    ) -> ElementId {
+        let card_repo = scope.resolve::<dyn CardRepository>().await;
+        let card_id = create_new_card(&card_repo, "Rust").await;
+        scope
+            .resolve::<dyn CardReviewRepository>()
+            .await
+            .upsert(&CardReview {
+                card_id: card_id.id(),
+                due: start_of_day_utc(today() + Duration::days(days)),
+                stability: 10.0,
+                stability_fast: 10.0,
+                difficulty: 5.0,
+                reps: 2,
+                lapses: 0,
+                state,
+                last_reviewed: Some(Utc::now() - Duration::days(days_ago)),
+                scheduled_days: 10,
+                learning_steps: 0,
+            })
+            .await
+            .unwrap();
+        card_id
+    }
+
+    /// Creates an extract never read, due `days` after today.
+    async fn create_extract_due_in(
+        scope: &injector::injector_scope::InjectorScope<'_>,
+        days: i64,
+    ) -> ElementId {
+        let extract_id = ElementId::Extract(Uuid::new_v4());
+        scope
+            .resolve::<dyn ExtractRepository>()
+            .await
+            .create(Extract {
+                meta: Meta {
+                    priority: FractionalIndex::new_after(&FractionalIndex::default()),
+                    ..make_meta(extract_id)
+                },
+                content: String::new().into(),
+                interval_multiplier: 1.0,
+            })
+            .await
+            .unwrap();
+        scope
+            .resolve::<dyn LearningAssetReviewRepository>()
+            .await
+            .upsert(&LearningAssetReview {
+                element_id: extract_id,
+                due: start_of_day_utc(today() + Duration::days(days)),
+                interval_days: 0.0,
+                last_reviewed: None,
+                finished_at: None,
+            })
+            .await
+            .unwrap();
+        extract_id
+    }
+
+    #[tokio::test]
+    async fn get_due_elements_days_ahead_adds_every_type_day_by_day() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let in_two_days = create_card_due_in(&scope, 2, 5, CardState::Review).await;
+        create_card_due_in(&scope, 3, 5, CardState::Review).await;
+        let extract_tomorrow = create_extract_due_in(&scope, 1).await;
+        let due = create_card_due_in(&scope, 0, 5, CardState::Review).await;
+        let service = scope.resolve::<dyn DueElementsService>().await;
+
+        // Act
+
+        let actual = service.get_due_elements(None, Some(2)).await.unwrap();
+
+        // Assert
+
+        let day = |days| Some(start_of_day_utc(today() + Duration::days(days)));
+        assert_eq!(
+            vec![
+                (due, None),
+                (extract_tomorrow, day(1)),
+                (in_two_days, day(2))
+            ],
+            actual
+                .into_iter()
+                .map(|entry| (entry.element_id, entry.ahead_of))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[tokio::test]
+    async fn get_due_elements_ahead_leaves_out_reading_read_today_or_finished() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let [read_yesterday, read_today, finished] = [
+            create_extract_due_in(&scope, 1).await,
+            create_extract_due_in(&scope, 1).await,
+            create_extract_due_in(&scope, 1).await,
+        ];
+        let yesterday = Utc::now() - Duration::days(1);
+        for (element_id, last_reviewed, finished_at) in [
+            (read_yesterday, yesterday, None),
+            (read_today, Utc::now(), None),
+            (finished, yesterday, Some(yesterday)),
+        ] {
+            scope
+                .resolve::<dyn LearningAssetReviewRepository>()
+                .await
+                .upsert(&LearningAssetReview {
+                    element_id,
+                    due: start_of_day_utc(today() + Duration::days(1)),
+                    interval_days: 2.0,
+                    last_reviewed: Some(last_reviewed),
+                    finished_at,
+                })
+                .await
+                .unwrap();
+        }
+        let service = scope.resolve::<dyn DueElementsService>().await;
+
+        // Act
+
+        let actual = ids(service.get_due_elements(None, Some(1)).await.unwrap());
+
+        // Assert
+
+        assert_eq!(vec![read_yesterday], actual);
+    }
+
+    #[tokio::test]
+    async fn get_due_elements_ahead_leaves_out_new_cards_and_those_reviewed_today() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        create_card_due_in(&scope, 1, 5, CardState::New).await;
+        create_card_due_in(&scope, 1, 0, CardState::Review).await;
+        let service = scope.resolve::<dyn DueElementsService>().await;
+
+        // Act
+
+        let actual = service.get_due_elements(None, Some(1)).await.unwrap();
+
+        // Assert
+
+        assert!(actual.is_empty());
     }
 }

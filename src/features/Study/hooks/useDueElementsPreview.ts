@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedCallback, useWindowEvent } from "@mantine/hooks";
 import { ELEMENT_CREATED_EVENT } from "../../../api/elements/events/elementCreatedEvent";
 import { ELEMENT_DUE_CHANGED_EVENT } from "../../../api/study/events/elementDueChangedEvent";
@@ -12,6 +12,7 @@ import { useNewDay } from "../../../hooks/useNewDay";
 import { useTauriEvent } from "../../../hooks/useTauriEvent";
 import { queueLoaded } from "../../../stores/study/studyReducer";
 import {
+	selectDaysAhead,
 	selectStudyScope,
 	selectStudyStatus,
 } from "../../../stores/study/studySelectors";
@@ -27,12 +28,15 @@ import { STUDY_SESSION_SETTINGS_CHANGED } from "../../../types/events/studySessi
 const CREATED_REFRESH_DELAY_MS = 200;
 
 // Previews the due elements in the sidebar before a session starts; once one is running,
-// only the session drives the queue.
+// only the session drives the queue. Returns whether they've loaded.
 export function useDueElementsPreview() {
 	const dispatch = useAppDispatch();
 	const status = useAppSelector(selectStudyStatus);
 	const scope = useAppSelector(selectStudyScope);
+	const daysAhead = useAppSelector(selectDaysAhead);
 	const { callApi } = useApi();
+
+	const [loaded, setLoaded] = useState(false);
 
 	const isStudying = status === "studying";
 	// Fetches can resolve out of order (e.g. an old-scope event refresh racing
@@ -42,9 +46,13 @@ export function useDueElementsPreview() {
 	function refresh() {
 		const requestId = ++latestRequestId.current;
 		void callApi(async () => {
-			const queue = await getDueElements(scope);
+			const queue = await getDueElements({
+				studyScope: scope,
+				daysAhead,
+			});
 			if (requestId === latestRequestId.current) {
 				dispatch(queueLoaded(queue));
+				setLoaded(true);
 			}
 		});
 	}
@@ -53,7 +61,7 @@ export function useDueElementsPreview() {
 		if (isStudying) return;
 		refresh();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [isStudying, scope, callApi, dispatch]);
+	}, [isStudying, scope, daysAhead, callApi, dispatch]);
 
 	const refreshAfterCreation = useDebouncedCallback(() => {
 		if (isStudying) return;
@@ -105,7 +113,7 @@ export function useDueElementsPreview() {
 		if (!isStudying) refresh();
 		return Promise.resolve();
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [isStudying, scope, callApi, dispatch]);
+	}, [isStudying, scope, daysAhead, callApi, dispatch]);
 
 	useEffect(() => {
 		defaultGlobalSyncEventManager.addListener(
@@ -118,4 +126,6 @@ export function useDueElementsPreview() {
 				refreshOnSync,
 			);
 	}, [refreshOnSync]);
+
+	return loaded;
 }

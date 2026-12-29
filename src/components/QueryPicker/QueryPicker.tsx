@@ -26,7 +26,6 @@ export default function QueryPicker({
 	value,
 	onChange,
 	savedQueries,
-	disabled,
 	error,
 }: {
 	/** The dropdown's accessible name. */
@@ -34,7 +33,6 @@ export default function QueryPicker({
 	value: ElementScopeDto | null;
 	onChange: (value: ElementScopeDto | null) => void;
 	savedQueries: SavedQueryResponseDto[];
-	disabled?: boolean;
 	error?: string | null;
 }) {
 	const { callApi, errorMessage: loadError } = useApi();
@@ -96,7 +94,6 @@ export default function QueryPicker({
 					value={value}
 					onChange={onChange}
 					savedQueries={savedQueries}
-					disabled={disabled}
 					error={error ?? loadError}
 					flex={1}
 					miw={0}
@@ -106,7 +103,6 @@ export default function QueryPicker({
 						size="input-sm"
 						variant="default"
 						aria-label="Edit query"
-						disabled={disabled}
 						onClick={handleOpen}>
 						<FilterIcon size={16} />
 					</ActionIcon>

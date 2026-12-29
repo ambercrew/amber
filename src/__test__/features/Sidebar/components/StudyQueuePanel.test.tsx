@@ -119,4 +119,20 @@ describe("StudyQueuePanel", () => {
 			await screen.findByText("Nothing due right now."),
 		).toBeInTheDocument();
 	});
+
+	it("Should open the session settings when nothing is due and the button is clicked", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		vi.mocked(getDueElements).mockResolvedValue([]);
+		const { store } = renderWithProviders(<StudyQueuePanel />);
+
+		// Act
+
+		await user.click(await screen.findByText("Study ahead"));
+
+		// Assert
+
+		expect(store.getState().app.studySessionSettingsModalOpened).toBe(true);
+	});
 });

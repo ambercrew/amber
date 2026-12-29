@@ -1,3 +1,7 @@
+import {
+	loadDaysAhead,
+	saveDaysAhead,
+} from "../../../stores/study/daysAheadStorage";
 import { notifications } from "@mantine/notifications";
 import { NavigateFunction } from "react-router";
 import {
@@ -5,10 +9,12 @@ import {
 	setupStore as setupPlainStore,
 } from "../../../stores/store";
 import {
+	addNewlyDueElementsAction,
+	changeSessionSettingsAction,
 	finishLearningAssetAction,
 	gradeCardAction,
 	applyScheduleChangeAction,
-	dropSuspendedElementsAction,
+	dropSessionElementsAction,
 	nextLearningAssetAction,
 	deferLearningAssetAction,
 	startStudySession,
@@ -24,7 +30,9 @@ import { REVIEW_NAVIGATION_STATE } from "../../../types/study/reviewNavigationSt
 import {
 	sessionElementShown,
 	StudyState,
+	studyScopeChanged,
 } from "../../../stores/study/studyReducer";
+import { StudyScopeDto } from "../../../api/study/dto/studyScopeDto";
 import {
 	finishLearningAsset,
 	getCardReview,
@@ -180,6 +188,7 @@ const BASE_STUDY_STATE: StudyState = {
 	counts: { cards: 0, learningAssets: 0, extracts: 0, finished: 0 },
 	summary: null,
 	studyScope: null,
+	daysAhead: null,
 	away: false,
 	timedElementId: null,
 	timeSpent: {},
@@ -255,6 +264,85 @@ describe("startStudySession", () => {
 		expect(navigate).toHaveBeenCalledWith("/card/1", {
 			state: REVIEW_NAVIGATION_STATE,
 		});
+	});
+});
+
+describe("startStudySession ahead", () => {
+	it("Should study ahead when a reach was chosen", async () => {
+		// Arrange
+
+		vi.mocked(getDueElements).mockResolvedValue([cardQueueItem("1")]);
+		const navigate = vi.fn() as unknown as NavigateFunction;
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				status: "editing",
+				daysAhead: 1,
+			},
+		});
+
+		// Act
+
+		await store.dispatch(startStudySession(navigate));
+
+		// Assert
+
+		expect(getDueElements).toHaveBeenCalledWith({
+			studyScope: null,
+			daysAhead: 1,
+		});
+	});
+});
+
+describe("addNewlyDueElementsAction", () => {
+	it("Should ask only for what's due when the session studies ahead", async () => {
+		// Arrange
+
+		vi.mocked(getDueElements).mockResolvedValue([]);
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [{ ...cardQueueItem("1"), aheadOf: IN_TWO_DAYS() }],
+			},
+		});
+
+		// Act
+
+		await store.dispatch(addNewlyDueElementsAction());
+
+		// Assert
+
+		expect(getDueElements).toHaveBeenCalledWith({
+			studyScope: null,
+			daysAhead: null,
+		});
+	});
+
+	it("Should add only what matches the new scope when it changed while fetching", async () => {
+		// Arrange
+
+		const scope: StudyScopeDto = {
+			type: "savedQuery",
+			savedQueryId: "saved-query-1",
+		};
+		const store = setupStore({
+			study: { ...BASE_STUDY_STATE, queue: [cardQueueItem("1")] },
+		});
+		vi.mocked(getDueElements).mockImplementation(({ studyScope }) => {
+			if (studyScope) return Promise.resolve([cardQueueItem("inside")]);
+			store.dispatch(studyScopeChanged(scope));
+			return Promise.resolve([cardQueueItem("outside")]);
+		});
+
+		// Act
+
+		await store.dispatch(addNewlyDueElementsAction());
+
+		// Assert
+
+		expect(
+			store.getState().study.queue.map(item => item.elementId.id),
+		).toEqual(["1", "inside"]);
 	});
 });
 
@@ -609,6 +697,155 @@ describe("gradeCardAction", () => {
 	});
 });
 
+describe("changeSessionSettingsAction", () => {
+	it("Should replace what's left of a running session with what now matches", async () => {
+		// Arrange
+
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [cardQueueItem("1"), cardQueueItem("2")],
+				totalCount: 2,
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+		const scope = { type: "savedQuery" as const, savedQueryId: "q" };
+		vi.mocked(getDueElements).mockResolvedValue([
+			cardQueueItem("3"),
+			cardQueueItem("1"),
+		]);
+
+		// Act
+
+		await store.dispatch(changeSessionSettingsAction(scope, 3, vi.fn()));
+
+		// Assert
+
+		const { queue, studyScope, daysAhead } = store.getState().study;
+		expect(getDueElements).toHaveBeenLastCalledWith({
+			studyScope: scope,
+			daysAhead: 3,
+		});
+		expect(queue).toEqual([cardQueueItem("1"), cardQueueItem("3")]);
+		expect(studyScope).toEqual(scope);
+		expect(daysAhead).toBe(3);
+	});
+
+	it("Should move on from the element under review when it no longer matches", async () => {
+		// Arrange
+
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [cardQueueItem("1"), cardQueueItem("2")],
+				totalCount: 2,
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+		vi.mocked(getDueElements).mockResolvedValue([cardQueueItem("2")]);
+		vi.mocked(getElementById).mockResolvedValue(cardElement("2"));
+		const navigate = vi.fn();
+
+		// Act
+
+		await store.dispatch(changeSessionSettingsAction(null, null, navigate));
+
+		// Assert
+
+		expect(store.getState().study.queue).toEqual([cardQueueItem("2")]);
+		expect(selectStudySessionElement(store.getState())).toEqual({
+			type: "card",
+			id: "2",
+		});
+		expect(navigate).toHaveBeenCalledTimes(1);
+	});
+
+	it("Should keep a failed card under review when it no longer matches", async () => {
+		// Arrange
+
+		const failed = { ...cardQueueItem("1"), requeued: true };
+		const store = setupStore({
+			study: { ...BASE_STUDY_STATE, queue: [failed], totalCount: 1 },
+			elements: elementsStateFor(cardElement("1")),
+		});
+		vi.mocked(getDueElements).mockResolvedValue([]);
+
+		// Act
+
+		await store.dispatch(changeSessionSettingsAction(null, null, vi.fn()));
+
+		// Assert
+
+		expect(store.getState().study.queue).toEqual([failed]);
+	});
+
+	it("Should end the session when nothing matches", async () => {
+		// Arrange
+
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [cardQueueItem("1")],
+				totalCount: 1,
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+		vi.mocked(getDueElements).mockResolvedValue([]);
+
+		// Act
+
+		await store.dispatch(changeSessionSettingsAction(null, null, vi.fn()));
+
+		// Assert
+
+		expect(store.getState().study.status).toBe("editing");
+	});
+
+	it("Should leave a running session as it was when fetching fails", async () => {
+		// Arrange
+
+		const store = setupStore({
+			study: { ...BASE_STUDY_STATE, queue: [cardQueueItem("1")] },
+			elements: elementsStateFor(cardElement("1")),
+		});
+		const before = store.getState().study;
+		vi.mocked(getDueElements).mockRejectedValue("failed");
+
+		// Act
+
+		const change = store.dispatch(
+			changeSessionSettingsAction(null, 3, vi.fn()),
+		);
+
+		// Assert
+
+		await expect(change).rejects.toBe("failed");
+		expect(store.getState().study).toEqual(before);
+	});
+
+	it("Should end the session when nothing is left and the element under review is gone", async () => {
+		// Arrange
+
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				away: true,
+				queue: [cardQueueItem("1")],
+				totalCount: 1,
+			},
+		});
+		vi.mocked(getDueElements).mockResolvedValue([]);
+
+		// Act
+
+		await store.dispatch(changeSessionSettingsAction(null, null, vi.fn()));
+
+		// Assert
+
+		expect(store.getState().study.status).toBe("editing");
+	});
+});
+
 describe("stopStudySessionAction", () => {
 	it("Should reset the session state, keep the queue and fire STUDY_SESSION_FINISHED", () => {
 		// Arrange
@@ -632,6 +869,64 @@ describe("stopStudySessionAction", () => {
 		expect(store.getState().study.queue).toHaveLength(2);
 		expect(listener).toHaveBeenCalledTimes(1);
 		window.removeEventListener(STUDY_SESSION_FINISHED, listener);
+	});
+});
+
+describe("remembering the days ahead", () => {
+	beforeEach(() => window.localStorage.clear());
+
+	it("Should remember them for a restart when they are chosen", async () => {
+		// Arrange
+
+		const store = setupStore();
+
+		// Act
+
+		await store.dispatch(changeSessionSettingsAction(null, 3, vi.fn()));
+
+		// Assert
+
+		expect(loadDaysAhead()).toBe(3);
+	});
+
+	it("Should forget them when the session is ended", () => {
+		// Arrange
+
+		saveDaysAhead(3);
+		const store = setupStore({
+			study: { ...BASE_STUDY_STATE, queue: [cardQueueItem("1")] },
+		});
+
+		// Act
+
+		store.dispatch(stopStudySessionAction());
+
+		// Assert
+
+		expect(loadDaysAhead()).toBeNull();
+	});
+
+	it("Should forget them when the session's last element is completed", async () => {
+		// Arrange
+
+		saveDaysAhead(3);
+		vi.mocked(registerCardReview).mockResolvedValue(
+			registered(makeCardReview(IN_TWO_DAYS())),
+		);
+		const store = setupStore({
+			study: { ...BASE_STUDY_STATE, queue: [cardQueueItem("1")] },
+			elements: elementsStateFor(cardElement("1")),
+		});
+
+		// Act
+
+		await store.dispatch(
+			gradeCardAction("1", SCHEDULED_REVIEW, "good", vi.fn()),
+		);
+
+		// Assert
+
+		expect(loadDaysAhead()).toBeNull();
 	});
 });
 
@@ -987,6 +1282,62 @@ describe("finishLearningAssetAction", () => {
 });
 
 describe("applyScheduleChangeAction", () => {
+	it("Should keep an element studied ahead when its due date hasn't changed", async () => {
+		// Arrange
+
+		const due = IN_TWO_DAYS();
+		vi.mocked(getCardReview).mockResolvedValue(makeCardReview(due));
+		const navigate = vi.fn() as unknown as NavigateFunction;
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [
+					{ ...cardQueueItem("1"), aheadOf: due },
+					cardQueueItem("2"),
+				],
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+
+		// Act
+
+		await store.dispatch(applyScheduleChangeAction(navigate));
+
+		// Assert
+
+		const { queue } = store.getState().study;
+		expect(queue.map(item => item.elementId.id)).toEqual(["1", "2"]);
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("Should drop an element studied ahead when its due date was moved", async () => {
+		// Arrange
+
+		vi.mocked(getCardReview).mockResolvedValue(
+			makeCardReview(IN_TWO_DAYS()),
+		);
+		const navigate = vi.fn() as unknown as NavigateFunction;
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [
+					{ ...cardQueueItem("1"), aheadOf: "2020-01-01T00:00:00Z" },
+					cardQueueItem("2"),
+				],
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+
+		// Act
+
+		await store.dispatch(applyScheduleChangeAction(navigate));
+
+		// Assert
+
+		const { queue } = store.getState().study;
+		expect(queue.map(item => item.elementId.id)).toEqual(["2"]);
+	});
+
 	it("Should drop a visited queued element without moving on when it was rescheduled while away", async () => {
 		// Arrange
 
@@ -1343,7 +1694,7 @@ describe("applyScheduleChangeAction while away", () => {
 	});
 });
 
-describe("dropSuspendedElementsAction", () => {
+describe("dropSessionElementsAction", () => {
 	it("Should drop the current element and move on when it was suspended", async () => {
 		// Arrange
 
@@ -1360,7 +1711,7 @@ describe("dropSuspendedElementsAction", () => {
 		// Act
 
 		await store.dispatch(
-			dropSuspendedElementsAction([{ type: "card", id: "1" }], navigate),
+			dropSessionElementsAction([{ type: "card", id: "1" }], navigate),
 		);
 
 		// Assert
@@ -1394,7 +1745,7 @@ describe("dropSuspendedElementsAction", () => {
 		// Act
 
 		await store.dispatch(
-			dropSuspendedElementsAction([{ type: "card", id: "2" }], navigate),
+			dropSessionElementsAction([{ type: "card", id: "2" }], navigate),
 		);
 
 		// Assert
@@ -1427,7 +1778,7 @@ describe("dropSuspendedElementsAction", () => {
 		// Act
 
 		await store.dispatch(
-			dropSuspendedElementsAction(
+			dropSessionElementsAction(
 				[
 					{ type: "card", id: "3" },
 					{ type: "card", id: "9" },
@@ -1460,7 +1811,7 @@ describe("dropSuspendedElementsAction", () => {
 		// Act
 
 		await store.dispatch(
-			dropSuspendedElementsAction([{ type: "card", id: "2" }], navigate),
+			dropSessionElementsAction([{ type: "card", id: "2" }], navigate),
 		);
 
 		// Assert
@@ -1491,7 +1842,7 @@ describe("dropSuspendedElementsAction", () => {
 		// Act
 
 		await store.dispatch(
-			dropSuspendedElementsAction([{ type: "card", id: "1" }], navigate),
+			dropSessionElementsAction([{ type: "card", id: "1" }], navigate),
 		);
 
 		// Assert

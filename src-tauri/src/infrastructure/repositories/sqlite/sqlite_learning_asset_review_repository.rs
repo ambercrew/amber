@@ -15,6 +15,7 @@ use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::study::entities::learning_asset_review::LearningAssetReview;
 use crate::study::repositories::learning_asset_review_repository::LearningAssetReviewRepository;
 use crate::study::value_objects::due_element::DueElement;
+use crate::study::value_objects::due_window::DueWindow;
 
 #[derive(ScopeInjectable)]
 pub struct SqliteLearningAssetReviewRepository {
@@ -155,7 +156,7 @@ impl LearningAssetReviewRepository for SqliteLearningAssetReviewRepository {
 
     async fn get_due_elements(
         &self,
-        as_of: DateTime<Utc>,
+        window: DueWindow,
     ) -> Result<Vec<DueElement>, RepositoryError> {
         let mut tx = self.tx.lock().await;
         let tx = tx.as_mut();
@@ -164,14 +165,21 @@ impl LearningAssetReviewRepository for SqliteLearningAssetReviewRepository {
             // Scans `meta` in table order: walking it through the priority index reads its rows at random.
             r#"SELECT m.element_id as "element_id: uuid::fmt::Hyphenated", m.element_type, m.name, m.priority,
                 m.study_profile_id AS "study_profile_id: uuid::fmt::Hyphenated",
-                m.parent_id AS "parent_id: uuid::fmt::Hyphenated"
+                m.parent_id AS "parent_id: uuid::fmt::Hyphenated",
+                CASE WHEN rr.due > datetime($1) THEN rr.due END AS "ahead_of: DateTime<Utc>"
             FROM meta m NOT INDEXED
             LEFT JOIN learning_asset_reviews rr ON rr.element_id = m.element_id
             WHERE m.element_type IN ('learning_asset', 'extract')
               AND m.trashed_at IS NULL
               AND m.suspended = 0
-              AND (rr.element_id IS NULL OR (rr.finished_at IS NULL AND rr.due <= datetime($1)))"#,
-            as_of
+              AND (rr.element_id IS NULL
+                   OR (rr.finished_at IS NULL
+                       AND (rr.due <= datetime($1)
+                            OR (rr.due < datetime($2)
+                                AND (rr.last_reviewed IS NULL OR rr.last_reviewed < datetime($3))))))"#,
+            window.now,
+            window.ahead_until,
+            window.start_of_today
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -188,6 +196,7 @@ impl LearningAssetReviewRepository for SqliteLearningAssetReviewRepository {
                 sibling_group: None,
                 study_profile_id: row.study_profile_id.map(|id| id.into_uuid()),
                 parent_id: row.parent_id.map(|id| id.into_uuid()),
+                ahead_of: row.ahead_of,
             })
             .collect())
     }
@@ -366,7 +375,7 @@ mod tests {
         // Act
 
         let due: Vec<ElementId> = repo
-            .get_due_elements(Utc::now())
+            .get_due_elements(DueWindow::new(Utc::now(), None))
             .await
             .unwrap()
             .into_iter()
@@ -404,7 +413,10 @@ mod tests {
 
         // Act
 
-        let due = repo.get_due_elements(Utc::now()).await.unwrap();
+        let due = repo
+            .get_due_elements(DueWindow::new(Utc::now(), None))
+            .await
+            .unwrap();
 
         // Assert
 

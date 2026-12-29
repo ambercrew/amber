@@ -30,6 +30,8 @@ paths:
 
 - **Its order is stateless** (`order_by_priority_with_fuzz`): each element's rank among every live element's priority, nudged by a seed fixed per element and day, so reviews never reorder the rest and every device agrees. Today's deferrals (the Later button, `learning_asset_skips`, synced) go last.
 - `get_due_elements` returns names from the same query; don't look elements up one by one. Due queries scan `meta` in table order (`NOT INDEXED`), as the priority index reads live rows at random, and new cards' profiles resolve once per parent.
+- **Studying ahead** (`days_ahead`) is chosen in the session settings for one session, the running one or the next, kept over a restart on this device (`daysAheadStorage`), and cleared as it ends, as pulling days forward every day teaches little. It adds what's due up to a number of days on: day by day, by priority within each, without new cards or what was studied today.
+- An element studied ahead carries its due date (`ahead_of`): the session drops it only once that date changes, and mid-session additions are never ahead, or one moved out would come straight back, and go before what is, even when the next due one was deferred behind it.
 - **New-card cap:** `new_cards_per_day` per effective profile, less those first reviewed today, which come from the synced logs, so devices share one allowance. A new card without a known profile counts against the default's.
 - **Burying:** `bury_new_siblings`/`bury_review_siblings` drop cards whose sibling (`sibling_group`: same image occlusion, else same parent extract) was reviewed today or is kept ahead in the queue. A card reviewed today itself is never buried.
 - Burying and the cap run in one walk (`keep_daily_cards`), so buried cards free the cap's slots, and a card the cap drops buries nothing.
@@ -43,6 +45,7 @@ paths:
 ## The session
 
 - It ends only when its queue runs out or the user ends it (`enter-edit-mode`).
+- **Its settings can change while it runs** (`changeSessionSettingsAction`): what's left of the queue is replaced by what now matches, after the element under review, which keeps its answer and clock, or is moved off when it no longer matches. Cards that come back this session (`requeued`) stay too, even outside the new scope, or a failed card would lose its repeat.
 - **Only the queue's own navigations choose the element under review**: start, advance, Return and study queue clicks pass `REVIEW_NAVIGATION_STATE`, which back and forward ignore. Any other page, even a queued element's, marks the user away (keyed on the route, as `elements.currentElement` outlives its page), and the bar offers Return, or Review on a queued element.
 - Read the element under review through `selectStudySessionElement`, which is `null` outside a session, while away, or until it has loaded. The study queue highlights that element, not the open page.
 - **Any open of the asset under review picks it up where it was left** (`useReviewResume`, `study.resume`): the same scroll position rather than the read point, which is left for the next session, and a manual set still holds off scroll tracking. Any other element opens afresh.

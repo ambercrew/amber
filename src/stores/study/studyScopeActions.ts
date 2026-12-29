@@ -22,7 +22,7 @@ export function resetStaleStudyScopeAction() {
 	return (dispatch: AppDispatch, getState: () => RootState): void => {
 		const state = getState();
 		const scope = selectStudyScope(state);
-		// The scope is locked mid-session; the next tree load catches it.
+		// A running session keeps its scope; the next tree load catches it.
 		if (scope?.type !== "custom" || state.study.status === "studying") {
 			return;
 		}

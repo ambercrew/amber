@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import {
 	Alert,
 	Button,
+	Box,
 	Divider,
-	Group,
 	Slider,
 	Stack,
 	Text,
 } from "@mantine/core";
 import AppModal from "../../../components/AppModal/AppModal";
+import ModalActions from "../../../components/AppModal/ModalActions";
 import useApi from "../../../hooks/useApi";
 import { getFuzzFactor, setFuzzFactor } from "../../../api/study/api/studyApi";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -18,19 +20,28 @@ import { selectIsStudySessionSettingsModalOpened } from "../../../stores/app/app
 import { STUDY_SESSION_SETTINGS_CHANGED } from "../../../types/events/studySessionSettingsChangedEvent";
 import { useSavedQueryList } from "../../../hooks/useSavedQueryList";
 import { StudyScopeDto } from "../../../api/study/dto/studyScopeDto";
-import { changeStudyScopeAction } from "../../../stores/study/studyScopeActions";
+import { changeSessionSettingsAction } from "../../../stores/study/studyActions";
 import {
+	selectDaysAhead,
 	selectStudyScope,
 	selectStudyStatus,
 } from "../../../stores/study/studySelectors";
+import ApplySessionSettingsButton from "./ApplySessionSettingsButton";
+import SessionSetting from "./SessionSetting";
+import StudyAheadSettings from "./StudyAheadSettings";
 import StudyScopeSettings from "./StudyScopeSettings";
 import { useRecentCustomQueries } from "../../../components/QueryPicker/useRecentCustomQueries";
+
+/** The backend's own, in `FuzzFactorConfiguration`. */
+const DEFAULT_FUZZ_FACTOR = 10;
 
 function StudySessionSettingsModal() {
 	const opened = useAppSelector(selectIsStudySessionSettingsModalOpened);
 	const dispatch = useAppDispatch();
+	const navigate = useNavigate();
 
 	const studyScope = useAppSelector(selectStudyScope);
+	const daysAhead = useAppSelector(selectDaysAhead);
 	const isStudying = useAppSelector(selectStudyStatus) === "studying";
 	const { remember } = useRecentCustomQueries();
 	const {
@@ -46,8 +57,10 @@ function StudySessionSettingsModal() {
 	} = useApi();
 
 	const [fuzzFactor, setLocalFuzzFactor] = useState<number | null>(null);
+	const [savedFuzzFactor, setSavedFuzzFactor] = useState<number | null>(null);
 	// Edited here and only committed on Apply, like the fuzz factor.
 	const [scopeDraft, setScopeDraft] = useState<StudyScopeDto | null>(null);
+	const [aheadDraft, setAheadDraft] = useState(daysAhead);
 	const { savedQueries } = useSavedQueryList();
 
 	useEffect(() => {
@@ -55,15 +68,29 @@ function StudySessionSettingsModal() {
 		clearLoadError();
 		clearApplyError();
 		void callLoadApi(async () => {
-			setLocalFuzzFactor(await getFuzzFactor());
+			const fuzzFactor = await getFuzzFactor();
+			setSavedFuzzFactor(fuzzFactor);
+			setLocalFuzzFactor(fuzzFactor);
 			setScopeDraft(studyScope);
+			setAheadDraft(daysAhead);
 		});
-		// The draft starts from the scope at the moment the modal opens.
+		// The drafts start from the settings at the moment the modal opens.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [opened]);
 
 	function handleClose() {
 		dispatch(closeStudySessionSettingsModal());
+	}
+
+	const isDefault =
+		scopeDraft === null &&
+		aheadDraft === null &&
+		fuzzFactor === DEFAULT_FUZZ_FACTOR;
+
+	function handleReset() {
+		setScopeDraft(null);
+		setAheadDraft(null);
+		setLocalFuzzFactor(DEFAULT_FUZZ_FACTOR);
 	}
 
 	function handleApply() {
@@ -73,9 +100,22 @@ function StudySessionSettingsModal() {
 			scopeDraft?.type === "custom" && scopeDraft.filters.length === 0
 				? null
 				: scopeDraft;
+		// Applying the same settings leaves a running session's queue as it is.
+		if (
+			fuzzFactor === savedFuzzFactor &&
+			scope === studyScope &&
+			aheadDraft === daysAhead
+		) {
+			handleClose();
+			return;
+		}
 		void callApplyApi(async () => {
+			// Unknown until it's done, as one that fails may have saved some.
+			setSavedFuzzFactor(null);
 			await setFuzzFactor(fuzzFactor);
-			dispatch(changeStudyScopeAction(scope));
+			await dispatch(
+				changeSessionSettingsAction(scope, aheadDraft, navigate),
+			);
 			if (scope?.type === "custom") remember(scope.filters);
 			window.dispatchEvent(new Event(STUDY_SESSION_SETTINGS_CHANGED));
 			handleClose();
@@ -87,7 +127,8 @@ function StudySessionSettingsModal() {
 			opened={opened}
 			onClose={handleClose}
 			title="Study session settings"
-			size="lg">
+			size="lg"
+			fullScreenOnSmallScreen>
 			{loadError ? (
 				<Alert color="red" title="Couldn't load the settings">
 					{loadError}
@@ -97,43 +138,67 @@ function StudySessionSettingsModal() {
 					Loading…
 				</Text>
 			) : (
-				<Stack gap="lg">
-					<Stack gap={4}>
-						<Text size="sm" fw={500}>
-							Degree of randomization
-						</Text>
-						<Text size="xs" c="dimmed">
-							0 keeps the due queue in strict priority order, 100
-							shuffles it entirely.
-						</Text>
-						<Slider
-							value={fuzzFactor}
-							onChange={setLocalFuzzFactor}
-							min={0}
-							max={100}
-							label={value => `${value}%`}
-						/>
-					</Stack>
-					<Divider />
-					<StudyScopeSettings
-						value={scopeDraft}
-						onChange={setScopeDraft}
-						savedQueries={savedQueries}
-						disabled={isStudying}
-					/>
+				<Stack gap="lg" flex={1} mih={0}>
+					{/* Scrolls by itself on a small screen, so the buttons stay at the bottom; as wide as the modal, or it cuts off the slider's handle. */}
+					<Box
+						flex={1}
+						mih={0}
+						mx="-md"
+						px="md"
+						style={{ overflowY: "auto" }}>
+						<Stack gap="lg">
+							<StudyScopeSettings
+								value={scopeDraft}
+								onChange={setScopeDraft}
+								savedQueries={savedQueries}
+							/>
+							<Divider />
+							<StudyAheadSettings
+								value={aheadDraft}
+								onChange={setAheadDraft}
+								isStudying={isStudying}
+							/>
+							<Divider />
+							<SessionSetting
+								label="Degree of randomization"
+								description="0% keeps to priority, 100% shuffles everything."
+								value={`${fuzzFactor}%`}>
+								<Slider
+									value={fuzzFactor}
+									onChange={setLocalFuzzFactor}
+									min={0}
+									max={100}
+									label={null}
+									thumbLabel="Degree of randomization"
+								/>
+							</SessionSetting>
+						</Stack>
+					</Box>
 					{applyError && (
 						<Alert color="red" title="Couldn't apply the settings">
 							{applyError}
 						</Alert>
 					)}
-					<Group justify="flex-end">
+					<ModalActions
+						start={
+							<Button
+								variant="subtle"
+								color="gray"
+								disabled={isDefault}
+								onClick={handleReset}>
+								Reset to defaults
+							</Button>
+						}>
 						<Button variant="default" onClick={handleClose}>
 							Cancel
 						</Button>
-						<Button onClick={handleApply} loading={isApplying}>
-							Apply
-						</Button>
-					</Group>
+						<ApplySessionSettingsButton
+							studyScope={scopeDraft}
+							daysAhead={aheadDraft}
+							loading={isApplying}
+							onClick={handleApply}
+						/>
+					</ModalActions>
 				</Stack>
 			)}
 		</AppModal>

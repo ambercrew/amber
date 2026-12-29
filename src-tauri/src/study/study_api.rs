@@ -11,11 +11,11 @@ use crate::infrastructure::extensions::unit_of_work::UnitOfWorkExt;
 use crate::infrastructure::extensions::write_scope::WriteScopeExt;
 use crate::local_configurations::repositories::local_configuration_repository::LocalConfigurationRepositoryExt;
 use crate::local_configurations::repositories::synced_configuration_repository::SyncedConfigurationRepository;
-use crate::saved_queries::dto::element_scope_request_dto::ElementScopeRequestDto;
 use crate::study::dto::card_review_request_dto::CardReviewRequestDto;
 use crate::study::dto::card_review_response_dto::CardReviewResponseDto;
 use crate::study::dto::card_scheduling_dto::CardSchedulingDto;
 use crate::study::dto::due_element_dto::DueElementDto;
+use crate::study::dto::due_elements_request_dto::DueElementsRequestDto;
 use crate::study::dto::due_spread_dto::{
     DueSpreadPlanResponseDto, PreviewDueSpreadRequestDto, SpreadDueDatesRequestDto, SpreadDueDto,
     UndoDueSpreadRequestDto,
@@ -32,6 +32,7 @@ use crate::study::services::element_status_service::ElementStatusService;
 use crate::study::services::learning_asset_scheduling_service::{
     LearningAssetSchedulingError, LearningAssetSchedulingService,
 };
+use crate::study::value_objects::due_element::DueElement;
 use crate::study::value_objects::element_status::ElementStatus;
 use crate::study::value_objects::fuzz_factor_configuration::{
     FUZZ_FACTOR_CONFIGURATION_NAME, FuzzFactorConfiguration,
@@ -70,18 +71,35 @@ pub async fn get_learning_asset_review(
 #[tauri::command]
 pub async fn get_due_elements(
     injector: State<'_, Arc<Injector>>,
-    study_scope: Option<ElementScopeRequestDto>,
+    request: DueElementsRequestDto,
 ) -> Result<Vec<DueElementDto>, ApiError> {
+    let due_elements = load_due_elements(&injector, request).await?;
+    Ok(due_elements.into_iter().map(Into::into).collect())
+}
+
+/// How many elements `get_due_elements` returns.
+#[tauri::command]
+pub async fn count_due_elements(
+    injector: State<'_, Arc<Injector>>,
+    request: DueElementsRequestDto,
+) -> Result<usize, ApiError> {
+    Ok(load_due_elements(&injector, request).await?.len())
+}
+
+async fn load_due_elements(
+    injector: &Injector,
+    request: DueElementsRequestDto,
+) -> Result<Vec<DueElement>, ApiError> {
     // A plain scope: the scan is long and only rarely writes, so it doesn't hold the write lock.
     let scope = injector.start_scope();
     let due_elements = scope
         .resolve::<dyn DueElementsService>()
         .await
-        .get_due_elements(study_scope.map(Into::into))
+        .get_due_elements(request.study_scope.map(Into::into), request.days_ahead)
         .await?;
     // Keeps a default profile created on the way, so later calls cap against the same one.
     scope.save_changes().await?;
-    Ok(due_elements.into_iter().map(Into::into).collect())
+    Ok(due_elements)
 }
 
 /// Records the deferral on every device, so today's queue puts the element last after a restart.

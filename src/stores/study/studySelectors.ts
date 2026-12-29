@@ -10,6 +10,7 @@ export const selectStudyCanDefer = (state: RootState) =>
 export const selectStudyTotalCount = (state: RootState) =>
 	state.study.totalCount;
 export const selectStudyScope = (state: RootState) => state.study.studyScope;
+export const selectDaysAhead = (state: RootState) => state.study.daysAhead;
 
 // "Current" is the queue item matching the element on screen, not a stored index, so it can't
 // point at a stale slot after navigating away.

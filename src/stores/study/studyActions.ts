@@ -12,6 +12,7 @@ import {
 import { paths } from "../../paths";
 import { CardReviewDto } from "../../api/study/dto/cardReviewDto";
 import { DueElementDto } from "../../api/study/dto/dueElementDto";
+import { StudyScopeDto } from "../../api/study/dto/studyScopeDto";
 import { ElementId } from "../../types/elements/elementId";
 import { Rating } from "../../types/study/rating";
 import { AppDispatch, RootState } from "../store";
@@ -30,17 +31,22 @@ import {
 	newlyDueElementsAdded,
 	sessionAdvanced,
 	sessionElementShown,
+	daysAheadChanged,
 	sessionLeft,
+	sessionQueueReplaced,
 	sessionStarted,
 	sessionStopped,
 } from "./studyReducer";
 import {
+	selectDaysAhead,
 	selectStudyCurrentElement,
 	selectStudyIndex,
 	selectStudyScope,
 	selectStudySessionElement,
 	selectStudyStatus,
 } from "./studySelectors";
+import { saveDaysAhead } from "./daysAheadStorage";
+import { changeStudyScopeAction } from "./studyScopeActions";
 import { STUDY_SESSION_FINISHED } from "../../types/events/studySessionFinishedEvent";
 import { REVIEW_NAVIGATION_STATE } from "../../types/study/reviewNavigationState";
 import { isSameElement } from "../../utils/elementKey";
@@ -55,11 +61,50 @@ export function startStudySession(navigate: NavigateFunction) {
 		dispatch: AppDispatch,
 		getState: () => RootState,
 	): Promise<boolean> => {
-		const queue = await getDueElements(selectStudyScope(getState()));
+		const queue = await getDueElements({
+			studyScope: selectStudyScope(getState()),
+			daysAhead: selectDaysAhead(getState()),
+		});
 		if (queue.length === 0) return false;
 		dispatch(sessionStarted(queue));
 		await navigateToElement(queue[0]?.elementId, navigate, dispatch);
 		return true;
+	};
+}
+
+/** Sets what sessions take in; a running one swaps what's left of its queue for what now matches. */
+export function changeSessionSettingsAction(
+	studyScope: StudyScopeDto | null,
+	daysAhead: number | null,
+	navigate: NavigateFunction,
+) {
+	return async (dispatch: AppDispatch, getState: () => RootState) => {
+		// Fetched first, so when it fails the session keeps its settings along with its queue.
+		const due =
+			selectStudyStatus(getState()) === "studying"
+				? await getDueElements({ studyScope, daysAhead })
+				: null;
+		dispatch(changeStudyScopeAction(studyScope));
+		saveDaysAhead(daysAhead);
+		dispatch(daysAheadChanged(daysAhead));
+		if (!due) return;
+		dispatch(sessionQueueReplaced(due));
+		// Replacing keeps the element under review, so moving off it doesn't flash.
+		const { status, queue, timedElementId } = getState().study;
+		if (status !== "studying") return;
+		const reviewed = timedElementId
+			? queue[indexOfElement(queue, timedElementId)]
+			: undefined;
+		const leaves =
+			reviewed &&
+			!reviewed.requeued &&
+			indexOfElement(due, reviewed.elementId) === -1;
+		await dispatch(
+			dropSessionElementsAction(
+				leaves ? [reviewed.elementId] : [],
+				navigate,
+			),
+		);
 	};
 }
 
@@ -111,7 +156,7 @@ export function applyScheduleChangeAction(navigate: NavigateFunction) {
 			return;
 		}
 
-		const fit = await sessionFitOf(before.elementId);
+		const fit = await sessionFitOf(before.elementId, getState);
 		if (!fit || fit === "due") return;
 
 		// The session may have moved on while the schedule was being read.
@@ -144,7 +189,7 @@ async function dropVisitedElementIfNotDue(
 	if (!visited) return;
 
 	// One due later this session keeps its place, as a requeued card does.
-	const fit = await sessionFitOf(visited);
+	const fit = await sessionFitOf(visited, getState);
 	if (fit !== "doneForToday") return;
 
 	const still = visitedQueuedElement(getState());
@@ -160,7 +205,10 @@ async function dropVisitedElementIfNotDue(
 type SessionFit = "due" | "laterThisSession" | "doneForToday";
 
 // Where the element's current schedule puts it in the session; null when it has none or reading it failed.
-async function sessionFitOf(elementId: ElementId): Promise<SessionFit | null> {
+async function sessionFitOf(
+	elementId: ElementId,
+	getState: () => RootState,
+): Promise<SessionFit | null> {
 	let schedule;
 	try {
 		schedule = await currentSchedule(elementId);
@@ -175,7 +223,13 @@ async function sessionFitOf(elementId: ElementId): Promise<SessionFit | null> {
 	if (!schedule) return null;
 	if (schedule.finished) return "doneForToday";
 
-	const dueInMs = new Date(schedule.due).getTime() - Date.now();
+	const dueAt = new Date(schedule.due).getTime();
+	// An element studied ahead belongs here as long as its due date is the one it was queued with.
+	const { queue } = getState().study;
+	const aheadOf = queue[indexOfElement(queue, elementId)]?.aheadOf;
+	if (aheadOf && new Date(aheadOf).getTime() === dueAt) return "due";
+
+	const dueInMs = dueAt - Date.now();
 	if (dueInMs <= 0) return "due";
 	return dueInMs <= SESSION_HORIZON_MS ? "laterThisSession" : "doneForToday";
 }
@@ -190,9 +244,9 @@ function visitedQueuedElement(state: RootState): ElementId | null {
 	return current;
 }
 
-// Suspended elements leave the session for good; if the one under review is
+// Suspended, trashed or no longer matching elements leave the session; if the one under review is
 // among them the session moves on as if it had been reviewed, even before it has loaded.
-export function dropSuspendedElementsAction(
+export function dropSessionElementsAction(
 	elementIds: ElementId[],
 	navigate: NavigateFunction,
 ) {
@@ -250,14 +304,22 @@ export function addNewlyDueElementsAction() {
 	return async (dispatch: AppDispatch, getState: () => RootState) => {
 		if (getState().study.status !== "studying") return;
 
+		const studyScope = selectStudyScope(getState());
 		let due;
 		try {
-			due = await getDueElements(selectStudyScope(getState()));
+			// Never ahead, or an element just moved out of the session would come straight back.
+			due = await getDueElements({ studyScope, daysAhead: null });
 		} catch (e) {
 			// No component owns this listener, so it reports like applyScheduleChangeAction.
 			// eslint-disable-next-line no-console
 			console.error(e);
 			notifications.show({ message: errorToString(e), color: "red" });
+			return;
+		}
+
+		// The session's scope changed meanwhile, so these may not belong in it.
+		if (selectStudyScope(getState()) !== studyScope) {
+			await dispatch(addNewlyDueElementsAction());
 			return;
 		}
 
@@ -412,6 +474,12 @@ function finishSession(
 	completedElementId: ElementId | null,
 ) {
 	dispatch(sessionAdvanced({ completedElementId, nextElementId: null }));
+	afterSessionEnded();
+}
+
+function afterSessionEnded() {
+	// Chosen for the session that ended, as the store's own copy.
+	saveDaysAhead(null);
 	window.dispatchEvent(new Event(STUDY_SESSION_FINISHED));
 }
 
@@ -450,7 +518,7 @@ export function sessionRouteChangedAction(
 export function stopStudySessionAction() {
 	return (dispatch: AppDispatch) => {
 		dispatch(sessionStopped());
-		window.dispatchEvent(new Event(STUDY_SESSION_FINISHED));
+		afterSessionEnded();
 	};
 }
 

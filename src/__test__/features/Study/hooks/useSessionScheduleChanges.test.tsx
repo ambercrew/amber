@@ -47,6 +47,7 @@ const STUDYING_STATE: StudyState = {
 	counts: { cards: 0, learningAssets: 0, extracts: 0, finished: 0 },
 	summary: null,
 	studyScope: null,
+	daysAhead: null,
 	away: false,
 	timedElementId: { type: "card", id: "1" },
 	timeSpent: {},

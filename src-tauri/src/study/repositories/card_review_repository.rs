@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::common::repository_error::RepositoryError;
 use crate::study::entities::card_review::CardReview;
 use crate::study::value_objects::due_element::DueElement;
+use crate::study::value_objects::due_window::DueWindow;
 
 #[async_trait]
 pub trait CardReviewRepository: Send + Sync {
@@ -33,8 +34,7 @@ pub trait CardReviewRepository: Send + Sync {
     /// Creates the review row if it doesn't exist yet, otherwise updates it in place.
     async fn upsert(&self, review: &CardReview) -> Result<(), RepositoryError>;
 
-    /// Cards due on or before `as_of`, including cards that have never been reviewed,
+    /// Cards due within `window`, including cards that have never been reviewed,
     /// with their name and priority so callers don't need a separate lookup.
-    async fn get_due_cards(&self, as_of: DateTime<Utc>)
-    -> Result<Vec<DueElement>, RepositoryError>;
+    async fn get_due_cards(&self, window: DueWindow) -> Result<Vec<DueElement>, RepositoryError>;
 }

@@ -11,14 +11,21 @@ import {
 	SpreadDueDto,
 } from "../dto/dueSpreadDto";
 import { DueElementDto } from "../dto/dueElementDto";
+import { DueElementsRequestDto } from "../dto/dueElementsRequestDto";
 import { LearningAssetReviewDto } from "../dto/learningAssetReviewDto";
 import { RegisteredCardReviewDto } from "../dto/registeredCardReviewDto";
-import { StudyScopeDto } from "../dto/studyScopeDto";
 
 export function getDueElements(
-	studyScope: StudyScopeDto | null,
+	request: DueElementsRequestDto,
 ): Promise<DueElementDto[]> {
-	return invoke("get_due_elements", { studyScope });
+	return invoke("get_due_elements", { request });
+}
+
+/** How many elements {@link getDueElements} would return. */
+export function countDueElements(
+	request: DueElementsRequestDto,
+): Promise<number> {
+	return invoke("count_due_elements", { request });
 }
 
 /** Records a deferral on every device, so today's queue puts the element last. */

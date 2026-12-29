@@ -23,6 +23,7 @@ function studyStateFor(status: "editing" | "studying") {
 		counts: { cards: 0, learningAssets: 0, extracts: 0, finished: 0 },
 		summary: null,
 		studyScope: null,
+		daysAhead: null,
 		away: false,
 		timedElementId: null,
 		timeSpent: {},
@@ -212,7 +213,10 @@ describe("useDueElementsPreview", () => {
 			preloadedState: { study: studyStateFor("editing") },
 		});
 		await waitFor(() => {
-			expect(getDueElements).toHaveBeenCalledWith(null);
+			expect(getDueElements).toHaveBeenCalledWith({
+				studyScope: null,
+				daysAhead: null,
+			});
 		});
 
 		// Act
@@ -230,8 +234,11 @@ describe("useDueElementsPreview", () => {
 
 		await waitFor(() => {
 			expect(getDueElements).toHaveBeenLastCalledWith({
-				type: "savedQuery",
-				savedQueryId: "saved-query-1",
+				studyScope: {
+					type: "savedQuery",
+					savedQueryId: "saved-query-1",
+				},
+				daysAhead: null,
 			});
 		});
 	});
@@ -244,7 +251,10 @@ describe("useDueElementsPreview", () => {
 			preloadedState: { study: studyStateFor("editing") },
 		});
 		await waitFor(() => {
-			expect(getDueElements).toHaveBeenCalledWith(null);
+			expect(getDueElements).toHaveBeenCalledWith({
+				studyScope: null,
+				daysAhead: null,
+			});
 		});
 		const scoped: DueElementDto[] = [
 			{ elementId: { type: "card", id: "card-1" }, title: "Card 1" },

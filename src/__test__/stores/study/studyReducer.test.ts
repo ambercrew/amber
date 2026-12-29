@@ -12,6 +12,7 @@ import studyReducer, {
 	sessionElementShown,
 	sessionLeft,
 	reviewedElementLeft,
+	sessionQueueReplaced,
 	sessionStarted,
 	sessionStopped,
 	summaryDismissed,
@@ -32,6 +33,7 @@ const BASE_STATE: StudyState = {
 	counts: { cards: 0, learningAssets: 0, extracts: 0, finished: 0 },
 	summary: null,
 	studyScope: null,
+	daysAhead: null,
 	away: false,
 	timedElementId: null,
 	timeSpent: {},
@@ -319,9 +321,176 @@ describe("studyReducer", () => {
 		});
 	});
 
+	describe("sessionQueueReplaced", () => {
+		const ids = (state: StudyState) =>
+			state.queue.map(item => item.elementId.id);
+		// Three done; "b" is under review, "a" was skipped and "failed" comes back.
+		const running: StudyState = {
+			...BASE_STATE,
+			status: "studying",
+			cardPhase: "answer",
+			shownAt: 1000,
+			timedElementId: { type: "card", id: "b" },
+			queue: [
+				queueItem("card", "a"),
+				queueItem("card", "b"),
+				queueItem("card", "c"),
+				{ ...queueItem("card", "failed"), requeued: true },
+				queueItem("card", "d"),
+			],
+			totalCount: 8,
+		};
+
+		it("Should keep the element under review and requeued cards when they no longer match", () => {
+			// Arrange
+
+			const due = ["x", "y", "z"].map(id => queueItem("card", id));
+
+			// Act
+
+			const actual = studyReducer(running, sessionQueueReplaced(due));
+
+			// Assert
+
+			expect(ids(actual)).toEqual(["b", "x", "failed", "y", "z"]);
+			expect(actual.totalCount).toBe(8);
+			expect(actual.cardPhase).toBe("answer");
+			expect(actual.shownAt).toBe(1000);
+		});
+
+		it("Should list each element once when what now matches includes those kept", () => {
+			// Arrange
+
+			const due = ["a", "failed", "b"].map(id => queueItem("card", id));
+
+			// Act
+
+			const actual = studyReducer(running, sessionQueueReplaced(due));
+
+			// Assert
+
+			expect(ids(actual)).toEqual(["b", "a", "failed"]);
+			expect(actual.totalCount).toBe(6);
+		});
+
+		it("Should replace the whole queue when the element under review has left it", () => {
+			// Arrange
+
+			const state: StudyState = {
+				...running,
+				away: true,
+				timedElementId: { type: "card", id: "gone" },
+			};
+
+			// Act
+
+			const actual = studyReducer(
+				state,
+				sessionQueueReplaced([queueItem("card", "x")]),
+			);
+
+			// Assert
+
+			expect(ids(actual)).toEqual(["x", "failed"]);
+		});
+
+		it("Should do nothing when no session is running", () => {
+			// Arrange
+
+			const state: StudyState = { ...running, status: "editing" };
+
+			// Act
+
+			const actual = studyReducer(state, sessionQueueReplaced([]));
+
+			// Assert
+
+			expect(actual).toEqual(state);
+		});
+	});
+
+	it("Should keep the days ahead while the session runs and clear them when it ends", () => {
+		// Arrange
+
+		const state: StudyState = { ...BASE_STATE, daysAhead: 3 };
+
+		// Act
+
+		const started = studyReducer(
+			state,
+			sessionStarted([queueItem("card", "1")]),
+		);
+		const stopped = studyReducer(started, sessionStopped());
+
+		// Assert
+
+		expect(started.daysAhead).toBe(3);
+		expect(stopped.daysAhead).toBeNull();
+	});
+
 	describe("newlyDueElementsAdded", () => {
 		const ids = (state: StudyState) =>
 			state.queue.map(item => item.elementId.id);
+
+		it("Should insert a newly due element before those studied ahead", () => {
+			// Arrange
+
+			const state: StudyState = {
+				...BASE_STATE,
+				status: "studying",
+				queue: ["a", "b", "c"].map(id => ({
+					...queueItem("card", id),
+					aheadOf: "2030-01-01T00:00:00Z",
+				})),
+				totalCount: 3,
+			};
+			const due = [queueItem("card", "new")];
+
+			// Act
+
+			const actual = studyReducer(
+				state,
+				newlyDueElementsAdded({ due, currentIndex: 0 }),
+			);
+
+			// Assert
+
+			expect(ids(actual)).toEqual(["a", "new", "b", "c"]);
+		});
+
+		it("Should insert before those studied ahead when the next due element was deferred behind them", () => {
+			// Arrange
+
+			const state: StudyState = {
+				...BASE_STATE,
+				status: "studying",
+				queue: [
+					queueItem("card", "a"),
+					{
+						...queueItem("card", "ahead"),
+						aheadOf: "2030-01-01T00:00:00Z",
+					},
+					queueItem("learningAsset", "deferred"),
+				],
+				totalCount: 3,
+			};
+			const due = [
+				queueItem("card", "x"),
+				queueItem("card", "y"),
+				queueItem("learningAsset", "deferred"),
+			];
+
+			// Act
+
+			const actual = studyReducer(
+				state,
+				newlyDueElementsAdded({ due, currentIndex: 0 }),
+			);
+
+			// Assert
+
+			expect(ids(actual)).toEqual(["a", "x", "y", "ahead", "deferred"]);
+		});
 
 		it("Should insert new elements in priority order between queued ones when they become due", () => {
 			// Arrange

@@ -14,7 +14,7 @@ const RUST: SavedQueryResponseDto = {
 	columns: null,
 };
 
-function render(value: StudyScopeDto | null, disabled = false) {
+function render(value: StudyScopeDto | null) {
 	const onChange = vi.fn();
 
 	renderWithProviders(
@@ -22,7 +22,6 @@ function render(value: StudyScopeDto | null, disabled = false) {
 			value={value}
 			onChange={onChange}
 			savedQueries={[RUST]}
-			disabled={disabled}
 		/>,
 	);
 
@@ -115,21 +114,6 @@ describe("StudyScopeSettings", () => {
 		expect(
 			screen.getByDisplayValue("Custom query: Name contains Rust"),
 		).toBeInTheDocument();
-	});
-
-	it("Should lock the scope when a study session is running", () => {
-		// Arrange, Act
-
-		render(null, true);
-
-		// Assert
-
-		expect(
-			screen.getByLabelText("Study scope", { selector: "input" }),
-		).toBeDisabled();
-		expect(
-			screen.getByRole("button", { name: "Edit query" }),
-		).toBeDisabled();
 	});
 
 	it("Should apply a recent query when it is chosen from the dropdown", async () => {

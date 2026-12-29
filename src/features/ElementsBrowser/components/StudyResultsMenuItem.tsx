@@ -33,7 +33,7 @@ export default function StudyResultsMenuItem({
 	return (
 		<Menu.Item
 			leftSection={<StudyScopeIcon size={16} />}
-			// Like the scope setting, locked while a session runs.
+			// It starts a session, so not while one runs.
 			disabled={isStudying || !hasResults}
 			onClick={handleClick}>
 			Study these results

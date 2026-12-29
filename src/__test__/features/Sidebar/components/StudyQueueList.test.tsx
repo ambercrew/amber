@@ -91,6 +91,7 @@ describe("StudyQueueList", () => {
 						},
 						summary: null,
 						studyScope: null,
+						daysAhead: null,
 						away: true,
 						timedElementId: QUEUE[3].elementId,
 						timeSpent: {},
