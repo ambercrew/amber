@@ -58,6 +58,7 @@ const settled = {
 	dueDatesToAmber: 0,
 	notesToDelete: 0,
 	cardsToTrash: 0,
+	cardsWithWaitingReviews: 0,
 };
 
 const user = { isEmailVerified: true } as UserInformationDto;

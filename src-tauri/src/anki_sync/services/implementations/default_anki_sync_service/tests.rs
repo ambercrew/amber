@@ -459,7 +459,13 @@ impl AnkiConnectClient for FakeAnki {
                 });
                 Ok(json!(notes))
             }
-            "getDecks" => Ok(json!({ "Spanish::Verbs": params["cards"] })),
+            "cardsInfo" if params["fields"] == json!(["cardId", "deckName"]) => {
+                let cards = params["cards"].as_array().unwrap().iter();
+                let decks: Vec<Value> = cards
+                    .map(|card| json!({ "cardId": card, "deckName": "Spanish::Verbs" }))
+                    .collect();
+                Ok(json!(decks))
+            }
             "exportPackage" => {
                 let name = self.media_name(params["path"].as_str().unwrap());
                 self.write_media(&name, self.package.clone());
@@ -601,6 +607,16 @@ impl AnkiConnectClient for FakeAnki {
                 Ok(Value::Null)
             }
             "getReviewsOfCards" => {
+                // As on Windows, where one card with such a due time fails the whole request.
+                let cards = params["cards"].as_array().unwrap();
+                if cards
+                    .iter()
+                    .any(|card| self.due_day(card).is_some_and(|due| due < 0))
+                {
+                    return Err(AnkiConnectError::Refused(
+                        "[Errno 22] Invalid argument".into(),
+                    ));
+                }
                 let mut reviews = self.reviews.clone();
                 for (card, id, ease) in self.answered.lock().unwrap().iter() {
                     let logged =
@@ -4200,4 +4216,62 @@ async fn sync_anki_review_both_computers_took_before_cloud_syncing_kept_once() {
     );
     assert_eq!(1, reviews_of(&laptop, card_id).await);
     assert_eq!(1, reviews_of(&desktop, card_id).await);
+}
+
+#[tokio::test]
+async fn sync_learning_card_in_a_filtered_deck_leaves_its_reviews_for_later() {
+    // Arrange
+
+    let good_at = an_hour_ago();
+    let anki = anki_reviewed_at(good_at);
+    let in_filtered_deck =
+        json!({ "cardId": 7, "due": -99_921, "queue": 1, "type": 1, "interval": 0 });
+    anki.schedules.lock().unwrap().insert(7, in_filtered_deck);
+    let anki = Arc::new(anki);
+    let (injector, _) = card_answered_again_in_amber(anki.clone(), good_at).await;
+
+    // Act
+
+    let preview = previewed(&injector).await;
+    let scope = injector.start_scope();
+    let summary = scope
+        .resolve::<dyn AnkiSyncService>()
+        .await
+        .sync(vec![])
+        .await
+        .unwrap();
+
+    // Assert
+
+    assert_eq!(1, preview.cards_with_waiting_reviews);
+    assert_eq!((0, 0), (preview.reviews_to_anki, summary.pushed_reviews));
+    assert_eq!(1, summary.cards);
+    assert!(anki.params_of("insertReviews").is_empty());
+}
+
+#[tokio::test]
+async fn sync_card_whose_reviews_wait_keeps_its_due_days_from_the_last_sync() {
+    // Arrange
+
+    let anki = FakeAnki::holding(vec![7]);
+    let in_filtered_deck =
+        json!({ "cardId": 7, "due": -99_921, "queue": 1, "type": 1, "interval": 0 });
+    anki.schedules.lock().unwrap().insert(7, in_filtered_deck);
+    let (injector, _) = rescheduled_card(anki, 8, 5).await;
+    let scope = injector.start_scope();
+    let service = scope.resolve::<dyn AnkiSyncService>().await;
+
+    // Act
+
+    service.sync(Vec::new()).await.unwrap();
+
+    // Assert
+
+    let repository = scope.resolve::<dyn AnkiSyncRepository>().await;
+    let synced = repository.get_synced_schedules(PROFILE).await.unwrap();
+    let expected = SyncedSchedule {
+        amber_due: Some(anki_date(chrono::Utc::now()) + chrono::Duration::days(5)),
+        anki_due: Some(ANKI_TODAY + 5),
+    };
+    assert_eq!(Some(&expected), synced.get(&AnkiCardId(7)));
 }

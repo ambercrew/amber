@@ -83,6 +83,7 @@ pub struct AnkiSyncPreviewResponseDto {
     pub due_dates_to_amber: usize,
     pub notes_to_delete: usize,
     pub cards_to_trash: usize,
+    pub cards_with_waiting_reviews: usize,
 }
 
 #[derive(Serialize)]
@@ -126,6 +127,7 @@ impl From<AnkiSyncPreview> for AnkiSyncPreviewResponseDto {
             due_dates_to_amber: preview.due_dates_to_amber,
             notes_to_delete: preview.notes_to_delete,
             cards_to_trash: preview.cards_to_trash,
+            cards_with_waiting_reviews: preview.cards_with_waiting_reviews,
         }
     }
 }

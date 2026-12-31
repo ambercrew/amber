@@ -22,6 +22,7 @@ const preview = {
 	dueDatesToAmber: 0,
 	notesToDelete: 0,
 	cardsToTrash: 0,
+	cardsWithWaitingReviews: 0,
 };
 
 function renderModal(review = preview, missedCloudSync = false) {
@@ -207,6 +208,18 @@ describe("AnkiSyncReviewModal", () => {
 		expect(
 			screen.queryByText("No new cards in Anki."),
 		).not.toBeInTheDocument();
+	});
+
+	it("Should say whose reviews sync later when Anki can't give them", () => {
+		// Act
+
+		renderModal({ ...preview, cardsWithWaitingReviews: 2 });
+
+		// Assert
+
+		expect(
+			screen.getByText(/^The reviews of 2 cards will sync later/),
+		).toBeInTheDocument();
 	});
 
 	it("Should show a loader when the preview is still loading", () => {

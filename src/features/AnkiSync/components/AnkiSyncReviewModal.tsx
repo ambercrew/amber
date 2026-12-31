@@ -218,6 +218,15 @@ function AnkiSyncReviewBody({ preview, missedCloudSync, onClose }: BodyProps) {
 				both apps.
 			</Text>
 
+			{preview.cardsWithWaitingReviews > 0 && (
+				<Text size="xs" c="dimmed">
+					The reviews of {preview.cardsWithWaitingReviews}{" "}
+					{preview.cardsWithWaitingReviews === 1 ? "card" : "cards"}{" "}
+					will sync later, as Anki can’t give those of a card being
+					learned in a filtered deck or with an invalid due date.
+				</Text>
+			)}
+
 			{missedCloudSync && Object.values(imports).some(Boolean) && (
 				<Alert
 					color="yellow"

@@ -9,10 +9,17 @@ use crate::study::value_objects::card_state::CardState;
 
 /// Anki's default hour for its day to start; AnkiConnect can't tell which one the user chose.
 const ANKI_ROLLOVER_HOURS: i64 = 4;
+/// The end of the year 3000, the last time Windows turns into a date.
+const LAST_WINDOWS_SECOND: i64 = 32_535_215_999;
+/// AnkiConnect takes a higher due time of a suspended or buried learning card as seconds, others as a day.
+const LAST_DUE_DAY: i64 = 1_000_000_000;
 const LEARNING_QUEUE: i64 = 1;
 const REVIEW_QUEUE: i64 = 2;
 const DAY_LEARNING_QUEUE: i64 = 3;
+/// A card previewed in a filtered deck that doesn't reschedule.
+const PREVIEW_QUEUE: i64 = 4;
 const NEW_TYPE: i64 = 0;
+const LEARNING_TYPE: i64 = 1;
 const REVIEW_TYPE: i64 = 2;
 const RELEARNING_TYPE: i64 = 3;
 
@@ -36,6 +43,16 @@ impl AnkiCardSchedule {
         let by_day = matches!(self.queue, REVIEW_QUEUE | DAY_LEARNING_QUEUE)
             || (self.queue < 0 && self.kind == REVIEW_TYPE);
         by_day.then_some(self.due)
+    }
+
+    /// Whether AnkiConnect can give the card's reviews. It turns a learning card's due time into a date, which on
+    /// Windows fails for one before 1970, as Anki gives learning cards in a filtered deck, or after 3000.
+    pub fn has_readable_due(&self) -> bool {
+        let is_timestamp = matches!(self.queue, LEARNING_QUEUE | PREVIEW_QUEUE)
+            || (self.queue < 0
+                && matches!(self.kind, LEARNING_TYPE | RELEARNING_TYPE)
+                && self.due > LAST_DUE_DAY);
+        !is_timestamp || (0..=LAST_WINDOWS_SECOND).contains(&self.due)
     }
 
     /// A card never scheduled in Anki, suspended or not.
@@ -192,6 +209,34 @@ mod tests {
             kind,
             interval: 3,
         }
+    }
+
+    #[test]
+    fn has_readable_due_learning_time_windows_has_no_date_for_returns_false() {
+        // Arrange
+
+        let readable = [
+            schedule(1_800_000_000, LEARNING_QUEUE, LEARNING_TYPE),
+            schedule(-5, REVIEW_QUEUE, REVIEW_TYPE),
+            schedule(-5, 0, NEW_TYPE),
+            schedule(-99_921, -2, LEARNING_TYPE),
+        ];
+        let unreadable = [
+            schedule(-99_921, LEARNING_QUEUE, LEARNING_TYPE),
+            schedule(-99_921, PREVIEW_QUEUE, REVIEW_TYPE),
+            schedule(1_800_000_000_000, LEARNING_QUEUE, RELEARNING_TYPE),
+        ];
+
+        // Act
+
+        let actual = (
+            readable.map(|schedule| schedule.has_readable_due()),
+            unreadable.map(|schedule| schedule.has_readable_due()),
+        );
+
+        // Assert
+
+        assert_eq!(([true; 4], [false; 3]), actual);
     }
 
     #[test]

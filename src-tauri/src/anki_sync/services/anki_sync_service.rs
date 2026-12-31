@@ -85,6 +85,8 @@ pub struct AnkiSyncPreview {
     pub due_dates_to_amber: usize,
     pub notes_to_delete: usize,
     pub cards_to_trash: usize,
+    /// Cards whose reviews Anki can't give for now, which a later sync copies.
+    pub cards_with_waiting_reviews: usize,
 }
 
 /// The user's decision on one top-level deck.

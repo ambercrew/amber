@@ -163,6 +163,7 @@ impl AnkiSyncService for DefaultAnkiSyncService {
             due_dates_to_amber: reviews.due_dates_to_amber,
             notes_to_delete: plan.notes_to_delete.len(),
             cards_to_trash: plan.cards_to_trash.len(),
+            cards_with_waiting_reviews: reviews.waiting_cards,
         })
     }
 
@@ -242,7 +243,9 @@ impl AnkiSyncService for DefaultAnkiSyncService {
                 forget_in_anki: &reviews.forget_in_anki,
             })
             .await?;
-        let schedules = self.synced_schedules(&pairs, &reviews.synced).await?;
+        let schedules = self
+            .synced_schedules(&pairs, &reviews.synced, &reviews.waiting)
+            .await?;
         timer.lap("reviews");
 
         self.commit().await?;

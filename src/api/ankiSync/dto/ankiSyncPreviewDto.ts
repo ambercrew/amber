@@ -29,6 +29,8 @@ export interface AnkiSyncPreviewDto {
 	dueDatesToAmber: number;
 	notesToDelete: number;
 	cardsToTrash: number;
+	/** Cards whose reviews Anki can't give for now, which a later sync copies. */
+	cardsWithWaitingReviews: number;
 }
 
 export interface AnkiDeckChoiceDto {

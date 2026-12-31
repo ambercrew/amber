@@ -58,6 +58,8 @@ pub(super) struct PreparedReviews {
     pub(super) forget_in_anki: Vec<AnkiCardId>,
     /// Cards that get Amber's reviews but keep Anki's schedule, whose review counts Anki takes from Amber.
     pub(super) take_amber_counts: Vec<AnkiCardPair>,
+    /// Cards whose reviews Anki can't give for now, left as they are.
+    pub(super) waiting: HashSet<AnkiCardId>,
     /// Each pair's due days at the last sync.
     pub(super) synced: HashMap<AnkiCardId, SyncedSchedule>,
     pub(super) counts: ReviewCounts,
@@ -70,6 +72,8 @@ pub(super) struct ReviewCounts {
     pub(super) to_amber: usize,
     pub(super) due_dates_to_anki: usize,
     pub(super) due_dates_to_amber: usize,
+    /// Cards whose reviews Anki can't give for now, so nothing of theirs is copied.
+    pub(super) waiting_cards: usize,
 }
 
 impl ReviewCounts {
@@ -98,6 +102,9 @@ pub(super) struct AmberReviewsForAnki<'a> {
 /// Both apps' review state, read once to decide every card.
 struct ReviewInputs {
     anki_reviews: HashMap<AnkiCardId, Vec<AnkiReview>>,
+    /// Cards whose reviews Anki can't give for now. They're left as they are, as deciding without those
+    /// reviews would send Anki the ones it has again.
+    waiting: HashSet<AnkiCardId>,
     /// Ids Anki holds, before answered reviews take the second of Amber's.
     taken_ids: Vec<i64>,
     anki_schedules: AnkiSchedules,
@@ -145,6 +152,10 @@ impl DefaultAnkiSyncService {
         let inputs = self.review_inputs(profile, &anki_ids).await?;
         let mut counts = ReviewCounts::default();
         for (card_id, anki_card) in cards {
+            if anki_card.is_some_and(|card| inputs.waiting.contains(&card)) {
+                counts.waiting_cards += 1;
+                continue;
+            }
             counts.add(&inputs.decide(*card_id, *anki_card));
         }
         Ok(counts)
@@ -155,13 +166,25 @@ impl DefaultAnkiSyncService {
         profile: &str,
         anki_ids: &[AnkiCardId],
     ) -> Result<ReviewInputs, AnkiSyncError> {
-        let mut anki_reviews = reviews_of_cards(self.client(), anki_ids).await?;
+        let schedules = card_schedules(self.client(), anki_ids).await?;
+        let waiting: HashSet<AnkiCardId> = schedules
+            .iter()
+            .filter(|schedule| !schedule.has_readable_due())
+            .map(|schedule| schedule.card_id)
+            .collect();
+        let readable: Vec<AnkiCardId> = anki_ids
+            .iter()
+            .filter(|card| !waiting.contains(card))
+            .copied()
+            .collect();
+        let mut anki_reviews = reviews_of_cards(self.client(), &readable).await?;
         let taken_ids = anki_reviews.values().flatten().map(|r| r.id).collect();
         self.match_answered(&mut anki_reviews).await?;
-        let anki_schedules = self.anki_schedules(anki_ids).await?;
+        let anki_schedules = self.without_filtered(schedules).await?;
         let today = self.anki_today(&anki_schedules).await?;
         Ok(ReviewInputs {
             anki_reviews,
+            waiting,
             taken_ids,
             anki_schedules,
             today,
@@ -202,6 +225,10 @@ impl DefaultAnkiSyncService {
         let mut moved = HashMap::new();
         let mut resets = HashSet::new();
         for pair in pairs {
+            if inputs.waiting.contains(&pair.anki_card_id) {
+                counts.waiting_cards += 1;
+                continue;
+            }
             let decision = inputs.decide(pair.card_id, Some(pair.anki_card_id));
             counts.add(&decision);
             let review = inputs.amber_reviews.get(&pair.card_id);
@@ -292,17 +319,20 @@ impl DefaultAnkiSyncService {
             lapse_in_anki,
             forget_in_anki,
             take_amber_counts,
+            waiting: inputs.waiting,
             synced: inputs.synced,
             counts,
         })
     }
 
     /// Each pair's due days as they stand after the sync, for the next one to tell which side moved them.
-    /// A card a filtered deck borrowed keeps Anki's day from before.
+    /// A card a filtered deck borrowed keeps Anki's day from before, and a `waiting` one both days, so a due
+    /// date moved meanwhile still counts as moved.
     pub(super) async fn synced_schedules(
         &self,
         pairs: &[AnkiCardPair],
         previous: &HashMap<AnkiCardId, SyncedSchedule>,
+        waiting: &HashSet<AnkiCardId>,
     ) -> Result<HashMap<AnkiCardId, SyncedSchedule>, AnkiSyncError> {
         let anki_ids: Vec<_> = pairs.iter().map(|pair| pair.anki_card_id).collect();
         let anki_schedules = self.anki_schedules(&anki_ids).await?;
@@ -310,9 +340,16 @@ impl DefaultAnkiSyncService {
         Ok(pairs
             .iter()
             .map(|pair| {
+                let before = previous
+                    .get(&pair.anki_card_id)
+                    .copied()
+                    .unwrap_or_default();
+                if waiting.contains(&pair.anki_card_id) {
+                    return (pair.anki_card_id, before);
+                }
                 let anki_due = match anki_schedules.get(&pair.anki_card_id) {
                     Some(schedule) => schedule.due_day(),
-                    None => previous.get(&pair.anki_card_id).and_then(|s| s.anki_due),
+                    None => before.anki_due,
                 };
                 let schedule = SyncedSchedule {
                     amber_due: amber_due_day(amber_reviews.get(&pair.card_id)),
@@ -324,12 +361,20 @@ impl DefaultAnkiSyncService {
     }
 
     async fn anki_schedules(&self, cards: &[AnkiCardId]) -> Result<AnkiSchedules, AnkiSyncError> {
-        if cards.is_empty() {
+        let schedules = card_schedules(self.client(), cards).await?;
+        self.without_filtered(schedules).await
+    }
+
+    /// The schedules by card, but for cards a filtered deck borrowed, which hold its own.
+    async fn without_filtered(
+        &self,
+        schedules: Vec<AnkiCardSchedule>,
+    ) -> Result<AnkiSchedules, AnkiSyncError> {
+        if schedules.is_empty() {
             return Ok(HashMap::new());
         }
         let filtered = self.find_card_set(FILTERED_CARDS_QUERY).await?;
-        Ok(card_schedules(self.client(), cards)
-            .await?
+        Ok(schedules
             .into_iter()
             .filter(|schedule| !filtered.contains(&schedule.card_id))
             .map(|schedule| (schedule.card_id, schedule))

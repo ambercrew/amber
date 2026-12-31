@@ -22,7 +22,7 @@ const NOTES_INFO_BATCH: usize = 500;
 /// Reviews per `insertReviews` request, which Anki checks one by one against its whole log.
 const INSERT_REVIEWS_BATCH: usize = 1000;
 /// Every action the sync uses, so an older add-on is turned away before anything is written.
-const REQUIRED_ACTIONS: [&str; 24] = [
+const REQUIRED_ACTIONS: [&str; 23] = [
     "answerCards",
     "cardsInfo",
     "changeDeck",
@@ -33,7 +33,6 @@ const REQUIRED_ACTIONS: [&str; 24] = [
     "findNotes",
     "forgetCards",
     "getActiveProfile",
-    "getDecks",
     "getMediaDirPath",
     "getMediaFilesNames",
     "getReviewsOfCards",
@@ -117,6 +116,13 @@ pub struct AnkiCardInfo {
 #[derive(Debug, Clone, Deserialize)]
 pub struct AnkiFieldValue {
     pub value: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AnkiCardDeck {
+    card_id: AnkiCardId,
+    deck_name: String,
 }
 
 /// One action's answer inside a `multi` request.
@@ -220,12 +226,19 @@ pub async fn export_package(
         .ok_or_else(|| AnkiConnectError::Refused(format!("couldn't export the deck {deck}")))
 }
 
-/// The cards by the deck each is in.
+/// The cards by deck, leaving out those Anki no longer has. Not through `getDecks`, which on Windows refuses
+/// them all over one card `AnkiCardSchedule::has_readable_due` is false for.
 pub async fn decks_of_cards(
     client: &dyn AnkiConnectClient,
     cards: &[AnkiCardId],
 ) -> Result<HashMap<String, Vec<AnkiCardId>>, AnkiConnectError> {
-    call(client, "getDecks", json!({ "cards": cards })).await
+    let cards: Vec<AnkiCardDeck> =
+        cards_info_fields(client, cards, &["cardId", "deckName"]).await?;
+    let mut decks: HashMap<String, Vec<AnkiCardId>> = HashMap::new();
+    for card in cards {
+        decks.entry(card.deck_name).or_default().push(card.card_id);
+    }
+    Ok(decks)
 }
 
 /// The open profile; each one is a separate collection. Fails when the add-on lacks an action the sync uses.
@@ -314,18 +327,27 @@ pub async fn card_schedules(
     cards: &[AnkiCardId],
 ) -> Result<Vec<AnkiCardSchedule>, AnkiConnectError> {
     let fields = ["cardId", "due", "queue", "type", "interval"];
-    let mut schedules = Vec::with_capacity(cards.len());
+    cards_info_fields(client, cards, &fields).await
+}
+
+/// Only `fields` of each card, which spares Anki rendering it, leaving out the cards Anki no longer has.
+async fn cards_info_fields<T: DeserializeOwned>(
+    client: &dyn AnkiConnectClient,
+    cards: &[AnkiCardId],
+    fields: &[&str],
+) -> Result<Vec<T>, AnkiConnectError> {
+    let mut infos = Vec::with_capacity(cards.len());
     for batch in cards.chunks(CARDS_INFO_BATCH) {
         let params = json!({ "cards": batch, "fields": fields });
         let batch: Vec<Value> = call(client, "cardsInfo", params).await?;
         for info in batch {
             if info.as_object().is_none_or(|fields| !fields.is_empty()) {
-                let schedule = serde_json::from_value(info);
-                schedules.push(schedule.map_err(|_| AnkiConnectError::InvalidResponse)?);
+                let info = serde_json::from_value(info);
+                infos.push(info.map_err(|_| AnkiConnectError::InvalidResponse)?);
             }
         }
     }
-    Ok(schedules)
+    Ok(infos)
 }
 
 /// Anki's day number for today, which AnkiConnect doesn't report: `prop:due` searches count days from it,

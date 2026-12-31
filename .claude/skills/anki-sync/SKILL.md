@@ -56,6 +56,13 @@ Read [references/reviews-and-due-dates.md](references/reviews-and-due-dates.md) 
     - When Anki confirms it sees Amber's file, Amber writes and reads there directly. Otherwise it sends packages as base64, split under `SENT_PACKAGE_BYTES` as AnkiConnect refuses requests over 16 MiB.
     - Every package is removed afterwards, even on failure; Anki trashes any Amber couldn't delete, as one left behind would sync to AnkiWeb.
 
+## Learning cards AnkiConnect can't read
+
+AnkiConnect turns a learning card's due time into a date wherever it gives the whole card (`getDecks`, `getReviewsOfCards`, `suspend`), which fails on Windows with `[Errno 22] Invalid argument` for the negative times cards have in a filtered deck. One such card fails the whole request, so:
+
+- Decks come from `cardsInfo` with only the fields needed, never from `getDecks`.
+- `review_inputs` leaves these cards out (`has_readable_due`) before asking for reviews, on every system. They stay paired with their due days from the last sync, nothing of theirs is copied until a later sync can read them, and the preview counts them. Never decide such a card without its reviews: Amber would send Anki the ones it already has.
+
 ## Several devices
 
 Each device keeps its own records of a profile (sent notes, pairs, last sync, deck choices); only `anki_card_links`, `anki_answered_reviews` and `folders.anki_deck` are cloud-synced. So the frontend cloud-syncs before the preview and after the Anki sync (`syncWithOtherDevices`), and another computer sees what this one took from Anki before taking it again. The first joins a cloud sync already running, as it only needs to pull; the second passes `afterRunning`, as a running one may have pushed before the Anki sync's writes. When the account syncs but that first sync couldn't run, the review gets `missedCloudSync` and warns that ticked decks may be imported twice.
