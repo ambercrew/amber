@@ -11,6 +11,11 @@ paths:
 
 - **Alike everywhere**: every element type, inside and outside a study session, desktop and phone. Differ only where the device or type forces it.
 - **Nothing shifts, flashes or resizes** as something loads, opens, is selected or shows its answer. Keep a control in place and disable it, with the reason in its tooltip, rather than have it appear.
+- **Switching elements goes straight from the old values to the new ones**, never through "—", an empty field or a section closing and opening again:
+    - `loadCurrentElementAction` sets an element and its details in one tick, so a field takes what it shows from them (or a name from the tree, as `useElementName` does) and never fetches it once mounted. A "—" means there's no value, not that it's loading.
+    - Nothing is cached: each switch loads afresh, and what arrives for an element no longer open is dropped (`requestedElement`). An action that awaits before writing to `currentElement` or its details checks that it's still the same element.
+    - Whatever remounts per element reads its remembered state on its first render (`useLocalStorage` with `getInitialValueInEffect: false`), or it starts from the default and animates to what was saved.
+    - A closed `Collapse` pauses its children's effects, so something in it can't open it: whatever holds the `Collapse` does (`InfoGroup`'s `focusTarget`).
 - **Nothing overflows or gets squeezed.** A long name wraps, or ends in an ellipsis with the whole name in its tooltip, and never pushes a control out. Icons and buttons beside it keep their size (`flexShrink: 0`). Check it at phone width, and with both sidebars open.
 - **Quiet and compact.** Leave out text, icons, borders, shadows, dividers and buttons that say nothing new, and don't show an optional field's box before it's used. Headers and toolbars take as little height as they can.
 - **Feedback where the click was**: a button says "Added" for a moment, progress and errors show on the item they're about.

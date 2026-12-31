@@ -25,6 +25,11 @@ import errorToString from "../../utils/errorToString";
 import { AppDispatch, RootState } from "../store";
 import { loadElementDetailsAction } from "../elementDetails/elementDetailsActions";
 import { setElementDetails } from "../elementDetails/elementDetailsReducer";
+import {
+	elementRequested,
+	elementRequestFailed,
+} from "../requestedElement/requestedElementReducer";
+import { selectRequestedElementId } from "../requestedElement/requestedElementSelectors";
 import { resetStaleStudyScopeAction } from "../study/studyScopeActions";
 import { bumpElementRefreshCount } from "../sync/syncReducer";
 import {
@@ -39,26 +44,56 @@ import {
 	setTreeLoading,
 } from "./elementsReducer";
 
-// Sets `elements.currentElement` to an element right away (a route change, a session advance, a sync
-// refresh) rather than waiting on an effect; resolves to whether it existed and loaded.
-/** `onShown` runs in the same tick as the element is set, so its dispatches render together with it. */
+/**
+ * Opens an element without waiting on an effect, `onShown` running in the same tick as it's set. Resolves to
+ * whether it opened: not when it's missing, or when another was opened meanwhile.
+ */
 export function loadCurrentElementAction(
 	elementId: ElementId,
 	onShown?: () => void,
 ) {
-	return async (dispatch: AppDispatch): Promise<boolean> => {
-		const exists = await elementExists(elementId);
+	return async (
+		dispatch: AppDispatch,
+		getState: () => RootState,
+	): Promise<boolean> => {
+		dispatch(elementRequested(elementId));
+		let exists: boolean;
+		try {
+			exists = await elementExists(elementId);
+		} catch (error) {
+			dispatch(elementRequestFailed(elementId));
+			throw error;
+		}
 		if (!exists) return false;
-		const [details] = await Promise.all([
+		const [element, details] = await Promise.allSettled([
+			getElementById(elementId),
 			getElementDetails(elementId),
-			getElementById(elementId).then(element => {
-				dispatch(setCurrentElement(element));
-				onShown?.();
-			}),
 		]);
-		// Only once it shows, or the element still on screen would lose its own (and its recall boxes).
-		dispatch(setElementDetails({ elementId, details }));
+		if (selectRequestedElementId(getState())?.id !== elementId.id)
+			return false;
+		if (element.status === "rejected") {
+			dispatch(elementRequestFailed(elementId));
+			throw element.reason;
+		}
+		// In one tick, so neither the shown element nor the next one is ever without its details.
+		dispatch(setCurrentElement(element.value));
+		onShown?.();
+		// The element shows even when its details fail to load.
+		if (details.status === "rejected") throw details.reason;
+		dispatch(setElementDetails({ elementId, details: details.value }));
 		return true;
+	};
+}
+
+/** Reloads an element while it's the one open; not once another is opening, which this would call off. */
+export function reloadCurrentElementAction(elementId: ElementId) {
+	return async (
+		dispatch: AppDispatch,
+		getState: () => RootState,
+	): Promise<boolean> => {
+		const requested = selectRequestedElementId(getState());
+		if (requested && requested.id !== elementId.id) return false;
+		return dispatch(loadCurrentElementAction(elementId));
 	};
 }
 
@@ -67,7 +102,7 @@ export function reloadEditedCurrentElementAction(editedCards: string[]) {
 	return async (dispatch: AppDispatch, getState: () => RootState) => {
 		const current = getState().elements.currentElement?.data.meta.elementId;
 		if (!current || !editedCards.includes(current.id)) return;
-		if (await dispatch(loadCurrentElementAction(current)))
+		if (await dispatch(reloadCurrentElementAction(current)))
 			dispatch(bumpElementRefreshCount());
 	};
 }
@@ -92,9 +127,11 @@ export function setDerivedFromAction(
 	elementId: ElementId,
 	derivedFrom: ElementId | null,
 ) {
-	return async (dispatch: AppDispatch) => {
+	return async (dispatch: AppDispatch, getState: () => RootState) => {
 		await setDerivedFrom(elementId, derivedFrom);
-		dispatch(setCurrentElementMeta({ derivedFrom }));
+		const current = getState().elements.currentElement?.data.meta.elementId;
+		if (current?.id === elementId.id)
+			dispatch(setCurrentElementMeta({ derivedFrom }));
 	};
 }
 

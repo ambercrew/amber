@@ -70,8 +70,10 @@ export function assignBibliographicalSourceAction(
 	elementId: ElementId,
 	bibliographicalSourceId: string | null,
 ) {
-	return async (dispatch: AppDispatch) => {
+	return async (dispatch: AppDispatch, getState: () => RootState) => {
 		await assignBibliographicalSource(elementId, bibliographicalSourceId);
-		dispatch(setCurrentElementMeta({ bibliographicalSourceId }));
+		const current = getState().elements.currentElement?.data.meta.elementId;
+		if (current?.id === elementId.id)
+			dispatch(setCurrentElementMeta({ bibliographicalSourceId }));
 	};
 }

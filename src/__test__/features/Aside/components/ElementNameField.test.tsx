@@ -2,7 +2,10 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ElementNameField from "../../../../features/Aside/components/ElementNameField";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
-import { setElementNameSource } from "../../../../api/elements/api/elementsApi";
+import {
+	renameElement,
+	setElementNameSource,
+} from "../../../../api/elements/api/elementsApi";
 import { ElementId } from "../../../../types/elements/elementId";
 import { NameSource } from "../../../../types/elements/nameSource";
 
@@ -70,5 +73,21 @@ describe("ElementNameField", () => {
 		);
 		expect(screen.getByLabelText("Name")).toHaveValue("");
 		expect(screen.getByText("Auto")).toBeInTheDocument();
+	});
+
+	it("Should save a name typed just before when the field closes", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		const { unmount } = renderField("manual");
+		await user.type(screen.getByLabelText("Name"), "!");
+
+		// Act
+
+		unmount();
+
+		// Assert
+
+		expect(renameElement).toHaveBeenCalledWith(ELEMENT_ID, "Cell biology!");
 	});
 });

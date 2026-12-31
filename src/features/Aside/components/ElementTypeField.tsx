@@ -7,21 +7,15 @@ import InfoField from "./InfoField";
 
 interface ElementTypeFieldProps {
 	element: AnyElementDto;
-	/** The `storageKey` of the group it's in, opened when a card's type is asked for. */
-	groupKey: string;
 }
 
 /** What kind of element it is, a field alike for every element, read-only but for a card's type. */
-export default function ElementTypeField({
-	element,
-	groupKey,
-}: ElementTypeFieldProps) {
+export default function ElementTypeField({ element }: ElementTypeFieldProps) {
 	if (element.type === "card")
 		return (
 			<CardTypeField
 				key={`card-type-${element.data.meta.elementId.id}`}
 				card={element.data}
-				groupKey={groupKey}
 			/>
 		);
 	const label = elementTypeOptions.find(

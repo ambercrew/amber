@@ -41,6 +41,8 @@ export default function ContentOriginPanel({ meta }: ContentOriginPanelProps) {
 	const [opened, setOpened] = useLocalStorage({
 		key: "content-origin-panel.opened",
 		defaultValue: false,
+		// Read at once, as it remounts per element and would animate from the default each time.
+		getInitialValueInEffect: false,
 	});
 	const details = useAppSelector(selectCurrentElementDetails);
 	const bibliographicalSource = details?.bibliographicalSource ?? null;

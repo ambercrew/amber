@@ -35,8 +35,8 @@ function render(content: CardContent) {
 		content,
 	};
 	return renderWithProviders(
-		<InfoGroup title="Details" storageKey="details">
-			<CardTypeField card={card} groupKey="details" />
+		<InfoGroup title="Details" storageKey="details" focusTarget="cardType">
+			<CardTypeField card={card} />
 		</InfoGroup>,
 	);
 }

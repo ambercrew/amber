@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getElementName } from "../api/elements/api/elementsApi";
 import { selectElementTree } from "../stores/elements/elementsSelectors";
 import { ElementId } from "../types/elements/elementId";
+import { findTreeNode } from "../utils/elementTree";
 import useApi from "./useApi";
 import useAppSelector from "./useAppSelector";
 
@@ -11,7 +12,7 @@ export interface ElementNameState {
 	errorMessage: string | null;
 }
 
-/** Fetches an element's current name, refetching whenever the tree changes (e.g. a rename). */
+/** An element's current name, at once from the tree; one missing from it (e.g. trashed) is fetched. */
 export default function useElementName(
 	elementId: ElementId | null,
 ): ElementNameState {
@@ -23,9 +24,14 @@ export default function useElementName(
 	} | null>(null);
 	const id = elementId?.id ?? null;
 	const type = elementId?.type ?? null;
+	const treeName = useMemo(
+		() => (id && findTreeNode(tree, id)?.meta.name) ?? null,
+		[tree, id],
+	);
+	const inTree = treeName !== null;
 
 	useEffect(() => {
-		if (!id || !type) return;
+		if (!id || !type || inTree) return;
 		let cancelled = false;
 		void callApi(() => getElementName({ id, type })).then(name => {
 			// `undefined` means the call failed; `callApi` has set the error.
@@ -34,9 +40,9 @@ export default function useElementName(
 		return () => {
 			cancelled = true;
 		};
-	}, [callApi, id, type, tree]);
+	}, [callApi, id, type, inTree, tree]);
 
-	if (!id) return { name: null, errorMessage: null };
+	if (!id || inTree) return { name: treeName, errorMessage: null };
 	const current = resolved?.id === id ? resolved : null;
 	return {
 		name: current?.name ?? null,

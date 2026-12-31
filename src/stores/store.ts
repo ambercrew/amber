@@ -12,6 +12,7 @@ import elementsReducer from "./elements/elementsReducer";
 import studyReducer from "./study/studyReducer";
 import bibliographicalSourcesReducer from "./bibliographicalSources/bibliographicalSourcesReducer";
 import elementDetailsReducer from "./elementDetails/elementDetailsReducer";
+import requestedElementReducer from "./requestedElement/requestedElementReducer";
 import searchReducer from "./search/searchReducer";
 import elementsBrowserReducer from "./elementsBrowser/elementsBrowserReducer";
 import trashReducer from "./trash/trashReducer";
@@ -32,6 +33,7 @@ const reducers = combineReducers({
 	study: studyReducer,
 	bibliographicalSources: bibliographicalSourcesReducer,
 	elementDetails: elementDetailsReducer,
+	requestedElement: requestedElementReducer,
 	search: searchReducer,
 	elementsBrowser: elementsBrowserReducer,
 	trash: trashReducer,

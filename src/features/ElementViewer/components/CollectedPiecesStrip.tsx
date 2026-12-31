@@ -67,6 +67,8 @@ export default function CollectedPiecesStrip({
 	const [expanded, setExpanded] = useLocalStorage({
 		key: EXPANDED_STORAGE_KEY,
 		defaultValue: false,
+		// Read at once, as it remounts per element and would animate from the default each time.
+		getInitialValueInEffect: false,
 	});
 
 	if (pieces.length === 0) return null;

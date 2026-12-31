@@ -1,5 +1,5 @@
 import { useWindowEvent } from "@mantine/hooks";
-import { loadCurrentElementAction } from "../stores/elements/elementsActions";
+import { reloadCurrentElementAction } from "../stores/elements/elementsActions";
 import { STUDY_SESSION_FINISHED } from "../types/events/studySessionFinishedEvent";
 import useAppDispatch from "./useAppDispatch";
 import { useElementParams } from "./useElementParams";
@@ -14,6 +14,6 @@ export function useStudySessionFinishedRefresh() {
 
 	useWindowEvent(STUDY_SESSION_FINISHED, () => {
 		if (!params) return;
-		void dispatch(loadCurrentElementAction(params));
+		void dispatch(reloadCurrentElementAction(params));
 	});
 }

@@ -101,6 +101,8 @@ function ContextSnippets({ id, snippets }: { id: string; snippets: string[] }) {
 	const [opened, setOpened] = useLocalStorage({
 		key: `ai-message.${id}.context-snippets-opened`,
 		defaultValue: false,
+		// Read at once, or snippets left open would animate open with the chat.
+		getInitialValueInEffect: false,
 	});
 	const toggle = () => setOpened(o => !o);
 

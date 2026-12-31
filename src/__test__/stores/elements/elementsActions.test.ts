@@ -1,7 +1,10 @@
+import { elementRequested } from "../../../stores/requestedElement/requestedElementReducer";
+import { loadElementDetailsAction } from "../../../stores/elementDetails/elementDetailsActions";
 import { setupStore } from "../../../stores/store";
 import {
 	addCreatedElementsAction,
 	loadCurrentElementAction,
+	reloadCurrentElementAction,
 	loadElementTree,
 	moveElementAction,
 	reloadEditedCurrentElementAction,
@@ -232,6 +235,170 @@ describe("loadCurrentElementAction", () => {
 		expect(whileLoading).toEqual(DETAILS);
 		expect(store.getState().elementDetails.elementId).toEqual(next);
 	});
+
+	it("Should show the element only once its details are there when they arrive after it", async () => {
+		// Arrange
+
+		let sendDetails = () => {};
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementById).mockResolvedValue(CARD_ELEMENT);
+		vi.mocked(getElementDetails).mockReturnValueOnce(
+			new Promise(resolve => {
+				sendDetails = () => resolve(DETAILS);
+			}),
+		);
+		const store = setupStore();
+
+		// Act
+
+		const loading = store.dispatch(loadCurrentElementAction(ELEMENT_ID));
+		await new Promise(resolve => setTimeout(resolve));
+		const whileLoading = store.getState().elements.currentElement;
+		sendDetails();
+		await loading;
+
+		// Assert
+
+		expect(whileLoading).toBeNull();
+		expect(selectCurrentElementDetails(store.getState())).toEqual(DETAILS);
+	});
+
+	it("Should still show the element when its details fail to load", async () => {
+		// Arrange
+
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementById).mockResolvedValue(CARD_ELEMENT);
+		vi.mocked(getElementDetails).mockRejectedValueOnce(new Error("Busy"));
+		const store = setupStore();
+
+		// Act
+
+		const loading = store.dispatch(loadCurrentElementAction(ELEMENT_ID));
+
+		// Assert
+
+		await expect(loading).rejects.toThrow("Busy");
+		expect(store.getState().elements.currentElement).toEqual(CARD_ELEMENT);
+	});
+
+	it("Should keep the newer element when an earlier one loads after it", async () => {
+		// Arrange
+
+		const slow = { type: "card" as const, id: "card-slow" };
+		let showSlow = () => {};
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementDetails).mockResolvedValue(DETAILS);
+		vi.mocked(getElementById).mockImplementation(id =>
+			id.id === slow.id
+				? new Promise(resolve => {
+						showSlow = () =>
+							resolve({
+								...CARD_ELEMENT,
+								data: {
+									...CARD_ELEMENT.data,
+									meta: {
+										...CARD_ELEMENT.data.meta,
+										elementId: slow,
+									},
+								},
+							} as AnyElementDto);
+					})
+				: Promise.resolve(CARD_ELEMENT),
+		);
+		const store = setupStore();
+
+		// Act
+
+		const loadingSlow = store.dispatch(loadCurrentElementAction(slow));
+		await vi.waitFor(() =>
+			expect(getElementById).toHaveBeenCalledWith(slow),
+		);
+		await store.dispatch(loadCurrentElementAction(ELEMENT_ID));
+		showSlow();
+		const loaded = await loadingSlow;
+
+		// Assert
+
+		expect(loaded).toBe(false);
+		expect(store.getState().elements.currentElement).toEqual(CARD_ELEMENT);
+		expect(selectCurrentElementDetails(store.getState())).toEqual(DETAILS);
+	});
+
+	it("Should keep the open element's details when another's reload after it opened", async () => {
+		// Arrange
+
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementById).mockResolvedValue(CARD_ELEMENT);
+		vi.mocked(getElementDetails).mockResolvedValue(DETAILS);
+		const store = setupStore();
+		await store.dispatch(loadCurrentElementAction(ELEMENT_ID));
+
+		// Act
+
+		await store.dispatch(
+			loadElementDetailsAction({ type: "card", id: "card-before" }),
+		);
+
+		// Assert
+
+		expect(selectCurrentElementDetails(store.getState())).toEqual(DETAILS);
+	});
+});
+
+describe("reloadCurrentElementAction", () => {
+	it("Should leave the next element opening when the open one is to be reloaded", async () => {
+		// Arrange
+
+		const store = setupStore();
+		store.dispatch(setCurrentElement(CARD_ELEMENT));
+		const next = { type: "card" as const, id: "card-2" };
+		store.dispatch(elementRequested(next));
+		vi.mocked(getElementById).mockClear();
+
+		// Act
+
+		const reloaded = await store.dispatch(
+			reloadCurrentElementAction(ELEMENT_ID),
+		);
+
+		// Assert
+
+		expect(reloaded).toBe(false);
+		expect(getElementById).not.toHaveBeenCalled();
+		expect(store.getState().requestedElement.elementId).toEqual(next);
+	});
+
+	it.each([
+		["looking it up", elementExists],
+		["reading it", getElementById],
+	])(
+		"Should reload the open element when %s failed for the next one",
+		async (_, failing) => {
+			// Arrange
+
+			vi.mocked(elementExists).mockResolvedValue(true);
+			vi.mocked(getElementById).mockResolvedValue(CARD_ELEMENT);
+			vi.mocked(getElementDetails).mockResolvedValue(DETAILS);
+			const store = setupStore();
+			await store.dispatch(loadCurrentElementAction(ELEMENT_ID));
+			vi.mocked(failing).mockRejectedValueOnce(new Error("Disk error"));
+			await expect(
+				store.dispatch(
+					loadCurrentElementAction({ type: "card", id: "card-2" }),
+				),
+			).rejects.toThrow("Disk error");
+
+			// Act
+
+			const reloaded = await store.dispatch(
+				reloadCurrentElementAction(ELEMENT_ID),
+			);
+
+			// Assert
+
+			expect(reloaded).toBe(true);
+		},
+	);
 });
 
 describe("setDerivedFromAction", () => {

@@ -67,17 +67,18 @@ function ElementInfoPanel() {
 
 	return (
 		<Stack gap="lg">
-			<InfoGroup title="Details" storageKey="details">
+			<InfoGroup
+				title="Details"
+				storageKey="details"
+				focusTarget="cardType">
 				<ElementNameField
+					key={`name-${storedMeta.elementId.id}`}
 					elementId={storedMeta.elementId}
 					name={storedMeta.name}
 					nameSource={storedMeta.nameSource}
 				/>
 				{currentElement && (
-					<ElementTypeField
-						element={currentElement}
-						groupKey="details"
-					/>
+					<ElementTypeField element={currentElement} />
 				)}
 				<InfoField label="Tags">
 					<TagInput

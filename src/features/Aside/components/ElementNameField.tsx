@@ -46,7 +46,8 @@ function ElementNameField({
 			if (!name) return;
 			await dispatch(renameElementAction(id, name));
 		},
-		500,
+		// Remounted per element, so switching right after typing still saves the name.
+		{ delay: 500, flushOnUnmount: true },
 	);
 
 	const nameRef = useRef<HTMLTextAreaElement>(null);

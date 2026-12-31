@@ -14,26 +14,21 @@ import {
 } from "../../../utils/cardTypeOptions";
 import { saveOpenEditors } from "../../ElementViewer/utils/saveOpenEditors";
 import InfoField from "./InfoField";
-import { useInfoGroupOpened } from "../hooks/useInfoGroupOpened";
 
 interface CardTypeFieldProps {
 	card: CardResponseDto;
-	/** The `storageKey` of the group it's in, opened when the field is asked for. */
-	groupKey: string;
 }
 
 /** Shows the card's type and changes it; a type the card can't take is greyed out with its reason. */
-export default function CardTypeField({ card, groupKey }: CardTypeFieldProps) {
+export default function CardTypeField({ card }: CardTypeFieldProps) {
 	const dispatch = useAppDispatch();
 	const { callApi, errorMessage, clearErrorMessage, isSendingRequest } =
 		useApi();
 	const inputRef = useRef<HTMLInputElement>(null);
-	const [, setGroupOpened] = useInfoGroupOpened(groupKey);
 	const { type } = card.content;
 	const cardId = card.meta.elementId.id;
 
 	useFocusOnRequest("cardType", () => {
-		setGroupOpened(true);
 		// A collapsed group is only shown again, and so focusable, a frame after it's opened.
 		requestAnimationFrame(() =>
 			requestAnimationFrame(() => inputRef.current?.focus()),

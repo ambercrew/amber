@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { loadCurrentElementAction } from "../stores/elements/elementsActions";
+import { reloadCurrentElementAction } from "../stores/elements/elementsActions";
 import { bumpElementRefreshCount } from "../stores/sync/syncReducer";
 import {
 	defaultGlobalSyncEventManager,
@@ -43,7 +43,8 @@ export function useElementSyncRefresh() {
 			)
 				return;
 			for (let attempt = 1; ; attempt++) {
-				if (!(await dispatch(loadCurrentElementAction(params)))) return;
+				if (!(await dispatch(reloadCurrentElementAction(params))))
+					return;
 				// What was typed while it loaded is saved now and loaded again, so the remount keeps it.
 				if (!(await savePendingEdits())) break;
 				// Still typing: keep the editors rather than reload under the user indefinitely.
