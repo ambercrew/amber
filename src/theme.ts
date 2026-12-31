@@ -4,7 +4,6 @@ import {
 	AppShell,
 	Button,
 	Collapse,
-	Combobox,
 	createTheme,
 	Fieldset,
 	lighten,
@@ -14,6 +13,7 @@ import {
 	MultiSelect,
 	Drawer,
 	Modal,
+	Popover,
 	SegmentedControl,
 	Select,
 	Switch,
@@ -261,9 +261,9 @@ export const theme = createTheme({
 		Collapse: Collapse.extend({
 			defaultProps: { transitionDuration: MOTION_DURATION_MS },
 		}),
-		// Absolute dropdowns portaled into the body shift the page layout, making
-		// full-screen modals flicker on mobile and dropdowns bounce on scroll.
-		Combobox: Combobox.extend({
+		// What selects, menus and hover cards are built on. An absolute one placed past the screen's edge widens the
+		// page, which moves its button, which moves it back: on a phone, everything flickers sideways.
+		Popover: Popover.extend({
 			defaultProps: { floatingStrategy: "fixed" },
 		}),
 		// Mantine 9.8 locks a menu's side a frame after opening, often before it flips, so

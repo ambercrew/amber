@@ -161,8 +161,6 @@ export default function QuickSettings() {
 			onChange={setOpened}
 			// Its content's width, not the room left of where it sits, which would resize it with each move and never settle.
 			width="max-content"
-			// Fixed, so where it overflows mid-placement never adds page overflow, whose scrollbar would move it again.
-			floatingStrategy="fixed"
 			shadow="md"
 			position="bottom-end"
 			// On a narrow screen the card overflows its button's left: shift it into view rather than flip it to
