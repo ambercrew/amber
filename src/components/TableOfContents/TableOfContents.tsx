@@ -16,15 +16,16 @@ import {
 	getTreeExpandedState,
 	Group,
 	RenderTreeNodePayload,
+	ScrollArea,
 	Stack,
 	Text,
 	TreeNodeData,
 	useTree,
 } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
-import { CollapseAllIcon, ExpandAllIcon } from "../../config/icons";
-import AppTooltip from "../AppTooltip/AppTooltip";
 import DisclosureCaret from "../DisclosureCaret/DisclosureCaret";
+import { expandAllActions } from "../PanelHeader/expandAllActions";
+import PanelHeader from "../PanelHeader/PanelHeader";
 import { useRowIndexes } from "../VirtualTree/useRowIndexes";
 import VirtualTree, { VirtualTreeHandle } from "../VirtualTree/VirtualTree";
 import {
@@ -264,67 +265,65 @@ function EntryTreeView({
 	}));
 
 	return (
-		<Stack gap={4}>
-			{nested && (
-				<Group gap={4} justify="flex-end">
-					<AppTooltip label="Expand all">
-						<ActionIcon
-							variant="subtle"
-							color="gray"
-							c="dimmed"
-							aria-label="Expand all"
-							onClick={() => setAllExpanded(true)}>
-							<ExpandAllIcon size={CARET_SIZE} />
-						</ActionIcon>
-					</AppTooltip>
-					<AppTooltip label="Collapse all">
-						<ActionIcon
-							variant="subtle"
-							color="gray"
-							c="dimmed"
-							aria-label="Collapse all"
-							onClick={() => setAllExpanded(false)}>
-							<CollapseAllIcon size={CARET_SIZE} />
-						</ActionIcon>
-					</AppTooltip>
-				</Group>
-			)}
-			<VirtualTree
-				labelIndent={LABEL_INDENT}
-				ref={virtualTreeRef}
-				rows={rows}
-				rowIndexes={rowIndexes}
-				tree={tree}
-				expandOnClick={false}
-				renderNode={payload => (
-					<EntryNode
-						payload={payload}
-						activeEntry={activeEntry}
-						onSelect={onSelect}
+		<Stack gap={0} h="100%">
+			<Box px="md" pt="sm" pb="xs">
+				<PanelHeader
+					title="Table of contents"
+					actions={expandAllActions({
+						disabled: !nested,
+						onExpandAll: () => setAllExpanded(true),
+						onCollapseAll: () => setAllExpanded(false),
+					})}
+				/>
+			</Box>
+			<ScrollArea
+				flex={1}
+				mih={0}
+				styles={{ viewport: { overscrollBehavior: "contain" } }}>
+				<Box px="sm" pb="sm">
+					<VirtualTree
+						labelIndent={LABEL_INDENT}
+						ref={virtualTreeRef}
+						rows={rows}
+						rowIndexes={rowIndexes}
+						tree={tree}
+						expandOnClick={false}
+						renderNode={payload => (
+							<EntryNode
+								payload={payload}
+								activeEntry={activeEntry}
+								onSelect={onSelect}
+							/>
+						)}
+						onKeyDown={event => {
+							// Arrows move and open headings (Mantine's); Enter jumps to the focused one.
+							const target = event.target as HTMLElement;
+							if (
+								event.key !== "Enter" ||
+								target.getAttribute("role") !== "treeitem"
+							)
+								return;
+							const found = entriesById.get(
+								target.dataset.value ?? "",
+							);
+							if (found?.selectable) {
+								event.preventDefault();
+								onSelect(found);
+							}
+						}}
 					/>
-				)}
-				onKeyDown={event => {
-					// Arrows move and open headings (Mantine's); Enter jumps to the focused one.
-					const target = event.target as HTMLElement;
-					if (
-						event.key !== "Enter" ||
-						target.getAttribute("role") !== "treeitem"
-					)
-						return;
-					const found = entriesById.get(target.dataset.value ?? "");
-					if (found?.selectable) {
-						event.preventDefault();
-						onSelect(found);
-					}
-				}}
-			/>
+				</Box>
+			</ScrollArea>
 		</Stack>
 	);
 }
 
 const EntryTree = memo(EntryTreeView);
 
-/** A collapsible tree of headings; selecting one hands it back to the view it came from. */
+/**
+ * A collapsible tree of headings, scrolling under its title. Selecting one hands it back to the view
+ * it came from.
+ */
 export default function TableOfContents({
 	entries,
 	storageKey,
@@ -356,7 +355,7 @@ export default function TableOfContents({
 	useScrollToCurrentOnShow(containerRef, treeRef, activeEntryId);
 
 	return (
-		<Box ref={containerRef}>
+		<Box ref={containerRef} h="100%">
 			<EntryTree
 				ref={treeRef}
 				entries={entries}

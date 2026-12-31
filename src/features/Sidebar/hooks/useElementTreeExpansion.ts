@@ -111,6 +111,13 @@ export function useElementTreeExpansion(data: TreeNodeData[]) {
 		return true;
 	}
 
+	/** Collapses every element at every depth, the ones a search has expanded too. */
+	function collapseAll() {
+		if (preSearchExpandedState.current) preSearchExpandedState.current = {};
+		setPersistedExpandedState({});
+		treeController.setExpandedState({});
+	}
+
 	return {
 		treeController,
 		filteredData,
@@ -118,5 +125,7 @@ export function useElementTreeExpansion(data: TreeNodeData[]) {
 		handleSearchChange,
 		reveal,
 		expandTo,
+		anyExpanded: Object.values(treeController.expandedState).some(Boolean),
+		collapseAll,
 	};
 }

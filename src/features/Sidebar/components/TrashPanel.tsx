@@ -16,7 +16,7 @@ import {
 	selectTrash,
 	selectTrashError,
 } from "../../../stores/trash/trashSelectors";
-import PanelHeader from "./PanelHeader";
+import PanelHeader from "../../../components/PanelHeader/PanelHeader";
 import TrashList from "./TrashList";
 
 /** The permanent deletion awaiting confirmation: the whole trash, or one of its

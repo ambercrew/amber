@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Alert, Box, FloatingIndicator, NavLink, Stack } from "@mantine/core";
-import { BrowserIcon, HomeIcon, NewElementIcon } from "../../../config/icons";
+import {
+	BrowserIcon,
+	CollapseAllIcon,
+	HomeIcon,
+	NewElementIcon,
+} from "../../../config/icons";
 import {
 	GO_HOME_SHORTCUT,
 	GO_TO_BROWSER_SHORTCUT,
@@ -13,7 +18,7 @@ import CreateElementDropDown from "./CreateElementMenuDropDown";
 import { selectElementTreeError } from "../../../stores/elements/elementsSelectors";
 import ElementTree from "./ElementTree/ElementTree";
 import { paths } from "../../../paths";
-import PanelHeader from "./PanelHeader";
+import PanelHeader from "../../../components/PanelHeader/PanelHeader";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { ElementTreeState } from "../hooks/useElementTreeState";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
@@ -127,6 +132,12 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 				<PanelHeader
 					title="Elements"
 					actions={[
+						{
+							icon: <CollapseAllIcon />,
+							label: "Collapse all",
+							disabled: !treeState.anyExpanded,
+							onClick: treeState.collapseAll,
+						},
 						{
 							icon: <NewElementIcon />,
 							label: "New element",

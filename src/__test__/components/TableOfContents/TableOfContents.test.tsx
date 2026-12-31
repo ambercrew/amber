@@ -336,7 +336,7 @@ describe("TableOfContents", () => {
 		).not.toContain(true);
 	});
 
-	it("Should not offer expanding or collapsing all when no heading has children", () => {
+	it("Should disable expanding and collapsing all when no heading has children", () => {
 		// Arrange & Act
 
 		renderWithProviders(
@@ -349,9 +349,13 @@ describe("TableOfContents", () => {
 
 		// Assert
 
+		expect(screen.getByText("Table of contents")).toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: "Expand all" }),
-		).not.toBeInTheDocument();
+			screen.getByRole("button", { name: "Expand all" }),
+		).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Collapse all" }),
+		).toBeDisabled();
 	});
 
 	it("Should move the highlight to the new entry when the active entry changes", () => {

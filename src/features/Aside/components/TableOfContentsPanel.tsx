@@ -1,4 +1,6 @@
-import { Text } from "@mantine/core";
+import { Stack, Text } from "@mantine/core";
+import { expandAllActions } from "../../../components/PanelHeader/expandAllActions";
+import PanelHeader from "../../../components/PanelHeader/PanelHeader";
 import TableOfContents from "../../../components/TableOfContents/TableOfContents";
 import { runReadingCommand } from "../../../commands/readingCommands";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -24,9 +26,15 @@ export default function TableOfContentsPanel({
 
 	if (!tableOfContents?.entries.length) {
 		return (
-			<Text size="sm" c="dimmed">
-				No table of contents for this element.
-			</Text>
+			<Stack gap="xs" px="md" pt="sm">
+				<PanelHeader
+					title="Table of contents"
+					actions={expandAllActions({ disabled: true })}
+				/>
+				<Text size="sm" c="dimmed">
+					No table of contents for this element.
+				</Text>
+			</Stack>
 		);
 	}
 

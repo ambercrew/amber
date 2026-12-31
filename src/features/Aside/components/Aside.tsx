@@ -57,6 +57,8 @@ function Aside({ onCollapse, onExpand, onToggle }: AsideProps) {
 			title: "Table of contents",
 			icon: <TableOfContentsIcon size={16} />,
 			panel: <TableOfContentsPanel onCollapse={onCollapse} />,
+			padded: false,
+			scrollable: false,
 		},
 		{
 			value: "info",

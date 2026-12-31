@@ -18,6 +18,8 @@ paths:
 
 The tree never expands on its own: opening, studying or creating an element elsewhere leaves it as it is, and the open element's collapsed parents are highlighted instead. It expands only when the user asks for it: its search box, creating from a node's menu (`onAfterCreate`), the `focus-tree` command, an import (down to the one element it opens, through `requestTreeReveal`) and splitting into parts (which reveals the first one). The last two don't take focus.
 
+Its Collapse all closes every depth and forgets what was expanded, before a search too (`collapseAll`). It has no Expand all, which would open the whole collection.
+
 ## Virtualized lists
 
 The sidebar (`VirtualElementTree`, which adds drag and drop) and the table of contents share `VirtualTree`. The study queue, trash and results table follow the same rules:

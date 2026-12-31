@@ -26,7 +26,7 @@ import { selectStudyQueue } from "../../../stores/study/studySelectors";
 import { openStudySessionSettingsModal } from "../../../stores/app/appReducer";
 import { useDueElementsPreview } from "../../Study/hooks/useDueElementsPreview";
 import { ElementNodeType } from "../../../types/elements/elementNodeType";
-import PanelHeader from "./PanelHeader";
+import PanelHeader from "../../../components/PanelHeader/PanelHeader";
 import StudyQueueList from "./StudyQueueList";
 import StudyScopeBanner from "./StudyScopeBanner";
 

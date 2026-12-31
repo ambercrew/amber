@@ -269,4 +269,48 @@ describe("useElementTreeExpansion", () => {
 		expect(revealed).toBe(false);
 		expect(result.current.treeController.expandedState).toEqual({});
 	});
+
+	it("Should collapse every depth and remember it when all are collapsed", async () => {
+		// Arrange
+
+		const { result } = renderHook(() => useElementTreeExpansion(DATA));
+		act(() => void result.current.reveal("cell-card"));
+		await flushMicrotasks();
+		const expandedBefore = result.current.anyExpanded;
+
+		// Act
+
+		act(() => result.current.collapseAll());
+		await flushMicrotasks();
+
+		// Assert
+
+		expect(expandedBefore).toBe(true);
+		expect(result.current.anyExpanded).toBe(false);
+		const { result: fresh } = renderHook(() =>
+			useElementTreeExpansion(DATA),
+		);
+		expect(fresh.current.anyExpanded).toBe(false);
+	});
+
+	it("Should stay collapsed after the search is cleared when all are collapsed while searching", async () => {
+		// Arrange
+
+		const { result } = renderHook(() => useElementTreeExpansion(DATA));
+		act(() => void result.current.reveal("cell-card"));
+		await flushMicrotasks();
+		act(() => result.current.handleSearchChange("cell"));
+
+		// Act
+
+		act(() => result.current.collapseAll());
+		const searchAfter = result.current.search;
+		act(() => result.current.handleSearchChange(""));
+		await flushMicrotasks();
+
+		// Assert
+
+		expect(searchAfter).toBe("cell");
+		expect(result.current.anyExpanded).toBe(false);
+	});
 });

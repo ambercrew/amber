@@ -11,12 +11,7 @@ import {
 	TextInput,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import {
-	CollapseAllIcon,
-	ExpandAllIcon,
-	MatchCaseIcon,
-	SearchIcon,
-} from "../../../../config/icons";
+import { MatchCaseIcon, SearchIcon } from "../../../../config/icons";
 import { ReactNode, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ElementScopeDto } from "../../../../api/savedQueries/dto/elementScopeDto";
@@ -37,7 +32,8 @@ import {
 	flattenSearchResults,
 	searchMatchKey,
 } from "../../utils/flattenSearchResults";
-import PanelHeader from "../PanelHeader";
+import { expandAllActions } from "../../../../components/PanelHeader/expandAllActions";
+import PanelHeader from "../../../../components/PanelHeader/PanelHeader";
 import GlobalSearchResults from "./GlobalSearchResults";
 
 const QUERY_DEBOUNCE_IN_MILLISECONDS = 200;
@@ -90,9 +86,6 @@ function GlobalSearchPanel() {
 		(sum, element) => sum + element.matches.length,
 		0,
 	);
-	const allCollapsed =
-		elements.length > 0 &&
-		elements.every(element => collapsedIds.has(element.elementId.id));
 
 	const toggleElement = (elementId: string) =>
 		setCollapsedIds(previous => {
@@ -161,28 +154,18 @@ function GlobalSearchPanel() {
 			<Stack gap="xs" px="md" pt="sm" pb="xs">
 				<PanelHeader
 					title="Search"
-					actions={[
-						{
-							icon: allCollapsed ? (
-								<ExpandAllIcon />
-							) : (
-								<CollapseAllIcon />
-							),
-							label: allCollapsed ? "Expand all" : "Collapse all",
-							disabled: elements.length === 0,
-							onClick: () =>
-								setCollapsedIds(
-									allCollapsed
-										? new Set()
-										: new Set(
-												elements.map(
-													element =>
-														element.elementId.id,
-												),
-											),
+					actions={expandAllActions({
+						disabled: elements.length === 0,
+						onExpandAll: () => setCollapsedIds(new Set()),
+						onCollapseAll: () =>
+							setCollapsedIds(
+								new Set(
+									elements.map(
+										element => element.elementId.id,
+									),
 								),
-						},
-					]}
+							),
+					})}
 				/>
 				<TextInput
 					ref={inputRef}
