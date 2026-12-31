@@ -31,6 +31,7 @@ const SYNC_RULES = [
 		items: [
 			"Deleted in Anki: the card moves to Amber’s trash. Deleted from Amber’s trash: it’s deleted from Anki too, for good.",
 			"You’re shown any deletions before they happen.",
+			"Reviews of cards you deleted in Anki before Amber had them still count in your study activity, if your AnkiConnect add-on is up to date.",
 		],
 	},
 ];

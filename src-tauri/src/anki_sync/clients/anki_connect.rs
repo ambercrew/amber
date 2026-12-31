@@ -4,8 +4,8 @@ use async_trait::async_trait;
 use base64::{Engine as _, engine::general_purpose};
 #[cfg(test)]
 use mockall::automock;
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use thiserror::Error;
 
@@ -21,6 +21,8 @@ const MAX_ANKI_DAY: i64 = 100_000;
 const NOTES_INFO_BATCH: usize = 500;
 /// Reviews per `insertReviews` request, which Anki checks one by one against its whole log.
 const INSERT_REVIEWS_BATCH: usize = 1000;
+/// Reviews per page of Anki's log, the most AnkiConnect gives.
+const REVIEW_LOG_PAGE: usize = 1000;
 /// Every action the sync uses, so an older add-on is turned away before anything is written.
 const REQUIRED_ACTIONS: [&str; 23] = [
     "answerCards",
@@ -84,6 +86,10 @@ pub enum AnkiConnectError {
 #[cfg_attr(test, automock)]
 pub trait AnkiConnectClient: Send + Sync {
     async fn invoke(&self, action: &'static str, params: Value) -> Result<Value, AnkiConnectError>;
+
+    /// Calls a method of the add-on's newer JSON-RPC API; `Outdated` when it doesn't have it.
+    async fn request(&self, method: &'static str, params: Value)
+    -> Result<Value, AnkiConnectError>;
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -143,6 +149,45 @@ pub struct AnkiReview {
     pub ivl: i64,
     #[serde(rename = "type")]
     pub kind: i64,
+}
+
+/// One page of Anki's whole review log, oldest first.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnkiReviewLogPage {
+    pub items: Vec<AnkiLoggedReview>,
+    pub next_cursor: Option<String>,
+}
+
+/// A review in Anki's whole log, whose card may be deleted.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnkiLoggedReview {
+    /// The review time in milliseconds.
+    #[serde(deserialize_with = "id_from_text")]
+    pub id: i64,
+    #[serde(deserialize_with = "id_from_text")]
+    pub card_id: i64,
+    /// None for an entry that isn't an answer.
+    pub rating: Option<String>,
+    /// Negative in some imported logs.
+    pub elapsed_ms: i64,
+}
+
+/// AnkiConnect's newer API sends ids as text.
+fn id_from_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    let id = String::deserialize(deserializer)?;
+    id.parse().map_err(D::Error::custom)
+}
+
+impl AnkiLoggedReview {
+    pub fn is_answer(&self) -> bool {
+        self.rating.is_some()
+    }
+
+    pub fn second(&self) -> i64 {
+        self.id.div_euclid(1000)
+    }
 }
 
 /// A review Anki lacks, as a row of its review log; the interval and ease factor are left for Anki.
@@ -461,6 +506,19 @@ pub async fn reviews_of_cards(
         }
     }
     Ok(all)
+}
+
+/// The page of Anki's review log at `cursor`, or the first; unlike `reviews_of_cards`, with deleted cards' reviews.
+pub async fn logged_reviews(
+    client: &dyn AnkiConnectClient,
+    cursor: Option<&str>,
+) -> Result<AnkiReviewLogPage, AnkiConnectError> {
+    let mut params = json!({ "limit": REVIEW_LOG_PAGE, "includeManual": false });
+    if let Some(cursor) = cursor {
+        params["cursor"] = json!(cursor);
+    }
+    let page = client.request("reviews.list", params).await?;
+    serde_json::from_value(page).map_err(|_| AnkiConnectError::InvalidResponse)
 }
 
 /// Inserts reviews a batch per request. Anki's log keeps deleted cards' reviews, so one clashing id
@@ -797,6 +855,14 @@ mod tests {
                     .collect()),
                 other => panic!("unexpected action {other}"),
             }
+        }
+
+        async fn request(
+            &self,
+            method: &'static str,
+            _params: Value,
+        ) -> Result<Value, AnkiConnectError> {
+            panic!("unexpected method {method}")
         }
     }
 

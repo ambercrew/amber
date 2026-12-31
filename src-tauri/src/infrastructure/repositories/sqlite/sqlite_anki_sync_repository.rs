@@ -15,6 +15,7 @@ use crate::common::repository_error::RepositoryError;
 use crate::import::anki::value_objects::anki_card_id::AnkiCardId;
 use crate::import::anki::value_objects::anki_note_id::AnkiNoteId;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
+use crate::statistics::value_objects::daily_activity::DailyActivity;
 
 #[derive(ScopeInjectable)]
 pub struct SqliteAnkiSyncRepository {
@@ -387,6 +388,62 @@ impl AnkiSyncRepository for SqliteAnkiSyncRepository {
             r#"INSERT OR REPLACE INTO anki_answered_reviews (anki_review_id, amber_reviewed_at)
             SELECT value ->> 0, value ->> 1 FROM json_each($1)"#,
             reviews_json,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        Ok(())
+    }
+
+    async fn get_deleted_card_activity_collections(&self) -> Result<Vec<i64>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let ids =
+            sqlx::query_scalar!("SELECT DISTINCT first_review_id FROM anki_deleted_card_activity")
+                .fetch_all(&mut *tx)
+                .await?;
+
+        Ok(ids.into_iter().filter_map(|id| id.parse().ok()).collect())
+    }
+
+    async fn replace_deleted_card_activity(
+        &self,
+        first_review_id: i64,
+        superseded: &[i64],
+        days: &[DailyActivity],
+    ) -> Result<(), RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        // Text keys, as cloud sync keys rows by text.
+        let first_review_id = first_review_id.to_string();
+        let superseded: Vec<String> = superseded.iter().map(i64::to_string).collect();
+        let superseded_json = serde_json::to_string(&superseded).expect("ids always serialize");
+        let days: Vec<(NaiveDate, u32, u64)> = days
+            .iter()
+            .map(|day| (day.date, day.reviews, day.duration_ms))
+            .collect();
+        let days_json = serde_json::to_string(&days).expect("days always serialize");
+        // Unchanged days are left alone, as every write goes to the other devices.
+        sqlx::query!(
+            r#"INSERT INTO anki_deleted_card_activity (first_review_id, date, reviews, duration_ms)
+            SELECT $1, value ->> 0, value ->> 1, value ->> 2 FROM json_each($2) WHERE true
+            ON CONFLICT (first_review_id, date) DO UPDATE
+            SET reviews = excluded.reviews, duration_ms = excluded.duration_ms
+            WHERE reviews <> excluded.reviews OR duration_ms <> excluded.duration_ms"#,
+            first_review_id,
+            days_json,
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!(
+            r#"DELETE FROM anki_deleted_card_activity
+            WHERE first_review_id IN (SELECT value FROM json_each($3))
+                OR (first_review_id = $1 AND date NOT IN (SELECT value ->> 0 FROM json_each($2)))"#,
+            first_review_id,
+            days_json,
+            superseded_json,
         )
         .execute(&mut *tx)
         .await?;

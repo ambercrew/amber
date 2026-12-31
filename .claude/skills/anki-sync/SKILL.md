@@ -28,7 +28,8 @@ Amber talks to a running Anki desktop over **AnkiConnect** (localhost HTTP). One
 4. **Anki's edits**, before the export, which would otherwise overwrite them.
 5. **Amber's changed notes**, as one `.apkg` through Anki's own importer.
 6. **Reviews and due dates**, both ways.
-7. The pairs (`anki_paired_cards`) and the last-synced time are saved last.
+7. The pairs (`anki_paired_cards`) and the last-synced time are saved.
+8. **Deleted cards' reviews**, last, as only the statistics need them and reading Anki's whole log takes seconds (8 s for 160,000 reviews). They aren't in the preview.
 
 ## Notes and edits
 
@@ -48,6 +49,15 @@ Amber talks to a running Anki desktop over **AnkiConnect** (localhost HTTP). One
 
 Read [references/reviews-and-due-dates.md](references/reviews-and-due-dates.md) before changing how reviews, due dates, learning steps, resets or new cards travel. In short: `card_decision::decide` makes one decision per card, used by the preview and the sync alike, from one `CardTimeline` of everything both apps did to it. The side that reviewed last sets the due date, unless a due date moved by hand is newer. Add a rule as a question to the timeline, not by working times out again from the raw logs.
 
+## Reviews of cards deleted in Anki
+
+- Anki's log keeps a deleted card's reviews, but `getReviewsOfCards` leaves them out. So `save_deleted_card_activity` reads the whole log through the add-on's newer JSON-RPC API (`reviews.list`), and keeps the reviews whose card is gone and whose second no Amber log has, as Amber keeps its own deleted cards' logs.
+- They're stored as a total per day (`anki_deleted_card_activity`, cloud-synced), not as logs, which would take ~370 bytes each. `get_daily_activity` adds them in.
+- They're kept by the id of the oldest review in the log, not by profile: profiles are named per computer, and "User 1" is everyone's default. When a log gets older reviews, what was saved under its former oldest one is removed.
+- Each sync works the totals out again and replaces them, as a card restored in Anki takes its reviews back.
+- A failure or a cancel here is only logged, as everything else is already synced.
+- An add-on without that API (`Outdated` from `request`) skips this step rather than failing the sync, so `reviews.list` isn't in `REQUIRED_ACTIONS`.
+
 ## Deletions and transport
 
 - **Deletions need proof.** Only a tombstone on a card that's gone proves Amber deleted it; a card that came back keeps its old tombstone. Trashing alone changes nothing in Anki; deleting from the trash deletes the note (or suspends the card while its note has others). A card deleted in Anki moves to Amber's trash. Cards in filtered decks wait until they're back.
@@ -65,7 +75,7 @@ AnkiConnect turns a learning card's due time into a date wherever it gives the w
 
 ## Several devices
 
-Each device keeps its own records of a profile (sent notes, pairs, last sync, deck choices); only `anki_card_links`, `anki_answered_reviews` and `folders.anki_deck` are cloud-synced. So the frontend cloud-syncs before the preview and after the Anki sync (`syncWithOtherDevices`), and another computer sees what this one took from Anki before taking it again. The first joins a cloud sync already running, as it only needs to pull; the second passes `afterRunning`, as a running one may have pushed before the Anki sync's writes. When the account syncs but that first sync couldn't run, the review gets `missedCloudSync` and warns that ticked decks may be imported twice.
+Each device keeps its own records of a profile (sent notes, pairs, last sync, deck choices); only `anki_card_links`, `anki_answered_reviews`, `anki_deleted_card_activity` and `folders.anki_deck` are cloud-synced. So the frontend cloud-syncs before the preview and after the Anki sync (`syncWithOtherDevices`), and another computer sees what this one took from Anki before taking it again. The first joins a cloud sync already running, as it only needs to pull; the second passes `afterRunning`, as a running one may have pushed before the Anki sync's writes. When the account syncs but that first sync couldn't run, the review gets `missedCloudSync` and warns that ticked decks may be imported twice.
 
 ## Changing it
 

@@ -8,14 +8,13 @@ use crate::common::repository_error::RepositoryError;
 use crate::common::utils::day_boundary::{start_of_day_utc, today};
 use crate::statistics::repositories::statistics_repository::StatisticsRepository;
 use crate::statistics::services::statistics_service::StatisticsService;
-use crate::statistics::value_objects::daily_activity::DailyActivity;
+use crate::statistics::value_objects::daily_activity::{
+    DailyActivity, MAX_COUNTED_REVIEW_DURATION_MS,
+};
 use crate::statistics::value_objects::daily_forecast::DailyForecast;
 use crate::statistics::value_objects::element_counts::ElementCounts;
 use crate::statistics::value_objects::home_statistics::HomeStatistics;
 use crate::statistics::value_objects::study_habit::StudyHabit;
-
-/// Caps a single review's time so an element left open overnight doesn't count as study.
-const MAX_COUNTED_REVIEW_DURATION_MS: u64 = 60 * 60 * 1000;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultStatisticsService {

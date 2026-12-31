@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::common::repository_error::RepositoryError;
@@ -68,6 +69,20 @@ impl CardReviewLogRepository for SqliteCardReviewLogRepository {
                 duration_ms: row.duration_ms,
             })
             .collect())
+    }
+
+    async fn get_review_seconds(&self) -> Result<HashSet<i64>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let seconds = sqlx::query_scalar!(
+            r#"SELECT CAST(strftime('%s', reviewed_at) AS INTEGER) AS "second!: i64"
+            FROM card_review_logs"#
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        Ok(seconds.into_iter().collect())
     }
 
     async fn get_card_histories_of(

@@ -12,6 +12,7 @@ use crate::anki_sync::entities::synced_schedule::SyncedSchedule;
 use crate::common::repository_error::RepositoryError;
 use crate::import::anki::value_objects::anki_card_id::AnkiCardId;
 use crate::import::anki::value_objects::anki_note_id::AnkiNoteId;
+use crate::statistics::value_objects::daily_activity::DailyActivity;
 
 /// Each Anki profile's sync state: what it was last sent, which cards it pairs, and the user's choices.
 #[async_trait]
@@ -100,4 +101,16 @@ pub trait AnkiSyncRepository: Send + Sync {
     async fn get_answered_reviews(&self) -> Result<HashMap<i64, i64>, RepositoryError>;
 
     async fn save_answered_reviews(&self, reviews: &[(i64, i64)]) -> Result<(), RepositoryError>;
+
+    /// The Anki collections with saved activity of deleted cards, each by its oldest review's id.
+    async fn get_deleted_card_activity_collections(&self) -> Result<Vec<i64>, RepositoryError>;
+
+    /// Replaces what was reviewed each day on cards the collection deleted before Amber held them, and
+    /// removes what was saved for the `superseded` ones.
+    async fn replace_deleted_card_activity(
+        &self,
+        first_review_id: i64,
+        superseded: &[i64],
+        days: &[DailyActivity],
+    ) -> Result<(), RepositoryError>;
 }

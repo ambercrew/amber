@@ -50,6 +50,7 @@ use crate::infrastructure::value_objects::app_data_directory::AppDataDirectory;
 use crate::infrastructure::value_objects::db_pool::DbPool;
 use crate::infrastructure::value_objects::db_transaction::DbTransaction;
 use crate::settings::value_objects::database_location::DatabaseLocation;
+use crate::statistics::repositories::statistics_repository::StatisticsRepository;
 use crate::study::entities::card_review::CardReview;
 use crate::study::entities::card_review_log::CardReviewLog;
 use crate::study::repositories::card_review_repository::CardReviewRepository;
@@ -256,6 +257,10 @@ struct FakeAnki {
     /// `amber_notes` and `amber_cards` once Anki first reads them, with what imports did to them.
     collection: Mutex<Option<AnkiCollection>>,
     reviews: Value,
+    /// Reviews of cards Anki no longer holds, each as (review, card, milliseconds spent).
+    deleted_card_reviews: Mutex<Vec<(i64, i64, i64)>>,
+    /// What every JSON-RPC call fails with, if any.
+    rpc_error: Option<fn() -> AnkiConnectError>,
     /// Notes of Anki's own cards edited lately, as `notesInfo` gives them.
     edited_notes: Vec<Value>,
     /// What exporting a deck gives.
@@ -293,6 +298,8 @@ impl FakeAnki {
             amber_cards: Vec::new(),
             collection: Mutex::default(),
             reviews: json!({}),
+            deleted_card_reviews: Mutex::default(),
+            rpc_error: None,
             edited_notes: Vec::new(),
             package: b"package".to_vec(),
             media: HashMap::new(),
@@ -415,6 +422,17 @@ impl FakeAnki {
         names
     }
 
+    async fn record_call(&self, action: &'static str, params: &Value) {
+        self.calls.lock().unwrap().push((action, params.clone()));
+        let writer = self.concurrent_writer.lock().unwrap().clone();
+        if let Some(pool) = writer {
+            sqlx::query("INSERT OR REPLACE INTO anki_profiles VALUES ('Concurrent', 0)")
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+
     fn params_of(&self, action: &str) -> Vec<Value> {
         let calls = self.calls.lock().unwrap();
         let calls = calls.iter().filter(|(called, _)| *called == action);
@@ -425,14 +443,7 @@ impl FakeAnki {
 #[async_trait]
 impl AnkiConnectClient for FakeAnki {
     async fn invoke(&self, action: &'static str, params: Value) -> Result<Value, AnkiConnectError> {
-        self.calls.lock().unwrap().push((action, params.clone()));
-        let writer = self.concurrent_writer.lock().unwrap().clone();
-        if let Some(pool) = writer {
-            sqlx::query("INSERT OR REPLACE INTO anki_profiles VALUES ('Concurrent', 0)")
-                .execute(&pool)
-                .await
-                .unwrap();
-        }
+        self.record_call(action, &params).await;
         match action {
             "getActiveProfile" => Ok(json!(PROFILE)),
             "apiReflect" => Ok(json!({ "scopes": ["actions"], "actions": params["actions"] })),
@@ -667,9 +678,38 @@ impl AnkiConnectClient for FakeAnki {
                 Ok(Value::Null)
             }
             "suspend" | "insertReviews" => Ok(Value::Null),
+            "findCards" if params["query"] == "" => Ok(json!(self.anki_cards)),
             "findCards" => Ok(json!([])),
             other => panic!("unexpected action {other}"),
         }
+    }
+
+    /// `reviews.list`, a review per page.
+    async fn request(
+        &self,
+        method: &'static str,
+        params: Value,
+    ) -> Result<Value, AnkiConnectError> {
+        self.record_call(method, &params).await;
+        assert_eq!("reviews.list", method);
+        if let Some(error) = self.rpc_error {
+            return Err(error());
+        }
+        let live = self.anki_cards.iter().map(|card| (1_000, *card, 1_000));
+        let deleted = self.deleted_card_reviews.lock().unwrap().clone();
+        let reviews: Vec<_> = live.chain(deleted).collect();
+        let page = params["cursor"].as_str().map_or(0, |c| c.parse().unwrap());
+        let items: Vec<Value> = reviews
+            .get(page)
+            .map(|(id, card, elapsed)| {
+                json!({
+                    "id": id.to_string(), "cardId": card.to_string(), "rating": "good", "elapsedMs": elapsed,
+                })
+            })
+            .into_iter()
+            .collect();
+        let next = (page + 1 < reviews.len()).then(|| (page + 1).to_string());
+        Ok(json!({ "items": items, "nextCursor": next }))
     }
 }
 
@@ -4216,6 +4256,193 @@ async fn sync_anki_review_both_computers_took_before_cloud_syncing_kept_once() {
     );
     assert_eq!(1, reviews_of(&laptop, card_id).await);
     assert_eq!(1, reviews_of(&desktop, card_id).await);
+}
+
+/// Noon on 3 September 2026, by the local clock.
+fn september_3() -> DateTime<chrono::Utc> {
+    start_of_day_utc(chrono::NaiveDate::from_ymd_opt(2026, 9, 3).unwrap())
+        + chrono::Duration::hours(12)
+}
+
+/// Syncs with `anki`, returning the reviews and milliseconds of each day in the statistics.
+async fn synced_activity(injector: &Injector) -> Vec<(String, u32, u64)> {
+    let scope = injector.start_scope();
+    let service = scope.resolve::<dyn AnkiSyncService>().await;
+    service.sync(vec![]).await.unwrap();
+    scope.save_changes().await.unwrap();
+    let scope = injector.start_scope();
+    let statistics = scope.resolve::<dyn StatisticsRepository>().await;
+    let days = statistics.get_daily_activity(60_000).await.unwrap();
+    days.into_iter()
+        .map(|day| (day.date.to_string(), day.reviews, day.duration_ms))
+        .collect()
+}
+
+#[tokio::test]
+async fn sync_reviews_of_cards_deleted_in_anki_count_in_the_daily_activity_once() {
+    // Arrange
+
+    let at = september_3().timestamp_millis();
+    let anki = FakeAnki::new(vec![7]);
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at, 98, 2_000), (at + 5_000, 99, 3_000)];
+    let injector = injector(Arc::new(anki), importing_nothing()).await;
+
+    // Act
+
+    let first = synced_activity(&injector).await;
+    let second = synced_activity(&injector).await;
+
+    // Assert
+
+    assert_eq!(vec![("2026-09-03".to_string(), 2, 5_000)], first);
+    assert_eq!(first, second);
+}
+
+#[tokio::test]
+async fn sync_review_of_a_deleted_card_amber_already_holds_not_counted_twice() {
+    // Arrange
+
+    let at = september_3();
+    let anki = FakeAnki::new(vec![]);
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at.timestamp_millis() + 250, 99, 2_000)];
+    let injector = injector(Arc::new(anki), importing_nothing()).await;
+    let scope = injector.start_scope();
+    let logs = scope.resolve::<dyn CardReviewLogRepository>().await;
+    let log = CardReviewLog {
+        card_id: None,
+        ..log_at(at.timestamp())
+    };
+    logs.create(&log).await.unwrap();
+    scope.save_changes().await.unwrap();
+
+    // Act
+
+    let activity = synced_activity(&injector).await;
+
+    // Assert
+
+    let reviews: Vec<u32> = activity.iter().map(|day| day.1).collect();
+    assert_eq!(vec![1], reviews);
+}
+
+#[tokio::test]
+async fn sync_card_deleted_in_anki_restored_there_no_longer_counted_as_deleted() {
+    // Arrange
+
+    let at = september_3().timestamp_millis();
+    let anki = FakeAnki::holding(vec![]);
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at, 98, 2_000), (at + 5_000, 99, 3_000)];
+    let injector = injector(anki.clone(), importing_nothing()).await;
+    synced_activity(&injector).await;
+    anki.deleted_card_reviews.lock().unwrap().pop();
+
+    // Act
+
+    let activity = synced_activity(&injector).await;
+
+    // Assert
+
+    assert_eq!(vec![("2026-09-03".to_string(), 1, 2_000)], activity);
+}
+
+#[tokio::test]
+async fn sync_another_collection_keeps_the_activity_of_the_first() {
+    // Arrange
+
+    let at = september_3().timestamp_millis();
+    let anki = FakeAnki::holding(vec![]);
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at, 98, 2_000)];
+    let injector = injector(anki.clone(), importing_nothing()).await;
+    synced_activity(&injector).await;
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at + 5_000, 99, 3_000)];
+
+    // Act
+
+    let activity = synced_activity(&injector).await;
+
+    // Assert
+
+    assert_eq!(vec![("2026-09-03".to_string(), 2, 5_000)], activity);
+}
+
+#[tokio::test]
+async fn sync_collection_that_got_older_reviews_not_counted_twice() {
+    // Arrange
+
+    let at = september_3().timestamp_millis();
+    let anki = FakeAnki::holding(vec![]);
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at, 98, 2_000)];
+    let injector = injector(anki.clone(), importing_nothing()).await;
+    synced_activity(&injector).await;
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(at - 5_000, 99, 3_000), (at, 98, 2_000)];
+
+    // Act
+
+    let activity = synced_activity(&injector).await;
+
+    // Assert
+
+    assert_eq!(vec![("2026-09-03".to_string(), 2, 5_000)], activity);
+}
+
+#[tokio::test]
+async fn sync_deleted_cards_review_with_a_negative_time_counts_without_it() {
+    // Arrange
+
+    let anki = FakeAnki::new(vec![]);
+    *anki.deleted_card_reviews.lock().unwrap() = vec![(september_3().timestamp_millis(), 99, -1)];
+    let injector = injector(Arc::new(anki), importing_nothing()).await;
+
+    // Act
+
+    let activity = synced_activity(&injector).await;
+
+    // Assert
+
+    assert_eq!(vec![("2026-09-03".to_string(), 1, 0)], activity);
+}
+
+#[tokio::test]
+async fn sync_deleted_cards_review_left_open_for_hours_counts_an_hour() {
+    // Arrange
+
+    let ten_hours = 36_000_000;
+    let anki = FakeAnki::new(vec![]);
+    *anki.deleted_card_reviews.lock().unwrap() =
+        vec![(september_3().timestamp_millis(), 99, ten_hours)];
+    let injector = injector(Arc::new(anki), importing_nothing()).await;
+
+    // Act
+
+    let activity = synced_activity(&injector).await;
+
+    // Assert
+
+    assert_eq!(vec![("2026-09-03".to_string(), 1, 3_600_000)], activity);
+}
+
+#[tokio::test]
+async fn sync_deleted_cards_reviews_unreadable_still_finishes() {
+    // Arrange
+
+    let errors: [fn() -> AnkiConnectError; 2] = [
+        || AnkiConnectError::Outdated,
+        || AnkiConnectError::Unreachable,
+    ];
+
+    for error in errors {
+        let mut anki = FakeAnki::new(vec![]);
+        anki.rpc_error = Some(error);
+        let injector = injector(Arc::new(anki), importing_nothing()).await;
+
+        // Act
+
+        let activity = synced_activity(&injector).await;
+
+        // Assert
+
+        assert!(activity.is_empty());
+    }
 }
 
 #[tokio::test]

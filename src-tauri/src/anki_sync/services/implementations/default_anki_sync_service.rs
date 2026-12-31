@@ -1,3 +1,4 @@
+mod deleted_card_activity;
 mod export;
 mod import_decks;
 mod phase_timer;
@@ -255,6 +256,10 @@ impl AnkiSyncService for DefaultAnkiSyncService {
         self.anki_sync_repository
             .set_last_synced(&plan.profile, started)
             .await?;
+        // Last, as only the statistics need it and reading Anki's whole log takes seconds.
+        self.commit().await?;
+        self.save_deleted_card_activity().await;
+        timer.lap("deleted cards' reviews");
         timer.finish();
         Ok(AnkiSyncSummary {
             cards: pairs.len(),

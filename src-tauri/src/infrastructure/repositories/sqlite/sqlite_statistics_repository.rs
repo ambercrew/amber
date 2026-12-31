@@ -70,14 +70,23 @@ impl StatisticsRepository for SqliteStatisticsRepository {
         // Finishes without a duration come from outside a study session (bulk finish, the toggle).
         let rows = sqlx::query!(
             r#"SELECT
-                date(reviewed_at, 'localtime') AS "date!: NaiveDate",
-                COUNT(*) AS "reviews!: i64",
-                SUM(MIN(MAX(COALESCE(duration_ms, 0), 0), $1)) AS "duration_ms!: i64"
+                date AS "date!: NaiveDate",
+                SUM(reviews) AS "reviews!: i64",
+                SUM(duration_ms) AS "duration_ms!: i64"
             FROM (
-                SELECT reviewed_at, duration_ms FROM card_review_logs
+                SELECT
+                    date(reviewed_at, 'localtime') AS date,
+                    COUNT(*) AS reviews,
+                    SUM(MIN(MAX(COALESCE(duration_ms, 0), 0), $1)) AS duration_ms
+                FROM (
+                    SELECT reviewed_at, duration_ms FROM card_review_logs
+                    UNION ALL
+                    SELECT reviewed_at, duration_ms FROM learning_asset_review_logs
+                    WHERE action = 'next' OR duration_ms IS NOT NULL
+                )
+                GROUP BY 1
                 UNION ALL
-                SELECT reviewed_at, duration_ms FROM learning_asset_review_logs
-                WHERE action = 'next' OR duration_ms IS NOT NULL
+                SELECT date, reviews, duration_ms FROM anki_deleted_card_activity
             )
             GROUP BY 1
             ORDER BY 1"#,

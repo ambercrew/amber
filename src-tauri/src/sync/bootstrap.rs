@@ -261,6 +261,12 @@ fn table_configs() -> Vec<TableSyncConfig> {
             delete_guard: None,
         },
         TableSyncConfig {
+            name: "anki_deleted_card_activity",
+            granularity: Granularity::Row,
+            fk_constraints: vec![],
+            delete_guard: None,
+        },
+        TableSyncConfig {
             name: "image_occlusion_cards",
             granularity: Granularity::Row,
             fk_constraints: vec![

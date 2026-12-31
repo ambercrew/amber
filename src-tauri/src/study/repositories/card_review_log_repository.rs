@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
@@ -11,6 +13,9 @@ pub trait CardReviewLogRepository: Send + Sync {
 
     /// Reviews of every card that still exists, ordered by card then time.
     async fn get_card_histories(&self) -> Result<Vec<CardReviewLog>, RepositoryError>;
+
+    /// The Unix second of every review, also those of deleted cards.
+    async fn get_review_seconds(&self) -> Result<HashSet<i64>, RepositoryError>;
 
     /// Reviews of `card_ids`, ordered by card then time.
     async fn get_card_histories_of(
