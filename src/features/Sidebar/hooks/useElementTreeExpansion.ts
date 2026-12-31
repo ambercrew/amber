@@ -125,7 +125,6 @@ export function useElementTreeExpansion(data: TreeNodeData[]) {
 		handleSearchChange,
 		reveal,
 		expandTo,
-		anyExpanded: Object.values(treeController.expandedState).some(Boolean),
 		collapseAll,
 	};
 }

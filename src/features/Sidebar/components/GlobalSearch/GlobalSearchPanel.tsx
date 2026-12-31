@@ -160,7 +160,6 @@ function GlobalSearchPanel() {
 				<PanelHeader
 					title="Search"
 					actions={expandAllActions({
-						disabled: elements.length === 0,
 						onExpandAll: () => setCollapsedIds(new Set()),
 						onCollapseAll: () =>
 							setCollapsedIds(

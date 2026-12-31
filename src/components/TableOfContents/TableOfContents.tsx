@@ -245,7 +245,6 @@ function EntryTreeView({
 	);
 	const rowIndexes = useRowIndexes(rows);
 	const entriesById = useMemo(() => collectById(entries), [entries]);
-	const nested = entries.some(entry => entry.children?.length);
 	// Saved too, unlike Mantine's own expand/collapse all, which skip `onNodeExpand`/`onNodeCollapse`.
 	const setAllExpanded = (expanded: boolean) => {
 		const next = getTreeExpandedState(data, expanded ? "*" : []);
@@ -270,7 +269,6 @@ function EntryTreeView({
 				<PanelHeader
 					title="Table of contents"
 					actions={expandAllActions({
-						disabled: !nested,
 						onExpandAll: () => setAllExpanded(true),
 						onCollapseAll: () => setAllExpanded(false),
 					})}

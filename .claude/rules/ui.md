@@ -21,7 +21,7 @@ paths:
 - **Feedback where the click was**: a button says "Added" for a moment, progress and errors show on the item they're about.
 - **Readable in both themes.** Check contrast against WCAG in light and dark, on the surface it's really on (a popover, a selected row), and keep the two themes' colors alike. Values aren't dimmed; gray is for secondary text.
 - **An empty panel or list in a sidebar says so** in one dimmed `sm` line at its top left, where its content would start, never centered, and not while it's still loading.
-- **A sidebar list panel is titled with `PanelHeader`**, its actions beside the title. Where rows open, it has both Expand all and Collapse all (`expandAllActions`), not one button that switches between them. The element tree only has Collapse all.
+- **A sidebar list panel is titled with `PanelHeader`**, its actions beside the title. Where rows open, it has both Expand all and Collapse all (`expandAllActions`), not one button that switches between them. The element tree only has Collapse all. They're never disabled, even with nothing to open or close.
 - **Aligned and even**: controls side by side are the same size, padding looks equal on all sides, icons are centered with their label. An icon stays legible when small and means one thing in the app.
 - **Remember what the user set** (filters, columns, the last choice) when they leave and come back, in local storage.
 - **Works from the keyboard**: sensible first focus, tab order as on screen, Escape to back out, a shortcut for what's done often. Don't focus a text field that isn't what the view is for, as that opens a phone's keyboard.

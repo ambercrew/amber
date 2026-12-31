@@ -276,7 +276,7 @@ describe("useElementTreeExpansion", () => {
 		const { result } = renderHook(() => useElementTreeExpansion(DATA));
 		act(() => void result.current.reveal("cell-card"));
 		await flushMicrotasks();
-		const expandedBefore = result.current.anyExpanded;
+		const expandedBefore = result.current.treeController.expandedState;
 
 		// Act
 
@@ -285,12 +285,16 @@ describe("useElementTreeExpansion", () => {
 
 		// Assert
 
-		expect(expandedBefore).toBe(true);
-		expect(result.current.anyExpanded).toBe(false);
+		expect(Object.values(expandedBefore)).toContain(true);
+		expect(
+			Object.values(result.current.treeController.expandedState),
+		).not.toContain(true);
 		const { result: fresh } = renderHook(() =>
 			useElementTreeExpansion(DATA),
 		);
-		expect(fresh.current.anyExpanded).toBe(false);
+		expect(
+			Object.values(fresh.current.treeController.expandedState),
+		).not.toContain(true);
 	});
 
 	it("Should stay collapsed after the search is cleared when all are collapsed while searching", async () => {
@@ -311,6 +315,8 @@ describe("useElementTreeExpansion", () => {
 		// Assert
 
 		expect(searchAfter).toBe("cell");
-		expect(result.current.anyExpanded).toBe(false);
+		expect(
+			Object.values(result.current.treeController.expandedState),
+		).not.toContain(true);
 	});
 });

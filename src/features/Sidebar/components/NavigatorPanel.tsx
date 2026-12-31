@@ -135,7 +135,6 @@ function NavigatorPanel({ treeState }: NavigatorPanelProps) {
 						{
 							icon: <CollapseAllIcon />,
 							label: "Collapse all",
-							disabled: !treeState.anyExpanded,
 							onClick: treeState.collapseAll,
 						},
 						{

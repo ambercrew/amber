@@ -29,7 +29,7 @@ export default function TableOfContentsPanel({
 			<Stack gap="xs" px="md" pt="sm">
 				<PanelHeader
 					title="Table of contents"
-					actions={expandAllActions({ disabled: true })}
+					actions={expandAllActions()}
 				/>
 				<Text size="sm" c="dimmed">
 					No table of contents for this element.
