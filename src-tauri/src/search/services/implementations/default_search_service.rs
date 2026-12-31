@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
+use uuid::Uuid;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
@@ -13,6 +14,7 @@ use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::repositories::search_repository::SearchRepository;
 use crate::search::services::search_service::SearchService;
 use crate::search::value_objects::search_sort::SearchSort;
+use crate::search::value_objects::sorted_elements::SortedElements;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultSearchService {
@@ -44,6 +46,41 @@ impl SearchService for DefaultSearchService {
         &self,
         scope: ElementScope,
     ) -> Result<Option<HashSet<ElementId>>, RepositoryError> {
+        let filters = self.scope_filters(scope).await?;
+        if filters.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(self.search_repository.matching_ids(&filters).await?))
+    }
+
+    async fn sort_in_scope(
+        &self,
+        element_ids: &[ElementId],
+        scope: ElementScope,
+    ) -> Result<SortedElements, RepositoryError> {
+        let sort = match &scope {
+            ElementScope::SavedQuery(id) => self.saved_query_sort(*id).await?,
+            ElementScope::Custom { sort, .. } => *sort,
+        };
+        let filters = self.scope_filters(scope).await?;
+        let element_ids = self
+            .search_repository
+            .sorted_ids(
+                element_ids,
+                &filters,
+                sort.unwrap_or(SearchSort::RECENTLY_MODIFIED),
+            )
+            .await?;
+        Ok(SortedElements { element_ids, sort })
+    }
+}
+
+impl DefaultSearchService {
+    /// Without the blank ones, which the Browser leaves out too, so a scope matches what it lists.
+    async fn scope_filters(
+        &self,
+        scope: ElementScope,
+    ) -> Result<Vec<ElementFilter>, RepositoryError> {
         let mut filters: Vec<ElementFilter> = match scope {
             ElementScope::SavedQuery(id) => self
                 .saved_query_repository
@@ -52,14 +89,19 @@ impl SearchService for DefaultSearchService {
                 .into_iter()
                 .map(|saved| saved.filter)
                 .collect(),
-            ElementScope::Custom(filters) => filters,
+            ElementScope::Custom { filters, .. } => filters,
         };
-        // The Browser leaves these out too, so a scope matches what it lists.
         filters.retain(|filter| !filter.is_blank());
-        if filters.is_empty() {
-            return Ok(None);
+        Ok(filters)
+    }
+
+    /// By name for a saved query from before sorting existed, as the Browser shows it; `None` for a deleted one.
+    async fn saved_query_sort(&self, id: Uuid) -> Result<Option<SearchSort>, RepositoryError> {
+        match self.saved_query_repository.get_by_id(id).await {
+            Ok(saved_query) => Ok(Some(saved_query.sort.unwrap_or_default())),
+            Err(RepositoryError::NotFound(_)) => Ok(None),
+            Err(err) => Err(err),
         }
-        Ok(Some(self.search_repository.matching_ids(&filters).await?))
     }
 }
 
@@ -67,8 +109,8 @@ impl SearchService for DefaultSearchService {
 mod tests {
     use chrono::Utc;
     use fractional_index::FractionalIndex;
+    use injector::injector::Injector;
     use injector::register_scope;
-    use uuid::Uuid;
 
     use super::*;
     use crate::elements::entities::folder::Folder;
@@ -82,10 +124,31 @@ mod tests {
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_saved_query_repository::SqliteSavedQueryRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_search_repository::SqliteSearchRepository;
+    use crate::saved_queries::entities::saved_query::SavedQuery;
     use crate::saved_queries::entities::saved_query_filter::{
         SelectFilterOperator, StringFilterOperator,
     };
+    use crate::search::value_objects::search_sort::{SearchSortColumn, SortDirection};
     use crate::test_utils::create_test_injector;
+
+    async fn initialize_test_injector() -> Injector {
+        let mut injector = create_test_injector().await;
+        register_scope!(injector, dyn MetaRepository, SqliteMetaRepository);
+        register_scope!(injector, dyn FolderRepository, SqliteFolderRepository);
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
+        register_scope!(
+            injector,
+            dyn SavedQueryRepository,
+            SqliteSavedQueryRepository
+        );
+        register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
+        register_scope!(injector, dyn SearchService, DefaultSearchService);
+        injector
+    }
+
+    fn custom_scope(filters: Vec<ElementFilter>, sort: Option<SearchSort>) -> ElementScope {
+        ElementScope::Custom { filters, sort }
+    }
 
     fn blank_filter() -> ElementFilter {
         ElementFilter::ElementType {
@@ -118,17 +181,7 @@ mod tests {
     async fn scope_matching_ids_blank_filters_are_left_out() {
         // Arrange
 
-        let mut injector = create_test_injector().await;
-        register_scope!(injector, dyn MetaRepository, SqliteMetaRepository);
-        register_scope!(injector, dyn FolderRepository, SqliteFolderRepository);
-        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
-        register_scope!(
-            injector,
-            dyn SavedQueryRepository,
-            SqliteSavedQueryRepository
-        );
-        register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
-        register_scope!(injector, dyn SearchService, DefaultSearchService);
+        let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let folder = make_folder("Rust");
         let folder_id = folder.meta.element_id;
@@ -148,11 +201,11 @@ mod tests {
         // Act
 
         let only_blank = service
-            .scope_matching_ids(ElementScope::Custom(vec![blank_filter()]))
+            .scope_matching_ids(custom_scope(vec![blank_filter()], None))
             .await
             .unwrap();
         let with_name = service
-            .scope_matching_ids(ElementScope::Custom(vec![blank_filter(), name_filter]))
+            .scope_matching_ids(custom_scope(vec![blank_filter(), name_filter], None))
             .await
             .unwrap();
 
@@ -160,5 +213,133 @@ mod tests {
 
         assert_eq!(None, only_blank);
         assert_eq!(Some(HashSet::from([folder_id])), with_name);
+    }
+
+    fn make_saved_query(sort: Option<SearchSort>) -> SavedQuery {
+        SavedQuery {
+            id: Uuid::new_v4(),
+            created_at: Utc::now(),
+            modified_at: Utc::now(),
+            name: "Backwards".into(),
+            sort,
+            columns: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn sort_in_scope_with_a_sort_returns_only_given_ids_in_that_sort() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let saved_query_repository = scope.resolve::<dyn SavedQueryRepository>().await;
+        let service = scope.resolve::<dyn SearchService>().await;
+        let (a, b, c) = (make_folder("A"), make_folder("B"), make_folder("C"));
+        let (a_id, b_id) = (a.meta.element_id, b.meta.element_id);
+        for folder in [a, b, c] {
+            folder_repository.create(folder).await.unwrap();
+        }
+        let sort = Some(SearchSort {
+            column: SearchSortColumn::Name,
+            direction: SortDirection::Desc,
+        });
+        let saved_query = make_saved_query(sort);
+        saved_query_repository.create(&saved_query).await.unwrap();
+
+        // Act
+
+        let custom = service
+            .sort_in_scope(&[a_id, b_id], custom_scope(vec![], sort))
+            .await
+            .unwrap();
+        let saved = service
+            .sort_in_scope(&[a_id, b_id], ElementScope::SavedQuery(saved_query.id))
+            .await
+            .unwrap();
+
+        // Assert
+
+        let expected = SortedElements {
+            element_ids: vec![b_id, a_id],
+            sort,
+        };
+        assert_eq!(expected, custom);
+        assert_eq!(expected, saved);
+    }
+
+    #[tokio::test]
+    async fn sort_in_scope_without_a_sort_returns_most_recently_modified_first() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let service = scope.resolve::<dyn SearchService>().await;
+        let mut older = make_folder("A");
+        older.meta.modified_at -= chrono::Duration::days(1);
+        let newer = make_folder("B");
+        let (older_id, newer_id) = (older.meta.element_id, newer.meta.element_id);
+        folder_repository.create(older).await.unwrap();
+        folder_repository.create(newer).await.unwrap();
+
+        // Act
+
+        let filterless = service
+            .sort_in_scope(&[older_id, newer_id], custom_scope(vec![], None))
+            .await
+            .unwrap();
+        let deleted_saved_query = service
+            .sort_in_scope(
+                &[older_id, newer_id],
+                ElementScope::SavedQuery(Uuid::new_v4()),
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        let expected = SortedElements {
+            element_ids: vec![newer_id, older_id],
+            sort: None,
+        };
+        assert_eq!(expected, filterless);
+        assert_eq!(expected, deleted_saved_query);
+    }
+
+    #[tokio::test]
+    async fn sort_in_scope_saved_query_without_a_sort_returns_ids_by_name() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let folder_repository = scope.resolve::<dyn FolderRepository>().await;
+        let saved_query_repository = scope.resolve::<dyn SavedQueryRepository>().await;
+        let service = scope.resolve::<dyn SearchService>().await;
+        let mut a = make_folder("A");
+        a.meta.modified_at -= chrono::Duration::days(1);
+        let b = make_folder("B");
+        let (a_id, b_id) = (a.meta.element_id, b.meta.element_id);
+        folder_repository.create(a).await.unwrap();
+        folder_repository.create(b).await.unwrap();
+        let saved_query = make_saved_query(None);
+        saved_query_repository.create(&saved_query).await.unwrap();
+
+        // Act
+
+        let actual = service
+            .sort_in_scope(&[b_id, a_id], ElementScope::SavedQuery(saved_query.id))
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(
+            SortedElements {
+                element_ids: vec![a_id, b_id],
+                sort: Some(SearchSort::default()),
+            },
+            actual
+        );
     }
 }

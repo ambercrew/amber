@@ -63,9 +63,10 @@ impl SqliteContentSearchRepository {
                 query_builder.push_bind(element_id.clone());
             }
         }
+        // `CROSS JOIN` has each match seek its `meta` row; SQLite would index the matches and scan `meta`.
         // Only ids are sorted here; texts are read afterwards, as few as the match cap needs.
         query_builder.push(
-            ") p JOIN meta m ON m.element_id = p.id \
+            ") p CROSS JOIN meta m ON m.element_id = p.id \
              WHERE m.trashed_at IS NULL \
              ORDER BY m.modified_at DESC, m.element_id, p.part",
         );

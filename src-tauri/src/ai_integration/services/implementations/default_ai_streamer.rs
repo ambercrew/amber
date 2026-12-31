@@ -388,9 +388,15 @@ pub mod tests {
     use crate::ai_integration::services::implementations::default_document_search_service::DefaultDocumentSearchService;
     use crate::infrastructure::repositories::sqlite::sqlite_ai_document_repository::SqliteAiDocumentRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_content_search_repository::SqliteContentSearchRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_saved_query_repository::SqliteSavedQueryRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_search_repository::SqliteSearchRepository;
+    use crate::saved_queries::repositories::saved_query_repository::SavedQueryRepository;
     use crate::search::repositories::content_search_repository::ContentSearchRepository;
+    use crate::search::repositories::search_repository::SearchRepository;
     use crate::search::services::content_search_service::ContentSearchService;
     use crate::search::services::implementations::default_content_search_service::DefaultContentSearchService;
+    use crate::search::services::implementations::default_search_service::DefaultSearchService;
+    use crate::search::services::search_service::SearchService;
 
     struct MockLexicalJsonConverter;
 
@@ -500,6 +506,13 @@ pub mod tests {
             dyn ContentSearchRepository,
             SqliteContentSearchRepository
         );
+        register_scope!(
+            injector,
+            dyn SavedQueryRepository,
+            SqliteSavedQueryRepository
+        );
+        register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
+        register_scope!(injector, dyn SearchService, DefaultSearchService);
         register_scope!(
             injector,
             dyn ContentSearchService,

@@ -96,14 +96,17 @@ describe("ElementTreeMenuItems", () => {
 
 		const stored = JSON.parse(
 			window.localStorage.getItem("study.recent-custom-queries") ?? "[]",
-		) as unknown[][];
+		) as unknown[];
 		expect(stored).toEqual([
-			[
-				expect.objectContaining({
-					field: "descendantOf",
-					ancestor: folder,
-				}),
-			],
+			{
+				type: "custom",
+				filters: [
+					expect.objectContaining({
+						field: "descendantOf",
+						ancestor: folder,
+					}),
+				],
+			},
 		]);
 	});
 

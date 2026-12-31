@@ -6,11 +6,13 @@ use injector_derive::ScopeInjectable;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
+use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::search::entities::content_search_results::{
     ContentMatch, ContentSearchResults, ElementContentMatches, ElementSearchResults,
 };
 use crate::search::repositories::content_search_repository::ContentSearchRepository;
 use crate::search::services::content_search_service::ContentSearchService;
+use crate::search::services::search_service::SearchService;
 use crate::search::utils::query_words::query_words;
 use crate::search::utils::text_matches::{
     SEARCH_RESULT_WINDOW, SnippetWindow, find_matches, snippet,
@@ -25,6 +27,7 @@ const TEXT_BATCH_SIZE: usize = 64;
 #[derive(ScopeInjectable)]
 pub struct DefaultContentSearchService {
     content_search_repository: Arc<dyn ContentSearchRepository>,
+    search_service: Arc<dyn SearchService>,
 }
 
 /// The elements that may hold a term: those named after it, then the others, by when they were modified.
@@ -41,7 +44,7 @@ impl ContentSearchService for DefaultContentSearchService {
         &self,
         query: &str,
         case_sensitive: bool,
-        within: Option<&HashSet<ElementId>>,
+        scope: Option<ElementScope>,
         is_superseded: &(dyn Fn() -> bool + Send + Sync),
     ) -> Result<Option<ContentSearchResults>, RepositoryError> {
         if query.is_empty() {
@@ -51,8 +54,20 @@ impl ContentSearchService for DefaultContentSearchService {
             .content_search_repository
             .find_candidate_parts(query, case_sensitive)
             .await?;
-        if let Some(within) = within {
-            parts.retain(|part| within.contains(&part.element_id));
+        let mut sort = None;
+        if let Some(scope) = scope {
+            let mut element_ids: Vec<ElementId> = parts.iter().map(|p| p.element_id).collect();
+            element_ids.dedup();
+            let sorted = self
+                .search_service
+                .sort_in_scope(&element_ids, scope)
+                .await?;
+            let ranks: HashMap<ElementId, usize> =
+                sorted.element_ids.into_iter().zip(0..).collect();
+            parts.retain(|part| ranks.contains_key(&part.element_id));
+            // Stable, so each element's parts stay in document order.
+            parts.sort_by_key(|part| ranks[&part.element_id]);
+            sort = sorted.sort;
         }
         let Some(mut results) = self
             .collect_matches(
@@ -67,6 +82,7 @@ impl ContentSearchService for DefaultContentSearchService {
         else {
             return Ok(None);
         };
+        results.sort = sort;
         self.fill_names(&mut results).await?;
         Ok(Some(results))
     }
@@ -329,6 +345,8 @@ mod tests {
     use crate::elements::repositories::card_repository::CardRepository;
     use crate::elements::repositories::extract_repository::ExtractRepository;
     use crate::elements::repositories::meta_repository::MetaRepository;
+    use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+    use crate::elements::services::priority_service::PriorityService;
     use crate::elements::value_objects::element_id::ElementId;
     use crate::elements::value_objects::meta::Meta;
     use crate::elements::value_objects::name_source::NameSource;
@@ -336,7 +354,14 @@ mod tests {
     use crate::infrastructure::repositories::sqlite::sqlite_content_search_repository::SqliteContentSearchRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_extract_repository::SqliteExtractRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_saved_query_repository::SqliteSavedQueryRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_search_repository::SqliteSearchRepository;
+    use crate::saved_queries::entities::saved_query_filter::{ElementFilter, StringFilterOperator};
+    use crate::saved_queries::repositories::saved_query_repository::SavedQueryRepository;
+    use crate::search::repositories::search_repository::SearchRepository;
+    use crate::search::services::implementations::default_search_service::DefaultSearchService;
     use crate::search::utils::text_matches::Snippet;
+    use crate::search::value_objects::search_sort::SearchSort;
     use crate::test_utils::create_test_injector;
 
     use crate::search::value_objects::content_part::ContentPart;
@@ -353,6 +378,14 @@ mod tests {
             dyn ContentSearchRepository,
             SqliteContentSearchRepository
         );
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
+        register_scope!(
+            injector,
+            dyn SavedQueryRepository,
+            SqliteSavedQueryRepository
+        );
+        register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
+        register_scope!(injector, dyn SearchService, DefaultSearchService);
         register_scope!(
             injector,
             dyn ContentSearchService,
@@ -466,6 +499,7 @@ mod tests {
                     ],
                 }],
                 truncated: false,
+                sort: None,
             },
             actual
         );
@@ -748,28 +782,43 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn search_content_within_ids_returns_only_those_elements() {
+    async fn search_content_in_scope_returns_only_its_elements_in_its_sort() {
         // Arrange
 
         let injector = initialize_test_injector().await;
         let scope = injector.start_scope();
         let extract_repository = scope.resolve::<dyn ExtractRepository>().await;
         let service = scope.resolve::<dyn ContentSearchService>().await;
-
-        let inside = create_extract(&extract_repository, "Rust", "wall", Utc::now()).await;
-        create_extract(&extract_repository, "French", "wall", Utc::now()).await;
-        let within = HashSet::from([inside]);
+        let now = Utc::now();
+        let day = chrono::Duration::days(1);
+        let first = create_extract(&extract_repository, "Rust A", "wall wall", now - day).await;
+        create_extract(&extract_repository, "French", "wall", now).await;
+        create_extract(&extract_repository, "Rust without it", "door", now).await;
+        let second = create_extract(&extract_repository, "Rust B", "wall", now).await;
+        let sort = Some(SearchSort::default());
+        let filters = vec![ElementFilter::Name {
+            id: Uuid::new_v4(),
+            operator: StringFilterOperator::Contains,
+            value: "rust".into(),
+        }];
 
         // Act
 
         let actual = service
-            .search_content("wall", false, Some(&within), &|| false)
+            .search_content(
+                "wall",
+                false,
+                Some(ElementScope::Custom { filters, sort }),
+                &|| false,
+            )
             .await
             .unwrap()
             .unwrap();
 
         // Assert
 
-        assert_eq!(vec![inside], element_ids(&actual));
+        assert_eq!(vec![first, second], element_ids(&actual));
+        assert_eq!(2, actual.elements[0].matches.len());
+        assert_eq!(sort, actual.sort);
     }
 }

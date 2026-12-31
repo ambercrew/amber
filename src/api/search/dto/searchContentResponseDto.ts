@@ -1,4 +1,5 @@
 import { ElementId } from "../../../types/elements/elementId";
+import { SearchSortDto } from "./searchSortDto";
 
 export interface ContentMatchDto {
 	index: number;
@@ -16,4 +17,6 @@ export interface ElementContentMatchesDto {
 export interface SearchContentResponseDto {
 	elements: ElementContentMatchesDto[];
 	truncated: boolean;
+	/** The scope's order the elements are in; most recently modified first when `null`. */
+	sort: SearchSortDto | null;
 }

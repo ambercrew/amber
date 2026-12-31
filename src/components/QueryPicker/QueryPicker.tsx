@@ -16,6 +16,18 @@ import {
 import { savedQuerySort } from "../../utils/searchSort";
 import QueryBuilderModal from "./QueryBuilderModal";
 import QuerySelect from "./QuerySelect";
+import { QueryView, useUsedQueryView } from "./useUsedQueryView";
+
+function savedQueryView(
+	savedQuery: SavedQueryResponseDto | null,
+): QueryView | null {
+	return (
+		savedQuery && {
+			sort: savedQuerySort(savedQuery),
+			columns: knownColumns(savedQuery.columns),
+		}
+	);
+}
 
 /**
  * A query dropdown with a button to edit the query yourself, starting from the current query, a
@@ -23,25 +35,36 @@ import QuerySelect from "./QuerySelect";
  */
 export default function QueryPicker({
 	label,
+	storageKey,
 	value,
 	onChange,
 	savedQueries,
+	defaultSort,
 	error,
 }: {
 	/** The dropdown's accessible name. */
 	label: string;
+	/** Names the picker, so each remembers its own sort and columns. */
+	storageKey: string;
 	value: ElementScopeDto | null;
 	onChange: (value: ElementScopeDto | null) => void;
 	savedQueries: SavedQueryResponseDto[];
+	/** The order without a query, only where a query's sort counts: it doesn't for studying. */
+	defaultSort?: SearchSortDto;
 	error?: string | null;
 }) {
 	const { callApi, errorMessage: loadError } = useApi();
-	const customFilters = value?.type === "custom" ? value.filters : null;
-	const savedQuery =
-		value?.type === "savedQuery"
-			? (savedQueries.find(query => query.id === value.savedQueryId) ??
+	const savedQueryOf = (scope: ElementScopeDto | null) =>
+		scope?.type === "savedQuery"
+			? (savedQueries.find(query => query.id === scope.savedQueryId) ??
 				null)
 			: null;
+	const savedQuery = savedQueryOf(value);
+	const { view, setUsed } = useUsedQueryView(
+		storageKey,
+		value,
+		savedQueryView(savedQuery),
+	);
 	const [queryModal, setQueryModal] = useState({
 		opened: false,
 		// Bumped on every open so the modal remounts with fresh state.
@@ -54,34 +77,35 @@ export default function QueryPicker({
 
 	function openQueryModal(
 		initialFilters: ElementFilter[],
-		saved?: {
-			id: string;
-			sort: SearchSortDto;
-			columns: SearchResultColumn[];
-		},
+		initialSort?: SearchSortDto,
+		saved?: { id: string; columns: SearchResultColumn[] },
 	) {
 		setQueryModal(current => ({
 			opened: true,
 			key: current.key + 1,
 			initialFilters,
-			initialSort: saved?.sort,
-			initialColumns: saved?.columns,
+			initialSort: view?.sort ?? initialSort,
+			initialColumns: view?.columns ?? saved?.columns,
 			initialSavedQueryId: saved?.id ?? null,
 		}));
 	}
 
 	function handleOpen() {
 		if (!savedQuery) {
-			openQueryModal(customFilters ?? []);
+			const custom = value?.type === "custom" ? value : null;
+			openQueryModal(custom?.filters ?? [], custom?.sort);
 			return;
 		}
 		void callApi(() => getSavedQueryFilters(savedQuery.id)).then(dtos => {
 			if (dtos) {
-				openQueryModal(fromSavedQueryFilterDtos(dtos), {
-					id: savedQuery.id,
-					sort: savedQuerySort(savedQuery),
-					columns: knownColumns(savedQuery.columns),
-				});
+				openQueryModal(
+					fromSavedQueryFilterDtos(dtos),
+					savedQuerySort(savedQuery),
+					{
+						id: savedQuery.id,
+						columns: knownColumns(savedQuery.columns),
+					},
+				);
 			}
 		});
 	}
@@ -92,7 +116,10 @@ export default function QueryPicker({
 				<QuerySelect
 					aria-label={label}
 					value={value}
-					onChange={onChange}
+					onChange={scope => {
+						setUsed(null);
+						onChange(scope);
+					}}
 					savedQueries={savedQueries}
 					error={error ?? loadError}
 					flex={1}
@@ -115,10 +142,20 @@ export default function QueryPicker({
 				initialSort={queryModal.initialSort}
 				initialColumns={queryModal.initialColumns}
 				initialSavedQueryId={queryModal.initialSavedQueryId}
+				defaultSort={defaultSort}
 				onClose={() =>
 					setQueryModal(current => ({ ...current, opened: false }))
 				}
-				onUse={onChange}
+				onUse={(scope, used) => {
+					setUsed(
+						used && {
+							scope,
+							savedView: savedQueryView(savedQueryOf(scope)),
+							view: used,
+						},
+					);
+					onChange(scope);
+				}}
 			/>
 		</>
 	);

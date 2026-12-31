@@ -29,4 +29,12 @@ pub trait SearchRepository: Send + Sync {
         &self,
         filters: &[ElementFilter],
     ) -> Result<HashSet<ElementId>, RepositoryError>;
+
+    /// Those of `element_ids` that are live and match every filter, in `sort`'s order (ties by priority).
+    async fn sorted_ids(
+        &self,
+        element_ids: &[ElementId],
+        filters: &[ElementFilter],
+        sort: SearchSort,
+    ) -> Result<Vec<ElementId>, RepositoryError>;
 }

@@ -38,6 +38,8 @@ interface SavedQuerySelectorProps {
 	onFiltersChange: (filters: ElementFilter[]) => void;
 	sort: SearchSortDto;
 	onSortChange: (sort: SearchSortDto) => void;
+	/** What an unsaved query without its own sort goes back to when picked. Without it, the current sort stays. */
+	defaultSort?: SearchSortDto;
 	columns: SearchResultColumn[];
 	onColumnsChange: (columns: SearchResultColumn[]) => void;
 	loadedSavedQueryId: string | null;
@@ -57,6 +59,7 @@ export default function SavedQuerySelector({
 	onFiltersChange,
 	sort,
 	onSortChange,
+	defaultSort,
 	columns,
 	onColumnsChange,
 	loadedSavedQueryId,
@@ -138,6 +141,8 @@ export default function SavedQuerySelector({
 			onSortChange(DEFAULT_SEARCH_SORT);
 			onColumnsChange(DEFAULT_COLUMNS);
 		}
+		const pickedSort = picked?.sort ?? defaultSort;
+		if (pickedSort) onSortChange(pickedSort);
 		handleUnload();
 		onFiltersChange(picked?.filters ?? []);
 	}

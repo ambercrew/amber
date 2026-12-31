@@ -61,7 +61,7 @@ function ElementTreeMenuItems({
 				onClick={() => {
 					const scope = elementStudyScope(elementId);
 					dispatch(changeStudyScopeAction(scope));
-					remember(scope.filters);
+					remember(scope);
 					runCommand("enter-study-mode");
 				}}>
 				Scope study to this {elementTypeLabel(elementId.type)}

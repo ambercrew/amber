@@ -3,11 +3,25 @@ import {
 	SearchSortDto,
 } from "../api/search/dto/searchSortDto";
 import { SavedQueryResponseDto } from "../api/savedQueries/dto/savedQueryResponseDto";
+import { searchResultColumns } from "../components/SearchResultsTable/searchResultColumns";
 
 export const DEFAULT_SEARCH_SORT: SearchSortDto = {
 	column: "name",
 	direction: "asc",
 };
+
+/** The global search's order without a query. */
+export const RECENTLY_MODIFIED_SORT: SearchSortDto = {
+	column: "modified",
+	direction: "desc",
+};
+
+/** Such as "by last reviewed", to follow what is sorted. */
+export function searchSortLabel({ column }: SearchSortDto): string {
+	const label =
+		searchResultColumns.find(({ id }) => id === column)?.label ?? "Name";
+	return `by ${label.toLowerCase()}`;
+}
 
 /** Clicking the sorted column flips it; any other column starts ascending. */
 export function nextSearchSort(

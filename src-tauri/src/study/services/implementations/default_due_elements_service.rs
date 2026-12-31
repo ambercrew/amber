@@ -987,7 +987,10 @@ mod tests {
 
         let due = ids(service
             .get_due_elements(
-                Some(ElementScope::Custom(vec![name_contains("Rust")])),
+                Some(ElementScope::Custom {
+                    filters: vec![name_contains("Rust")],
+                    sort: None,
+                }),
                 None,
             )
             .await

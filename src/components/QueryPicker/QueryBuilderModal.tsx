@@ -24,9 +24,11 @@ import { ElementScopeDto } from "../../api/savedQueries/dto/elementScopeDto";
 import { useElementSearch } from "../../hooks/useElementSearch";
 import { useFilterOptions } from "../../hooks/useFilterOptions";
 import { useSavedQueryList } from "../../hooks/useSavedQueryList";
-import { queryScope } from "../../utils/queryScope";
-import { DEFAULT_SEARCH_SORT } from "../../utils/searchSort";
+import { isLoadedQueryEdited } from "../../utils/isSavedQueryEdited";
+import { queryScope, withQuerySort } from "../../utils/queryScope";
+import { DEFAULT_SEARCH_SORT, savedQuerySort } from "../../utils/searchSort";
 import { useRecentCustomQueries } from "./useRecentCustomQueries";
+import { QueryView } from "./useUsedQueryView";
 
 /** In a window too short for this and the rest, the modal scrolls. */
 const RESULTS_MIN_HEIGHT = "16rem";
@@ -41,6 +43,7 @@ export default function QueryBuilderModal({
 	initialSort,
 	initialColumns,
 	initialSavedQueryId = null,
+	defaultSort,
 	onClose,
 	onUse,
 }: {
@@ -51,13 +54,16 @@ export default function QueryBuilderModal({
 	initialColumns?: SearchResultColumn[];
 	/** The saved query `initialFilters` come from, if any. */
 	initialSavedQueryId?: string | null;
+	/** What a new query is sorted by, only where the sort counts, so the used query carries it. */
+	defaultSort?: SearchSortDto;
 	onClose: () => void;
-	onUse: (scope: ElementScopeDto | null) => void;
+	/** `view` is what the table showed, `null` for a saved query's own. */
+	onUse: (scope: ElementScopeDto | null, view: QueryView | null) => void;
 }) {
 	const { remember } = useRecentCustomQueries();
 	const [filters, setFilters] = useState<ElementFilter[]>(initialFilters);
 	const [sort, setSort] = useState<SearchSortDto>(
-		initialSort ?? DEFAULT_SEARCH_SORT,
+		initialSort ?? defaultSort ?? DEFAULT_SEARCH_SORT,
 	);
 	const [loadedSavedQueryId, setLoadedSavedQueryId] =
 		useState(initialSavedQueryId);
@@ -93,9 +99,34 @@ export default function QueryBuilderModal({
 	});
 
 	function handleUse() {
-		const scope = queryScope(filters, loadedSavedQueryId, loadedFilters);
-		if (scope?.type === "custom") remember(scope.filters);
-		onUse(scope);
+		const unsorted = queryScope(filters, loadedSavedQueryId, loadedFilters);
+		const loadedSavedQuery = savedQueries.find(
+			query => query.id === loadedSavedQueryId,
+		);
+		const scope = defaultSort
+			? withQuerySort(
+					unsorted,
+					filters,
+					sort,
+					// Until the list loads, it's the one the builder opened on.
+					loadedSavedQuery
+						? savedQuerySort(loadedSavedQuery)
+						: (initialSort ?? DEFAULT_SEARCH_SORT),
+					defaultSort,
+				)
+			: unsorted;
+		if (scope?.type === "custom")
+			remember(scope, defaultSort !== undefined);
+		const showsSavedView =
+			loadedSavedQueryId !== null &&
+			!isLoadedQueryEdited(
+				filters,
+				sort,
+				columns,
+				loadedFilters,
+				loadedSavedQuery ?? null,
+			);
+		onUse(scope, showsSavedView ? null : { sort, columns });
 		onClose();
 	}
 
@@ -137,6 +168,7 @@ export default function QueryBuilderModal({
 							onFiltersChange={setFilters}
 							sort={sort}
 							onSortChange={setSort}
+							defaultSort={defaultSort}
 							columns={columns}
 							onColumnsChange={setColumns}
 							loadedSavedQueryId={loadedSavedQueryId}

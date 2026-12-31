@@ -18,6 +18,7 @@ export default function StudyScopeSettings({
 			description="Only study elements matching a saved or recent query.">
 			<QueryPicker
 				label="Study scope"
+				storageKey="study"
 				value={value}
 				onChange={onChange}
 				savedQueries={savedQueries}

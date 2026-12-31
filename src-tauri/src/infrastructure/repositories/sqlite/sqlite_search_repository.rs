@@ -130,9 +130,40 @@ impl SearchRepository for SqliteSearchRepository {
         filters: &[ElementFilter],
     ) -> Result<HashSet<ElementId>, RepositoryError> {
         let content_matches = self.content_matches(filters).await?;
-        let rows: Vec<SearchRow> = {
+        let query_builder = filtered_query(filters, &content_matches, None);
+        let ids = self.fetch_ids(query_builder, filters).await?;
+        Ok(ids.into_iter().collect())
+    }
+
+    async fn sorted_ids(
+        &self,
+        element_ids: &[ElementId],
+        filters: &[ElementFilter],
+        sort: SearchSort,
+    ) -> Result<Vec<ElementId>, RepositoryError> {
+        let content_matches = self.content_matches(filters).await?;
+        let mut query_builder = filtered_query(filters, &content_matches, sort_join(sort.column));
+        query_builder.push(" AND m.element_id IN (SELECT value FROM json_each(");
+        query_builder.push_bind(ids_json(element_ids.iter().map(ElementId::id)));
+        query_builder.push(")) ORDER BY ");
+        query_builder.push(order_by_clause(sort));
+        self.fetch_ids(query_builder, filters).await
+    }
+}
+
+/// The ids of the elements whose text holds each content filter's value, by that value, as `ids_json`.
+type ContentMatches = HashMap<String, String>;
+
+impl SqliteSearchRepository {
+    /// Runs a `filtered_query` made with `filters`, whose priority ones it applies, keeping its order.
+    async fn fetch_ids(
+        &self,
+        query_builder: QueryBuilder<Sqlite>,
+        filters: &[ElementFilter],
+    ) -> Result<Vec<ElementId>, RepositoryError> {
+        let rows = {
             let mut tx = self.tx.lock().await;
-            fetch_rows(tx.as_mut(), filtered_query(filters, &content_matches, None)).await?
+            fetch_rows(tx.as_mut(), query_builder).await?
         };
         let element_ids: Vec<ElementId> = rows
             .into_iter()
@@ -140,7 +171,7 @@ impl SearchRepository for SqliteSearchRepository {
             .collect();
 
         if !has_priority_filter(filters) {
-            return Ok(element_ids.into_iter().collect());
+            return Ok(element_ids);
         }
         let priority_by_element_id = self.priority_info_batch(&element_ids).await?;
         Ok(element_ids
@@ -153,12 +184,7 @@ impl SearchRepository for SqliteSearchRepository {
             })
             .collect())
     }
-}
 
-/// The ids of the elements whose text holds each content filter's value, by that value, as `ids_json`.
-type ContentMatches = HashMap<String, String>;
-
-impl SqliteSearchRepository {
     /// Looked up before the search, as SQLite alone can't match text the way the global search does.
     async fn content_matches(
         &self,

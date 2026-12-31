@@ -115,10 +115,13 @@ describe("QueryBuilderModal", () => {
 				filters: [{ index: 0, filter }],
 			}),
 		);
-		expect(onUse).toHaveBeenCalledWith({
-			type: "savedQuery",
-			savedQueryId: SAVED_QUERY_ID,
-		});
+		expect(onUse).toHaveBeenCalledWith(
+			{
+				type: "savedQuery",
+				savedQueryId: SAVED_QUERY_ID,
+			},
+			null,
+		);
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 
@@ -165,10 +168,13 @@ describe("QueryBuilderModal", () => {
 
 		// Assert
 
-		expect(onUse).toHaveBeenCalledWith({
-			type: "savedQuery",
-			savedQueryId: SAVED_QUERY_ID,
-		});
+		expect(onUse).toHaveBeenCalledWith(
+			{
+				type: "savedQuery",
+				savedQueryId: SAVED_QUERY_ID,
+			},
+			null,
+		);
 	});
 
 	it("Should use a custom query when the loaded saved query was edited", async () => {
@@ -185,10 +191,13 @@ describe("QueryBuilderModal", () => {
 
 		// Assert
 
-		expect(onUse).toHaveBeenCalledWith({
-			type: "custom",
-			filters: [filter],
-		});
+		expect(onUse).toHaveBeenCalledWith(
+			{
+				type: "custom",
+				filters: [filter],
+			},
+			expect.anything(),
+		);
 	});
 
 	it("Should preview the elements matching the filters when opened", async () => {
@@ -232,10 +241,13 @@ describe("QueryBuilderModal", () => {
 
 		// Assert
 
-		expect(onUse).toHaveBeenCalledWith({
-			type: "custom",
-			filters: [filter],
-		});
+		expect(onUse).toHaveBeenCalledWith(
+			{
+				type: "custom",
+				filters: [filter],
+			},
+			expect.anything(),
+		);
 		expect(createSavedQuery).not.toHaveBeenCalled();
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
@@ -260,7 +272,7 @@ describe("QueryBuilderModal", () => {
 				window.localStorage.getItem("study.recent-custom-queries") ??
 					"[]",
 			),
-		).toEqual([[filter]]);
+		).toEqual([{ type: "custom", filters: [filter] }]);
 	});
 
 	it("Should show the columns picked in the Browser when it lists results", async () => {
@@ -296,6 +308,45 @@ describe("QueryBuilderModal", () => {
 		).toEqual(["Name", "Lapses", "Study profile"]);
 		expect(searchElements).toHaveBeenCalledWith(
 			expect.objectContaining({ includeStudyProfile: true }),
+		);
+	});
+
+	it("Should go back to the default sort when a recent query without one is picked", async () => {
+		// Arrange
+
+		window.localStorage.setItem(
+			"study.recent-custom-queries",
+			JSON.stringify([{ type: "custom", filters: [TAGS_FILTER] }]),
+		);
+		const onUse = vi.fn();
+		const user = userEvent.setup();
+		renderWithProviders(
+			<QueryBuilderModal
+				opened
+				initialFilters={[]}
+				initialSort={{ column: "due", direction: "asc" }}
+				defaultSort={{ column: "modified", direction: "desc" }}
+				onClose={vi.fn()}
+				onUse={onUse}
+			/>,
+		);
+		await user.click(
+			await screen.findByRole("combobox", { name: "Saved query" }),
+		);
+		await user.click(await screen.findByRole("option", { name: /math/ }));
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Use query" }));
+
+		// Assert
+
+		expect(onUse).toHaveBeenCalledWith(
+			{
+				type: "custom",
+				filters: [TAGS_FILTER],
+			},
+			expect.anything(),
 		);
 	});
 });

@@ -4,12 +4,15 @@ use crate::elements::value_objects::element_id::ElementId;
 use crate::search::entities::content_search_results::{
     ContentMatch, ContentSearchResults, ElementContentMatches,
 };
+use crate::search::value_objects::search_sort::SearchSort;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchContentResponseDto {
     pub elements: Vec<ElementContentMatchesDto>,
     pub truncated: bool,
+    /// The scope's order the elements are in; most recently modified first when `None`.
+    pub sort: Option<SearchSort>,
 }
 
 #[derive(Serialize)]
@@ -35,6 +38,7 @@ impl From<ContentSearchResults> for SearchContentResponseDto {
         SearchContentResponseDto {
             elements: results.elements.into_iter().map(Into::into).collect(),
             truncated: results.truncated,
+            sort: results.sort,
         }
     }
 }

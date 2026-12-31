@@ -35,6 +35,14 @@ pub struct SearchSort {
     pub direction: SortDirection,
 }
 
+impl SearchSort {
+    /// A content search's order until its scope has a sort.
+    pub const RECENTLY_MODIFIED: Self = Self {
+        column: SearchSortColumn::Modified,
+        direction: SortDirection::Desc,
+    };
+}
+
 impl SearchSortColumn {
     pub fn as_str(self) -> &'static str {
         match self {

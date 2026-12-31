@@ -44,6 +44,7 @@ The Browser and `QueryBuilderModal` share the results table, its toolbar, `useEl
 
 - Columns are declared once in `searchResultColumns.ts`; a sortable one also needs a `SearchSortColumn` on both sides.
 - A saved query keeps its columns in `synced_configurations` rather than its own table, as a migration would stop older devices syncing. The tables and the `SAVED_SEARCH_COLUMNS` key keep their old name, saved searches, for the same reason.
+- The query builder opens again on the sort and columns its query was last used with (`useUsedQueryView`), per picker and device, until another query is picked or the saved query's own change. This only sets up the builder's table: the sort the global search follows is the scope's.
 - A failed save, rename or delete shows its error under the picker or in the modal, which stays open.
 - The Browser's search lives in the `elementsBrowser` slice, so leaving and returning keeps everything, scroll position included. Its filters, sort, columns and loaded query also survive a restart. `resetElementsBrowser` forgets them when the database changes.
 
@@ -57,6 +58,8 @@ The Browser and `QueryBuilderModal` share the results table, its toolbar, `useEl
 ## Global search
 
 - The sidebar's Search tab finds a substring in every live element's stored plain text through `search_content`. PDFs have no stored text and aren't searched.
-- There's no index: SQL prefilters with `LIKE`/`instr`, and `search/utils/text_matches.rs` matches exactly.
+- There's no index on the text, as one can't find a substring inside a word: SQL prefilters with `LIKE`/`instr`, and `search/utils/text_matches.rs` matches exactly.
 - **Keep `text_matches.rs` in step with `findMatches.ts`**: a match's `index` must be the one find in page gives it, as a click opens the element on that match (`openSearchAtMatch`).
+- **A query scopes the search and orders it.** The text search runs first, then the default search filters and sorts only the elements it found (`SearchService::sort_in_scope`), as a Content filter would scan every text a second time. The match cap follows that order; without a sort, it's most recently modified first.
+- The backend looks up a saved query's sort, by name when it has none, as the Browser shows it. An unsaved query's travels in its scope (`CustomScopeDto.sort`), left out when it's the default. Studying shares the picker but ignores the sort, so only the search passes `QueryPicker` a `defaultSort`.
 - A newer search supersedes a running one (`LatestContentSearch`), which then returns `null`.

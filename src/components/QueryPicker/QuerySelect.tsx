@@ -50,7 +50,9 @@ export default function QuerySelect({
 	const recentIndex = useMemo(
 		() =>
 			customFilters && !customLabel
-				? recents.findIndex(query => isSameQuery(query, customFilters))
+				? recents.findIndex(recent =>
+						isSameQuery(recent.filters, customFilters),
+					)
 				: -1,
 		[recents, customFilters, customLabel],
 	);
@@ -60,7 +62,7 @@ export default function QuerySelect({
 		if (!selected) onChange(null);
 		else if (selected.startsWith(RECENT_PREFIX)) {
 			const index = Number(selected.slice(RECENT_PREFIX.length));
-			onChange({ type: "custom", filters: recents[index] });
+			onChange(recents[index]);
 		} else if (selected.startsWith(SAVED_PREFIX)) {
 			onChange({
 				type: "savedQuery",

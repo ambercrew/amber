@@ -8,6 +8,7 @@ use crate::saved_queries::entities::saved_query_filter::ElementFilter;
 use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::search::entities::element_search_result::ElementSearchResult;
 use crate::search::value_objects::search_sort::SearchSort;
+use crate::search::value_objects::sorted_elements::SortedElements;
 
 #[async_trait]
 pub trait SearchService: Send + Sync {
@@ -26,4 +27,11 @@ pub trait SearchService: Send + Sync {
         &self,
         scope: ElementScope,
     ) -> Result<Option<HashSet<ElementId>>, RepositoryError>;
+
+    /// Those of `element_ids` in `scope`, in its order.
+    async fn sort_in_scope(
+        &self,
+        element_ids: &[ElementId],
+        scope: ElementScope,
+    ) -> Result<SortedElements, RepositoryError>;
 }

@@ -1,21 +1,20 @@
-use std::collections::HashSet;
-
 use async_trait::async_trait;
 
 use crate::common::repository_error::RepositoryError;
 use crate::elements::value_objects::element_id::ElementId;
+use crate::saved_queries::value_objects::element_scope::ElementScope;
 use crate::search::entities::content_search_results::{ContentSearchResults, ElementSearchResults};
 use crate::search::utils::text_matches::SnippetWindow;
 
 #[async_trait]
 pub trait ContentSearchService: Send + Sync {
-    /// Every match of `query` in live elements' content (only `within`'s, if given), as a substring
-    /// anywhere in a word. `None` when `is_superseded` turned true first, checked between batches.
+    /// Every match of `query` in live elements' content, as a substring anywhere in a word: only `scope`'s
+    /// elements, if given, in its order. `None` when `is_superseded` turned true first, checked between batches.
     async fn search_content(
         &self,
         query: &str,
         case_sensitive: bool,
-        within: Option<&HashSet<ElementId>>,
+        scope: Option<ElementScope>,
         is_superseded: &(dyn Fn() -> bool + Send + Sync),
     ) -> Result<Option<ContentSearchResults>, RepositoryError>;
 

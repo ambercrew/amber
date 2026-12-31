@@ -150,6 +150,8 @@ pub(in crate::ai_integration) mod tests {
     use crate::elements::repositories::extract_repository::ExtractRepository;
     use crate::elements::repositories::learning_asset_repository::LearningAssetRepository;
     use crate::elements::repositories::meta_repository::MetaRepository;
+    use crate::elements::services::implementations::default_priority_service::DefaultPriorityService;
+    use crate::elements::services::priority_service::PriorityService;
     use crate::elements::value_objects::meta::Meta;
     use crate::elements::value_objects::name_source::NameSource;
     use crate::infrastructure::repositories::sqlite::sqlite_card_repository::SqliteCardRepository;
@@ -157,8 +159,14 @@ pub(in crate::ai_integration) mod tests {
     use crate::infrastructure::repositories::sqlite::sqlite_extract_repository::SqliteExtractRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_learning_asset_repository::SqliteLearningAssetRepository;
     use crate::infrastructure::repositories::sqlite::sqlite_meta_repository::SqliteMetaRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_saved_query_repository::SqliteSavedQueryRepository;
+    use crate::infrastructure::repositories::sqlite::sqlite_search_repository::SqliteSearchRepository;
+    use crate::saved_queries::repositories::saved_query_repository::SavedQueryRepository;
     use crate::search::repositories::content_search_repository::ContentSearchRepository;
+    use crate::search::repositories::search_repository::SearchRepository;
     use crate::search::services::implementations::default_content_search_service::DefaultContentSearchService;
+    use crate::search::services::implementations::default_search_service::DefaultSearchService;
+    use crate::search::services::search_service::SearchService;
     use crate::test_utils::create_test_injector;
 
     use super::*;
@@ -172,6 +180,14 @@ pub(in crate::ai_integration) mod tests {
             dyn ContentSearchRepository,
             SqliteContentSearchRepository
         );
+        register_scope!(injector, dyn PriorityService, DefaultPriorityService);
+        register_scope!(
+            injector,
+            dyn SavedQueryRepository,
+            SqliteSavedQueryRepository
+        );
+        register_scope!(injector, dyn SearchRepository, SqliteSearchRepository);
+        register_scope!(injector, dyn SearchService, DefaultSearchService);
         register_scope!(
             injector,
             dyn ContentSearchService,

@@ -7,7 +7,7 @@ use crate::saved_queries::dto::element_scope_request_dto::ElementScopeRequestDto
 pub struct SearchContentRequestDto {
     pub query: String,
     pub case_sensitive: bool,
-    /// Only elements in this scope are searched; every live element when absent.
+    /// Only elements in this scope are searched, in its sort; every live element when absent.
     #[serde(default)]
     pub scope: Option<ElementScopeRequestDto>,
 }

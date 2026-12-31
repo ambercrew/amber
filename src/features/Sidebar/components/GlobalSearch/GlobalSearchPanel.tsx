@@ -32,6 +32,10 @@ import {
 	flattenSearchResults,
 	searchMatchKey,
 } from "../../utils/flattenSearchResults";
+import {
+	RECENTLY_MODIFIED_SORT,
+	searchSortLabel,
+} from "../../../../utils/searchSort";
 import { expandAllActions } from "../../../../components/PanelHeader/expandAllActions";
 import PanelHeader from "../../../../components/PanelHeader/PanelHeader";
 import GlobalSearchResults from "./GlobalSearchResults";
@@ -146,6 +150,7 @@ function GlobalSearchPanel() {
 				{results.truncated && "First "}
 				<Count count={matchCount} noun="result" /> in{" "}
 				<Count count={elements.length} noun="element" />
+				{results.sort && `, ${searchSortLabel(results.sort)}`}
 			</>
 		);
 
@@ -209,9 +214,11 @@ function GlobalSearchPanel() {
 				/>
 				<QueryPicker
 					label="Search scope"
+					storageKey="global-search"
 					value={scope}
 					onChange={setScope}
 					savedQueries={savedQueries}
+					defaultSort={RECENTLY_MODIFIED_SORT}
 					error={savedQueriesError}
 				/>
 				<Stack gap={2}>

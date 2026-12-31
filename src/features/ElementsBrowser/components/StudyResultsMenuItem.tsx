@@ -26,7 +26,7 @@ export default function StudyResultsMenuItem({
 
 	function handleClick() {
 		dispatch(changeStudyScopeAction(scope));
-		if (scope?.type === "custom") remember(scope.filters);
+		if (scope?.type === "custom") remember(scope);
 		runCommand("enter-study-mode");
 	}
 

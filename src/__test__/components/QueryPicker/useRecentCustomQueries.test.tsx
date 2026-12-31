@@ -3,15 +3,23 @@ import {
 	isSameQuery,
 	useRecentCustomQueries,
 } from "../../../components/QueryPicker/useRecentCustomQueries";
-import { ElementFilter } from "../../../api/savedQueries/dto/elementFilter";
+import { CustomScopeDto } from "../../../api/savedQueries/dto/elementScopeDto";
 
-function nameQuery(value: string): ElementFilter[] {
-	return [
-		{ id: crypto.randomUUID(), field: "name", operator: "contains", value },
-	];
+function nameQuery(value: string): CustomScopeDto {
+	return {
+		type: "custom",
+		filters: [
+			{
+				id: crypto.randomUUID(),
+				field: "name",
+				operator: "contains",
+				value,
+			},
+		],
+	};
 }
 
-async function rememberAll(queries: ElementFilter[][]) {
+async function rememberAll(queries: CustomScopeDto[]) {
 	const { result } = renderHook(() => useRecentCustomQueries());
 	for (const query of queries) {
 		act(() => result.current.remember(query));
@@ -52,7 +60,9 @@ describe("useRecentCustomQueries", () => {
 		// Assert
 
 		expect(result.current.recents).toHaveLength(2);
-		expect(isSameQuery(result.current.recents[0], rust)).toBe(true);
+		expect(
+			isSameQuery(result.current.recents[0].filters, rust.filters),
+		).toBe(true);
 	});
 
 	it("Should keep only the five newest queries when more are remembered", async () => {
@@ -72,10 +82,57 @@ describe("useRecentCustomQueries", () => {
 	it("Should not remember a query when it has no filters", async () => {
 		// Arrange, Act
 
-		const result = await rememberAll([[]]);
+		const result = await rememberAll([{ type: "custom", filters: [] }]);
 
 		// Assert
 
 		expect(result.current.recents).toEqual([]);
 	});
+
+	it("Should list a query stored as only its filters when another is remembered", async () => {
+		// Arrange
+
+		const rust = nameQuery("Rust");
+		const french: CustomScopeDto = {
+			...nameQuery("French"),
+			sort: { column: "due", direction: "asc" },
+		};
+		window.localStorage.setItem(
+			"study.recent-custom-queries",
+			JSON.stringify([rust.filters]),
+		);
+
+		// Act
+
+		const result = await rememberAll([french]);
+
+		// Assert
+
+		expect(result.current.recents).toEqual([french, rust]);
+	});
+
+	it.each([
+		["keep", "it is studied", false, { column: "due", direction: "asc" }],
+		["drop", "it is searched without one", true, undefined],
+	] as const)(
+		"Should %s a query's stored sort when %s",
+		async (_, __, sortCounts, expected) => {
+			// Arrange
+
+			const rust = nameQuery("Rust");
+			const result = await rememberAll([
+				{ ...rust, sort: { column: "due", direction: "asc" } },
+			]);
+
+			// Act
+
+			act(() => result.current.remember(rust, sortCounts));
+			await act(async () => {});
+
+			// Assert
+
+			expect(result.current.recents).toHaveLength(1);
+			expect(result.current.recents[0].sort).toEqual(expected);
+		},
+	);
 });

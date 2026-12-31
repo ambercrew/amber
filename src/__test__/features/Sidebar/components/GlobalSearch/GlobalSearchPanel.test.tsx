@@ -1,3 +1,4 @@
+import { SEARCH_RESULT_DEFAULTS } from "../../../../test-utils/searchResultDefaults";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -8,7 +9,10 @@ import {
 import { listBibliographicalSources } from "../../../../../api/bibliographicalSources/api/bibliographicalSourcesApi";
 import { listStudyProfiles } from "../../../../../api/study/api/studyProfileApi";
 import { SavedQueryResponseDto } from "../../../../../api/savedQueries/dto/savedQueryResponseDto";
-import { searchContent } from "../../../../../api/search/api/searchApi";
+import {
+	searchContent,
+	searchElements,
+} from "../../../../../api/search/api/searchApi";
 import { SearchContentResponseDto } from "../../../../../api/search/dto/searchContentResponseDto";
 import GlobalSearchPanel from "../../../../../features/Sidebar/components/GlobalSearch/GlobalSearchPanel";
 import { setupStore } from "../../../../../stores/store";
@@ -50,6 +54,7 @@ const RESPONSE: SearchContentResponseDto = {
 		},
 	],
 	truncated: false,
+	sort: null,
 };
 
 describe("GlobalSearchPanel", () => {
@@ -335,6 +340,7 @@ describe("GlobalSearchPanel", () => {
 			...RUST,
 			id: "b6e2a1d5-7b9f-4d2f-8e66-1c8d2a6b3f21",
 			name: "Plants",
+			sort: { column: "modified", direction: "desc" } as const,
 		};
 		const stored: SavedQueryResponseDto[] = [];
 		vi.mocked(getSavedQueryFilters).mockResolvedValue([]);
@@ -382,5 +388,125 @@ describe("GlobalSearchPanel", () => {
 				}),
 			).toHaveValue("Plants"),
 		);
+	});
+
+	it("Should say what the results are sorted by when the scope sorts them", async () => {
+		// Arrange
+
+		vi.mocked(searchContent).mockResolvedValue({
+			...RESPONSE,
+			sort: { column: "lastReviewed", direction: "desc" },
+		});
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+
+		// Act
+
+		await user.type(
+			screen.getByRole("textbox", { name: "Search in all elements" }),
+			"synth",
+		);
+
+		// Assert
+
+		await waitFor(() =>
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"3 results in 2 elements, by last reviewed",
+			),
+		);
+	});
+
+	it("Should start a new query at the most recently modified when the query builder is opened", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
+
+		// Assert
+
+		await waitFor(() =>
+			expect(searchElements).toHaveBeenCalledWith(
+				expect.objectContaining({
+					sort: { column: "modified", direction: "desc" },
+				}),
+			),
+		);
+	});
+
+	it("Should search in the picked order when a query with only a sort is used", async () => {
+		// Arrange
+
+		vi.mocked(searchElements).mockResolvedValue([
+			{
+				type: "card",
+				id: "card-1",
+				name: "Plants",
+				priority: { position: 1, total: 1, percentile: 0 },
+				due: null,
+				tags: [],
+				...SEARCH_RESULT_DEFAULTS,
+			},
+		]);
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+		await user.type(
+			screen.getByRole("textbox", { name: "Search in all elements" }),
+			"synth",
+		);
+		await user.click(screen.getByRole("button", { name: "Edit query" }));
+		const dialog = await screen.findByRole("dialog", { name: /^Query/ });
+		await user.click(
+			await within(dialog).findByRole("button", { name: /^Name/ }),
+		);
+
+		// Act
+
+		await user.click(
+			within(dialog).getByRole("button", { name: "Use query" }),
+		);
+
+		// Assert
+
+		await waitFor(() =>
+			expect(searchContent).toHaveBeenLastCalledWith({
+				query: "synth",
+				caseSensitive: false,
+				scope: {
+					type: "custom",
+					filters: [],
+					sort: { column: "name", direction: "asc" },
+				},
+			}),
+		);
+		expect(
+			screen.getByLabelText("Search scope", { selector: "input" }),
+		).toHaveValue("Everything, by name");
+	});
+
+	it("Should hide and show every match when all are collapsed and expanded", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<GlobalSearchPanel />);
+		await user.type(
+			screen.getByRole("textbox", { name: "Search in all elements" }),
+			"synth",
+		);
+		await screen.findByText("Biology");
+
+		// Act
+
+		await user.click(screen.getByRole("button", { name: "Collapse all" }));
+		const collapsed = screen.queryAllByText(/^synth$/i).length;
+		await user.click(screen.getByRole("button", { name: "Expand all" }));
+		const expanded = screen.queryAllByText(/^synth$/i).length;
+
+		// Assert
+
+		expect([collapsed, expanded]).toEqual([0, 3]);
 	});
 });

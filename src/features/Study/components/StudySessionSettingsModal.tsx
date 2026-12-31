@@ -147,7 +147,7 @@ function StudySessionSettingsModal() {
 			await dispatch(
 				changeSessionSettingsAction(scope, aheadDraft, navigate),
 			);
-			if (scope?.type === "custom") remember(scope.filters);
+			if (scope?.type === "custom") remember(scope);
 			window.dispatchEvent(new Event(STUDY_SESSION_SETTINGS_CHANGED));
 			handleClose();
 		});

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { StudyScopeDto } from "../../api/study/dto/studyScopeDto";
 import { SavedQueryResponseDto } from "../../api/savedQueries/dto/savedQueryResponseDto";
+import { CustomScopeDto } from "../../api/savedQueries/dto/elementScopeDto";
 import { ElementFilter } from "../../api/savedQueries/dto/elementFilter";
 import { BibliographicalSourceResponseDto } from "../../api/bibliographicalSources/dto/bibliographicalSourceDto";
 import { StudyProfileDto } from "../../api/study/dto/studyProfileDto";
@@ -13,6 +14,7 @@ import useAppDispatch from "../../hooks/useAppDispatch";
 import useAppSelector from "../../hooks/useAppSelector";
 import { loadBibliographicalSourcesAction } from "../../stores/bibliographicalSources/bibliographicalSourcesActions";
 import { selectBibliographicalSources } from "../../stores/bibliographicalSources/bibliographicalSourcesSelectors";
+import { searchSortLabel } from "../../utils/searchSort";
 import { findTreeNode } from "../../utils/elementTree";
 import { selectElementTree } from "../../stores/elements/elementsSelectors";
 
@@ -137,29 +139,33 @@ function describeCustomQuery(
 }
 
 /** Labels for several custom queries, sharing one round of lookups. Pass a stable array. */
-export function useCustomQueryLabels(queries: ElementFilter[][]): string[] {
-	const allFilters = useMemo(() => queries.flat(), [queries]);
+export function useCustomQueryLabels(queries: CustomScopeDto[]): string[] {
+	const allFilters = useMemo(
+		() => queries.flatMap(query => query.filters),
+		[queries],
+	);
 	const lookups = useFilterLookups(allFilters);
-	return queries.map(query => describeCustomQuery(query, lookups));
+	return queries.map(query => describeCustomQuery(query.filters, lookups));
 }
 
 /**
  * A scope's display name, or `null` when it studies everything — including a
- * deleted saved query or a filterless query, which the backend treats the same way.
+ * deleted saved query or a query with neither filters nor a sort, which the backend treats the same way.
  */
 export function useStudyScopeLabel(
 	scope: StudyScopeDto | null,
 	savedQueries: SavedQueryResponseDto[],
 ): string | null {
 	const queries = useMemo(
-		() => (scope?.type === "custom" ? [scope.filters] : []),
+		() => (scope?.type === "custom" ? [scope] : []),
 		[scope],
 	);
 	const [customLabel] = useCustomQueryLabels(queries);
 
 	if (!scope) return null;
 	if (scope.type === "custom") {
-		return scope.filters.length > 0 ? customLabel : null;
+		if (scope.filters.length > 0) return customLabel;
+		return scope.sort ? `Everything, ${searchSortLabel(scope.sort)}` : null;
 	}
 	return (
 		savedQueries.find(query => query.id === scope.savedQueryId)?.name ??
