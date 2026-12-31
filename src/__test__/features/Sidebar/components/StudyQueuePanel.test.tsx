@@ -4,6 +4,7 @@ import { getReviewedTodayCount } from "../../../../api/statistics/api/statistics
 import { getDueElements } from "../../../../api/study/api/studyApi";
 
 import { DueElementDto } from "../../../../api/study/dto/dueElementDto";
+import studyReducer from "../../../../stores/study/studyReducer";
 import StudyQueuePanel from "../../../../features/Sidebar/components/StudyQueuePanel";
 import {
 	LOCATION_DISPLAY_TEST_ID,
@@ -12,16 +13,29 @@ import {
 
 vi.mock(import("../../../../api/statistics/api/statisticsApi"));
 vi.mock(import("../../../../api/study/api/studyApi"));
-vi.mock(
-	import("../../../../features/Sidebar/components/StudyScopeBanner"),
-	() => ({ default: () => <></> }),
-);
 
 const QUEUE: DueElementDto[] = [
 	{ elementId: { type: "card", id: "card-1" }, title: "Capital of Spain" },
 	{ elementId: { type: "extract", id: "extract-1" }, title: "Key passage" },
 	{ elementId: { type: "card", id: "card-2" }, title: "Capital of France" },
 ];
+
+const SCOPED_STATE = {
+	study: {
+		...studyReducer(undefined, { type: "" }),
+		studyScope: {
+			type: "custom" as const,
+			filters: [
+				{
+					id: "f1",
+					field: "name" as const,
+					operator: "contains" as const,
+					value: "Rust",
+				},
+			],
+		},
+	},
+};
 
 describe("StudyQueuePanel", () => {
 	beforeEach(() => {
@@ -153,6 +167,65 @@ describe("StudyQueuePanel", () => {
 
 		expect(
 			await screen.findByText("Nothing due right now."),
+		).toBeInTheDocument();
+	});
+
+	it("Should name the scope when nothing in it is due", async () => {
+		// Arrange
+
+		vi.mocked(getDueElements).mockResolvedValue([]);
+
+		// Act
+
+		renderWithProviders(<StudyQueuePanel />, {
+			preloadedState: SCOPED_STATE,
+		});
+
+		// Assert
+
+		expect(
+			await screen.findByText(
+				"Nothing due in “Custom query: Name contains Rust”.",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("Should name the scope in the settings button's tooltip when there is one", async () => {
+		// Arrange
+
+		const user = userEvent.setup();
+		renderWithProviders(<StudyQueuePanel />, {
+			preloadedState: SCOPED_STATE,
+		});
+		await screen.findByText("Key passage");
+
+		// Act
+
+		await user.hover(
+			screen.getByRole("button", {
+				name: "Study session settings (Scoped to: Custom query: Name contains Rust)",
+			}),
+		);
+
+		// Assert
+
+		expect(
+			await screen.findByText(
+				"Scoped to: Custom query: Name contains Rust",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("Should leave the settings button unmarked when there is no scope", async () => {
+		// Arrange & Act
+
+		renderWithProviders(<StudyQueuePanel />);
+		await screen.findByText("Key passage");
+
+		// Assert
+
+		expect(
+			screen.getByRole("button", { name: "Study session settings" }),
 		).toBeInTheDocument();
 	});
 

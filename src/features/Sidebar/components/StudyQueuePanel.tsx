@@ -28,7 +28,7 @@ import { useDueElementsPreview } from "../../Study/hooks/useDueElementsPreview";
 import { ElementNodeType } from "../../../types/elements/elementNodeType";
 import PanelHeader from "../../../components/PanelHeader/PanelHeader";
 import StudyQueueList from "./StudyQueueList";
-import StudyScopeBanner from "./StudyScopeBanner";
+import { useCurrentStudyScopeLabel } from "../hooks/useCurrentStudyScopeLabel";
 
 // Only the types that can actually be due, in the order they're shown.
 const COUNTED_TYPES: {
@@ -60,6 +60,7 @@ function StudyQueuePanel() {
 	const { callApi } = useApi();
 	const [reviewedToday, setReviewedToday] = useState<number | null>(null);
 
+	const scopeLabel = useCurrentStudyScopeLabel();
 	const loaded = useDueElementsPreview();
 
 	// The queue shrinks as elements are reviewed, so refetch alongside it.
@@ -95,23 +96,20 @@ function StudyQueuePanel() {
 				);
 
 	const header = (
-		<Stack gap={6}>
-			<PanelHeader
-				title="Study queue"
-				actions={[
-					{
-						icon: commandIcon(
-							"open-study-session-settings",
-						) as ReactElement<IconProps>,
-						label: "Study session settings",
-						shortcut: OPEN_STUDY_SESSION_SETTINGS_SHORTCUT,
-						onClick: () =>
-							dispatch(openStudySessionSettingsModal()),
-					},
-				]}
-			/>
-			<StudyScopeBanner />
-		</Stack>
+		<PanelHeader
+			title="Study queue"
+			actions={[
+				{
+					icon: commandIcon(
+						"open-study-session-settings",
+					) as ReactElement<IconProps>,
+					label: "Study session settings",
+					shortcut: OPEN_STUDY_SESSION_SETTINGS_SHORTCUT,
+					note: scopeLabel ? `Scoped to: ${scopeLabel}` : undefined,
+					onClick: () => dispatch(openStudySessionSettingsModal()),
+				},
+			]}
+		/>
 	);
 
 	if (queue.length === 0) {
@@ -121,7 +119,9 @@ function StudyQueuePanel() {
 				{loaded && (
 					<Stack gap="xs" align="flex-start">
 						<Text size="sm" c="dimmed">
-							Nothing due right now.
+							{scopeLabel
+								? `Nothing due in “${scopeLabel}”.`
+								: "Nothing due right now."}
 						</Text>
 						<Button
 							variant="default"

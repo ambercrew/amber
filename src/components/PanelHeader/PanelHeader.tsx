@@ -1,4 +1,4 @@
-import { ActionIcon, Group, Menu, Text } from "@mantine/core";
+import { ActionIcon, Group, Indicator, Menu, Text } from "@mantine/core";
 import type { IconProps } from "@phosphor-icons/react";
 import { cloneElement, ReactElement, ReactNode } from "react";
 import AppTooltip from "../AppTooltip/AppTooltip";
@@ -13,6 +13,8 @@ export interface PanelHeaderAction {
 	label: string;
 	/** Shown in the tooltip, in `useHotkeys` notation. */
 	shortcut?: string;
+	/** Marks the button with a dot, and says why on its tooltip's second line. */
+	note?: string;
 	onClick?: () => void;
 	disabled?: boolean;
 	/** Dropdown content (e.g. <Menu.Dropdown>...</Menu.Dropdown>). When set,
@@ -39,7 +41,11 @@ function PanelHeader({ title, actions = [] }: PanelHeaderProps) {
 							color="gray"
 							c={action.disabled ? undefined : "dimmed"}
 							size="md"
-							aria-label={action.label}
+							aria-label={
+								action.note
+									? `${action.label} (${action.note})`
+									: action.label
+							}
 							disabled={action.disabled}
 							onClick={action.onClick}>
 							{cloneElement(action.icon, { size: ICON_SIZE })}
@@ -58,12 +64,18 @@ function PanelHeader({ title, actions = [] }: PanelHeaderProps) {
 					}
 
 					return (
-						<AppTooltip
+						<Indicator
 							key={action.label}
-							label={action.label}
-							shortcut={action.shortcut}>
-							{button}
-						</AppTooltip>
+							disabled={!action.note}
+							size={8}
+							offset={5}>
+							<AppTooltip
+								label={action.label}
+								shortcut={action.shortcut}
+								description={action.note}>
+								{button}
+							</AppTooltip>
+						</Indicator>
 					);
 				})}
 			</Group>

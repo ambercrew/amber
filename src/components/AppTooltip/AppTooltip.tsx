@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Tooltip, TooltipProps } from "@mantine/core";
+import { rem, Tooltip, TooltipProps } from "@mantine/core";
 import { useShortcutDisplay } from "../../commands/useShortcutDisplay";
 import { useIsCoarsePointer } from "../../hooks/useIsCoarsePointer";
 
@@ -27,7 +27,12 @@ export interface AppTooltipProps extends Omit<
 	 * so it's left out on touch.
 	 */
 	shortcut?: string;
+
+	/** A second line below the label and its shortcut, wrapped when long. */
+	description?: string;
 }
+
+const DESCRIBED_MAX_WIDTH = rem(300);
 
 function labelWithShortcut(label: ReactNode, shortcut: string): ReactNode {
 	const formatted = `(${shortcut})`;
@@ -47,6 +52,7 @@ function labelWithShortcut(label: ReactNode, shortcut: string): ReactNode {
 function AppTooltip({
 	label,
 	shortcut,
+	description,
 	touch = false,
 	events,
 	target,
@@ -69,7 +75,18 @@ function AppTooltip({
 	return (
 		<Tooltip
 			target={target}
-			label={fullLabel}
+			label={
+				description ? (
+					<>
+						<div>{fullLabel}</div>
+						<div>{description}</div>
+					</>
+				) : (
+					fullLabel
+				)
+			}
+			multiline={!!description}
+			maw={description ? DESCRIBED_MAX_WIDTH : undefined}
 			events={{ hover, focus: false, touch, ...events }}
 			openDelay={coarsePointer ? 0 : HOVER_OPEN_DELAY_MS}
 			{...rest}>

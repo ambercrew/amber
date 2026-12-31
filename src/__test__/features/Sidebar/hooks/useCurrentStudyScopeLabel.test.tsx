@@ -1,6 +1,5 @@
 import { act, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import StudyScopeBanner from "../../../../features/Sidebar/components/StudyScopeBanner";
+import { useCurrentStudyScopeLabel } from "../../../../features/Sidebar/hooks/useCurrentStudyScopeLabel";
 import { listSavedQueries } from "../../../../api/savedQueries/api/savedQueriesApi";
 import { getElementName } from "../../../../api/elements/api/elementsApi";
 import studyReducer from "../../../../stores/study/studyReducer";
@@ -16,17 +15,23 @@ import { SAVED_QUERIES_CHANGED } from "../../../../types/events/savedQueriesChan
 vi.mock(import("../../../../api/savedQueries/api/savedQueriesApi"));
 vi.mock(import("../../../../api/elements/api/elementsApi"));
 
+const NO_SCOPE = "No scope";
+
+function ScopeLabel() {
+	return <p>{useCurrentStudyScopeLabel() ?? NO_SCOPE}</p>;
+}
+
 const RUST_ID = "a5d1f0c4-6a8e-4c1e-9d55-0b7c1f5a2e10";
 
 function render(studyScope: StudyScopeDto | null) {
-	return renderWithProviders(<StudyScopeBanner />, {
+	return renderWithProviders(<ScopeLabel />, {
 		preloadedState: {
 			study: { ...studyReducer(undefined, { type: "" }), studyScope },
 		},
 	});
 }
 
-describe("StudyScopeBanner", () => {
+describe("useCurrentStudyScopeLabel", () => {
 	beforeEach(() => {
 		vi.mocked(listSavedQueries).mockResolvedValue([
 			{
@@ -41,27 +46,27 @@ describe("StudyScopeBanner", () => {
 		vi.mocked(getElementName).mockResolvedValue("Science");
 	});
 
-	it("Should render nothing when there is no scope", () => {
+	it("Should return null when there is no scope", () => {
 		// Arrange, Act
 
 		render(null);
 
 		// Assert
 
-		expect(screen.queryByText("Scoped to")).not.toBeInTheDocument();
+		expect(screen.getByText(NO_SCOPE)).toBeInTheDocument();
 	});
 
-	it("Should render nothing when the custom query has no filters", () => {
+	it("Should return null when the custom query has no filters", () => {
 		// Arrange, Act
 
 		render({ type: "custom", filters: [] });
 
 		// Assert
 
-		expect(screen.queryByText("Scoped to")).not.toBeInTheDocument();
+		expect(screen.getByText(NO_SCOPE)).toBeInTheDocument();
 	});
 
-	it("Should hide the banner when the scoped saved query is deleted", async () => {
+	it("Should return null when the scoped saved query is deleted", async () => {
 		// Arrange
 
 		render({ type: "savedQuery", savedQueryId: RUST_ID });
@@ -77,11 +82,11 @@ describe("StudyScopeBanner", () => {
 		// Assert
 
 		await waitFor(() => {
-			expect(screen.queryByText("Scoped to")).not.toBeInTheDocument();
+			expect(screen.getByText(NO_SCOPE)).toBeInTheDocument();
 		});
 	});
 
-	it("Should show the saved query's name when the scope is a saved query", async () => {
+	it("Should return the saved query's name when the scope is a saved query", async () => {
 		// Arrange, Act
 
 		render({ type: "savedQuery", savedQueryId: RUST_ID });
@@ -121,7 +126,7 @@ describe("StudyScopeBanner", () => {
 				cards: [],
 			},
 		};
-		const { store } = renderWithProviders(<StudyScopeBanner />, {
+		const { store } = renderWithProviders(<ScopeLabel />, {
 			preloadedState: {
 				study: {
 					...studyReducer(undefined, { type: "" }),
@@ -184,44 +189,5 @@ describe("StudyScopeBanner", () => {
 				"Custom query: Name contains Rust and Tags is any of lang",
 			),
 		).toBeInTheDocument();
-	});
-
-	it("Should open the study session settings when the change button is clicked", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		const { store } = render({
-			type: "savedQuery",
-			savedQueryId: RUST_ID,
-		});
-		await screen.findByText("Rust cards");
-
-		// Act
-
-		await user.click(
-			screen.getByRole("button", { name: "Change study scope" }),
-		);
-
-		// Assert
-
-		expect(store.getState().app.studySessionSettingsModalOpened).toBe(true);
-	});
-
-	it("Should show the full scope name in a tooltip when the name is hovered", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		render({ type: "savedQuery", savedQueryId: RUST_ID });
-		const name = await screen.findByText("Rust cards");
-
-		// Act
-
-		await user.hover(name);
-
-		// Assert
-
-		expect(await screen.findByRole("tooltip")).toHaveTextContent(
-			"Rust cards",
-		);
 	});
 });
