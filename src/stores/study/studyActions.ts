@@ -1,3 +1,4 @@
+import { selectRequestedElementId } from "../requestedElement/requestedElementSelectors";
 import { notifications } from "@mantine/notifications";
 import { NavigateFunction } from "react-router";
 import {
@@ -67,7 +68,12 @@ export function startStudySession(navigate: NavigateFunction) {
 		});
 		if (queue.length === 0) return false;
 		dispatch(sessionStarted(queue));
-		await navigateToElement(queue[0]?.elementId, navigate, dispatch);
+		await navigateToElement(
+			queue[0]?.elementId,
+			navigate,
+			dispatch,
+			getState,
+		);
 		return true;
 	};
 }
@@ -448,20 +454,26 @@ async function advanceSession(
 
 	const nextElement = queueAfterCompletion[nextIndex].elementId;
 
+	const reviewedBefore = getState().study.timedElementId;
 	let advanced = false;
 	const advance = () => {
 		if (advanced) return;
 		advanced = true;
+		// One the user chose from the queue meanwhile stays under review.
+		const reviewed = getState().study.timedElementId;
+		const chosen = reviewed !== reviewedBefore ? reviewed : null;
 		dispatch(
 			sessionAdvanced({
 				completedElementId: completed ? handledElementId : null,
-				nextElementId: nextElement,
+				nextElementId: chosen ?? nextElement,
 			}),
 		);
 	};
 	await dispatch(loadCurrentElementAction(nextElement, advance));
 	// The element couldn't be loaded, so the session still moves on.
 	advance();
+	// The user opened another element meanwhile, which stays; `sessionRouteChangedAction` handled the move.
+	if (!isRequested(getState(), nextElement)) return;
 
 	void navigate(paths.element(nextElement.type, nextElement.id), {
 		state: REVIEW_NAVIGATION_STATE,
@@ -526,10 +538,17 @@ async function navigateToElement(
 	element: ElementId | undefined,
 	navigate: NavigateFunction,
 	dispatch: AppDispatch,
+	getState: () => RootState,
 ) {
 	if (!element) return;
 	await dispatch(loadCurrentElementAction(element));
+	if (!isRequested(getState(), element)) return;
 	void navigate(paths.element(element.type, element.id), {
 		state: REVIEW_NAVIGATION_STATE,
 	});
+}
+
+/** Whether `element` is still the one asked to open. */
+function isRequested(state: RootState, element: ElementId) {
+	return selectRequestedElementId(state)?.id === element.id;
 }

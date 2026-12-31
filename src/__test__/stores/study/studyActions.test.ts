@@ -1,3 +1,4 @@
+import { elementRequested } from "../../../stores/requestedElement/requestedElementReducer";
 import {
 	loadDaysAhead,
 	saveDaysAhead,
@@ -17,6 +18,7 @@ import {
 	dropSessionElementsAction,
 	nextLearningAssetAction,
 	deferLearningAssetAction,
+	sessionRouteChangedAction,
 	startStudySession,
 	stopStudySessionAction,
 } from "../../../stores/study/studyActions";
@@ -1756,6 +1758,79 @@ describe("dropSessionElementsAction", () => {
 		expect(navigate).toHaveBeenCalledWith("/card/3", {
 			state: REVIEW_NAVIGATION_STATE,
 		});
+	});
+
+	it("Should stay on the element the user opened when the next one was still loading", async () => {
+		// Arrange
+
+		const opened = { type: "extract" as const, id: "opened" };
+		const navigate = vi.fn() as unknown as NavigateFunction;
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [cardQueueItem("1"), cardQueueItem("2")],
+				totalCount: 2,
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementById).mockImplementation(id => {
+			store.dispatch(elementRequested(opened));
+			store.dispatch(sessionRouteChangedAction(opened, false));
+			return Promise.resolve(elementFor(id));
+		});
+
+		// Act
+
+		await store.dispatch(
+			dropSessionElementsAction([{ type: "card", id: "1" }], navigate),
+		);
+
+		// Assert
+
+		const state = store.getState().study;
+		expect(navigate).not.toHaveBeenCalled();
+		expect(state.timedElementId).toEqual({ type: "card", id: "2" });
+		expect(state.away).toBe(true);
+	});
+
+	it("Should stay on the element chosen from the queue when the next one was still loading", async () => {
+		// Arrange
+
+		const opened = cardQueueItem("3").elementId;
+		const navigate = vi.fn() as unknown as NavigateFunction;
+		const store = setupStore({
+			study: {
+				...BASE_STUDY_STATE,
+				queue: [
+					cardQueueItem("1"),
+					cardQueueItem("2"),
+					cardQueueItem("3"),
+				],
+				totalCount: 3,
+			},
+			elements: elementsStateFor(cardElement("1")),
+		});
+		vi.mocked(elementExists).mockResolvedValue(true);
+		vi.mocked(getElementById).mockImplementation(id => {
+			store.dispatch(elementRequested(opened));
+			store.dispatch(sessionRouteChangedAction(opened, true));
+			return Promise.resolve(elementFor(id));
+		});
+
+		// Act
+
+		await store.dispatch(
+			dropSessionElementsAction([{ type: "card", id: "1" }], navigate),
+		);
+
+		// Assert
+
+		const state = store.getState().study;
+		expect(navigate).not.toHaveBeenCalled();
+		expect(state.queue).toEqual([cardQueueItem("2"), cardQueueItem("3")]);
+		expect(state.timedElementId).toEqual(opened);
+		expect(state.away).toBe(false);
 	});
 
 	it("Should remove queued elements without moving on when other elements were suspended", async () => {
