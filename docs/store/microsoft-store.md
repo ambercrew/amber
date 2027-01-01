@@ -6,7 +6,7 @@ Amber
 
 ## Short description
 
-Turn books, articles and PDFs into knowledge you keep. Read many things at once, save the best passages, turn them into flashcards, and review each one before you forget it, with an AI tutor that knows your material.
+Read your books, articles and PDFs in one quiet place, and turn them into knowledge you keep. Save the best passages, make flashcards from them, and review each one before you forget it, with an AI tutor that knows your material.
 
 ## Description
 
@@ -16,6 +16,12 @@ Amber turns what you read into knowledge you keep. Your books, articles, PDFs an
 
 It's for students, researchers and anyone with more to read than they can remember.
 
+EVERYTHING YOU READ, ON ONE QUIET PAGE
+
+Articles, e-books, Word and Markdown files all open as the same clean page, in the font and line width you choose. A web page is trimmed to its article, without the ads and menus around it, and a PDF can stay as it is or open as the same clean page, pictures included. Hide the sidebars, and only the text is left.
+
+What you save from a text and the cards you make stay beside it, so you read, take notes and review in the same app.
+
 ONE QUEUE FOR EVERYTHING YOU'RE LEARNING
 
 Open Amber and start at the top of the queue: a chapter to continue, a passage to reread, a card to answer. You give each book or article a priority, so what you care about comes first and the rest can wait on a busy day.
@@ -24,13 +30,13 @@ Amber keeps your place in every text. You can have ten books and papers on the g
 
 FROM A PAGE TO A FLASHCARD
 
-Select a passage and click Extract, or capture a figure from a PDF. It's saved, with a link back to the place it came from. Each time it comes up, you can trim it closer to the idea you want to keep. Then select the words you want to remember and click Cloze. Amber hides them, and you have a flashcard.
+Select a passage and click Extract, or capture a figure from a PDF. It's saved, with a link back to the place it came from. It comes back another day, and you can select the words you want to remember and click Cloze. Amber hides them, and you have a flashcard.
 
 You can also write a question and answer, or cover the labels on a diagram. Cards can hold equations, code and tables.
 
 REVIEWS TIMED TO YOUR MEMORY
 
-FSRS, a spaced repetition algorithm, estimates when you're about to forget each card, and can learn from your own reviews. You decide how well you want to remember each subject and how many new cards you see a day.
+FSRS, a spaced repetition algorithm, estimates when you're about to forget each card, and can learn from your own reviews. Set a goal for each subject, such as remembering 90% of its cards, and limit how many new ones you see a day.
 
 AN AI TUTOR THAT KNOWS YOUR MATERIAL
 
@@ -38,7 +44,7 @@ The tutor uses live generative AI. Stuck on a paragraph? Ask the tutor to explai
 
 After a section, write down what you remember. The tutor shows what you got right, what you mixed up and what you left out, with the sentences to reread.
 
-To set it up, sign in with your ChatGPT plan, use Claude Code or Antigravity if you have it, add your own key for OpenAI, Anthropic, Gemini or OpenRouter, or use Ollama on your own computer. What you ask, with the text and pictures it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
+Use the AI plan you already pay for, without another subscription: sign in with ChatGPT, or connect Claude Code or Antigravity if it's on your computer. You can also run Ollama yourself, or add your own key for OpenAI, Anthropic, Gemini or OpenRouter. What you ask, with the text and pictures it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
 
 ALSO IN AMBER
 
@@ -54,11 +60,14 @@ Your texts, cards and reviews are stored on your computer and work offline. Ambe
 
 It's open source under the MIT license: https://github.com/ambercrew/amber
 
+Questions or ideas? Join the Discord: https://discord.gg/krb7uWTQjt
+
 Start with one article you've been meaning to read, and save a single sentence from it.
 
 ## Product features
 
 - Import web pages, PDF, EPUB, Word and Markdown files, and Anki decks
+- One clean page for everything you read, in your font and line width, with sidebars you can hide
 - Extract the passages worth keeping, still linked to where you found them
 - Make cards from hidden words, questions or covered parts of a picture
 - One queue for texts, extracts and cards, most important first
@@ -68,6 +77,7 @@ Start with one article you've been meaning to read, and save a single sentence f
 - Equations, highlighted code and tables in your texts and on your cards
 - Filters and search across your whole library, and shortcuts for everything you do often
 - A generative AI tutor that explains what you read, answers from your library, and drafts cards for you to approve
+- Use the ChatGPT or Claude plan you already have for the tutor, without another subscription
 
 ## Search terms
 
@@ -88,7 +98,7 @@ Start with one article you've been meaning to read, and save a single sentence f
 - Review before you forget, most important first
 - See your study time and a year of activity
 - Find anything by type, tag or due date
-- Bring in web pages, books and PDFs
+- Bring your web pages, books and PDFs into one place
 
 ## Copyright
 
@@ -125,6 +135,6 @@ Amber works without an account: skip signing in to try everything but sync.
 
 To see the main flow: import a web page by its link, select a sentence, choose Extract, open the extract, select a few words and choose Cloze to make a card. Then open the study queue in the sidebar to review it.
 
-Live generative AI needs your ChatGPT plan, your own provider key, or Ollama on the computer. Everything else works without it.
+Live generative AI needs a ChatGPT plan, Claude Code or Antigravity on the computer, a provider key, or Ollama. Everything else works without it.
 
 TODO: a demo account for sync, already verified

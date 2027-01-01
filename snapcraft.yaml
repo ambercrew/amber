@@ -11,15 +11,17 @@ description: |
   in one place, and every day Amber shows you what to read next and what to review before you
   forget it.
 
+  * **Read on one quiet page.** Articles, e-books and Word files all open in the same clean layout, in your font and line width. Hide the sidebars, and only the text is left.
   * **One queue for everything you're learning.** Texts, passages and cards come up in order of priority, and Amber keeps your place in each text.
   * **Save the best passages**, with a link back to where you found them.
   * **Turn them into flashcards.** Hide a word, write a question or cover the labels on a diagram, and FSRS works out when to review each card.
-  * **Learn with an AI tutor that knows your material.** It explains what you're reading, answers from your library and drafts cards for you to approve. It uses generative AI from the provider you choose: Ollama on your computer, your ChatGPT plan, or your own key for OpenAI, Anthropic, Gemini or OpenRouter.
+  * **Learn with an AI tutor that knows your material.** It explains what you're reading, answers from your library and drafts cards for you to approve. It uses generative AI from the provider you choose: the ChatGPT plan you already have, without another subscription, Ollama on your computer, or your own key for OpenAI, Anthropic, Gemini or OpenRouter.
   * **Keep using Anki.** Cards, reviews and due dates sync both ways with Anki on your computer.
 
   Your texts, cards and reviews are stored on your computer and work offline. There are no ads and
   no analytics, and you only need an account to sync between devices.
 website: https://amberapp.dev
+contact: https://discord.gg/krb7uWTQjt
 issues: https://github.com/ambercrew/amber/issues/new
 source-code: https://github.com/ambercrew/amber
 donation: https://ko-fi.com/ramikw

@@ -6,8 +6,8 @@
 
 <p align="center">
   <strong>Remember what you read.</strong><br>
-  Turn books, articles and PDFs into knowledge you keep. Amber is a free, open-source app<br>
-  that shows you what to read next, and what to review before you forget it.
+  Read your books, articles and PDFs in one quiet place, and turn them into knowledge you keep.<br>
+  Every day, Amber shows you what to read next and what to review before you forget it. Free and open source.
 </p>
 
 <p align="center">
@@ -33,55 +33,33 @@ You read an article, a chapter, a paper, and a month later most of it is gone. W
 
 1. **Import** a web page, PDF, EPUB, Word or Markdown file, or an Anki deck, and give it a priority.
 2. **Read** a little and stop anywhere. Amber keeps your place, and can ask what you remember after each section.
-3. **Extract** the passages and figures worth keeping. Each stays linked to where you found it, and you can trim it closer to the idea each time it comes up.
+3. **Extract** the passages and figures worth keeping. Each comes back another day, linked to where you found it.
 4. **Make cards**: select the words to remember and press Cloze to hide them, write a question, or cover parts of a picture.
 5. **Review** texts, extracts and cards in one queue, most important first.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/read-dark.webp">
-        <img src="docs/screenshots/read.webp" alt="An article open partway, with a bookmark, two highlighted extracts and a table of contents">
-      </picture>
-      <br><sub><b>Read</b>: stop anywhere, and pick up where you left off</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extract-dark.webp">
-        <img src="docs/screenshots/extract.webp" alt="A selected sentence with Amber's menu above it: Extract, Collect, Cloze, AI context and AI cards">
-      </picture>
-      <br><sub><b>Extract</b>: pull out what's worth keeping</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/cards-dark.webp">
-        <img src="docs/screenshots/cards.webp" alt="A phrase selected in an extract, with the menu to turn it into a card">
-      </picture>
-      <br><sub><b>Make cards</b>: hide the words to remember</sub>
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-dark.webp">
-        <img src="docs/screenshots/review.webp" alt="The study queue beside a card with its answer shown and the Again, Hard, Good and Easy buttons">
-      </picture>
-      <br><sub><b>Review</b>: one queue, by priority</sub>
-    </td>
-  </tr>
-</table>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/extract-dark.webp">
+  <img src="docs/screenshots/extract.webp" alt="A selected sentence with Amber's menu above it: Extract, Collect, Cloze, AI context and AI cards">
+</picture>
+<p align="center"><sub><b>Extract</b> what's worth keeping</sub></p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/review-dark.webp">
+  <img src="docs/screenshots/review.webp" alt="The study queue beside a diagram card with one label uncovered, and the Again, Hard, Good and Easy buttons">
+</picture>
+<p align="center"><sub><b>Review</b> in one queue, most important first</sub></p>
 
 ## Features
 
-- **One queue for everything you're learning.** Texts, passages and cards come up in order of the priority you gave them, so what you care about comes first. Amber keeps your place in every text, so you can have ten books and papers on the go. Split a long one into parts, and after a break, spread what's due over the coming days.
-- **An AI tutor that knows your material.** Stuck on a paragraph? Ask it to explain. It reads the text you have open, searches the texts and cards you've saved, and links to the passages it used. Ask for a card, and it drafts one for you to edit, approve or reject. After a section, write down what you remember, and it shows what you got right, mixed up and left out. It works with Ollama on your own computer, your ChatGPT plan, Claude Code, Antigravity, or your key for OpenAI, Anthropic, Gemini or OpenRouter.
-- **Reviews timed to your memory.** FSRS (FSRS-6 and FSRS-7) estimates when you're about to forget each card, and can learn from your own reviews. You decide how well to remember each subject and how many new cards you see a day.
-- **Cards for any subject**: hidden words, questions, pictures with parts covered, equations, highlighted code and tables.
-- **Works with Anki**: import decks, or sync cards, reviews and due dates both ways with Anki on your computer.
-- **A Browser for your whole library**: find anything by phrase, tag, due date or priority, then study only that or change it all at once.
-- **Made for the keyboard**: shortcuts for reading, extracting and reviewing, and a command palette for the rest.
-- **Yours**: your library is a database on your device that works offline. An account is only for syncing between devices.
+- **One quiet page for everything you read.** Articles, e-books, Word files and PDFs all open the same way, in your font and line width. A PDF can also keep its own layout.
+- **Many texts at once.** Have ten books and papers on the go: Amber keeps your place in each. After a break, spread what's due over the coming days.
+- **An AI tutor that knows your material.** It explains what you're reading, finds what you've saved, drafts cards for you to approve and checks what you remember. Use the AI plan you already have, such as ChatGPT or Claude. Ollama or an API key works too.
+- **Reviews timed to your memory.** FSRS works out when you're about to forget each card. Set a goal for each subject, such as remembering 90% of its cards.
+- **Cards for any subject**, with pictures, equations, code and tables.
+- **Works with Anki.** Import decks, or sync cards, reviews and due dates both ways with Anki on your computer.
+- **Find anything** by phrase, tag, due date or priority, then study the results or change them all at once.
+- **Made for the keyboard**, with a command palette.
+- **Yours, and offline.** Your library stays on your device. An account is only for syncing between devices.
 
 ## Download
 

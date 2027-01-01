@@ -12,6 +12,7 @@
 
   <url type="homepage">https://amberapp.dev/</url>
   <url type="bugtracker">https://github.com/ambercrew/amber/issues</url>
+  <url type="contact">https://discord.gg/krb7uWTQjt</url>
   <url type="donation">https://ko-fi.com/ramikw</url>
   <url type="vcs-browser">https://github.com/ambercrew/amber</url>
 
@@ -26,8 +27,8 @@
   </supports>
 
   <releases>
-    <release version="0.28.0" date="2026-12-20">
-      <url type="details">https://github.com/ambercrew/amber/releases/tag/v0.28.0</url>
+    <release version="0.29.0" date="2026-12-26">
+      <url type="details">https://github.com/ambercrew/amber/releases/tag/v0.29.0</url>
     </release>
   </releases>
   
@@ -36,11 +37,12 @@
     Turn books, articles and PDFs into knowledge you keep. Everything you read and every flashcard you make lives in one place, and each day you see what to read next and what to review before you forget it.
     </p>
     <ul>
+      <li>Read articles, e-books and Word files on the same clean page, in your font and line width, with sidebars you can hide</li>
       <li>Read many things at once: stop anywhere, and each text comes back when it's time to go on</li>
       <li>Pull out the passages and figures that matter, still linked to where you found them</li>
       <li>Make flashcards by hiding words, writing questions or covering parts of a picture</li>
       <li>Follow one queue, most important first, with reviews timed by FSRS</li>
-      <li>Learn with a generative AI tutor that explains what you read, answers from your library and drafts cards, using Ollama, your ChatGPT plan or your own API key</li>
+      <li>Learn with a generative AI tutor that explains what you read, answers from your library and drafts cards, using the ChatGPT plan you already have, Ollama or your own API key</li>
       <li>Sync cards, reviews and due dates both ways with Anki on your computer</li>
     </ul>
     <p>
