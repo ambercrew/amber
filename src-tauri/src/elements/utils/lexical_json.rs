@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 pub const CLOZE_HIDDEN_NODE_TYPE: &str = "cloze-hidden";
 /// Mirrors `HighlightNode.getType()`: an extract's or a cloze's highlight over the text it was made from.
 pub const HIGHLIGHT_NODE_TYPE: &str = "highlight";
+/// Mirrors `LinkNode.getType()` of `@lexical/link`.
+pub const LINK_NODE_TYPE: &str = "link";
 /// Mirrors `HorizontalRuleNode.getType()` of `@lexical/extension`.
 pub const HORIZONTAL_RULE_NODE_TYPE: &str = "horizontalrule";
 /// Blocks holding a line of text. Keep in step with `BLOCK_NODE_TYPES` in `offsetToPoint.ts`, so search

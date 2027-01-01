@@ -14,6 +14,7 @@ import {
 	type TextNode,
 } from "lexical";
 import { $isCodeNode } from "@lexical/code-core";
+import { $isLinkNode } from "@lexical/link";
 import { $dfs } from "@lexical/utils";
 import { $isHighlightNode } from "../HighlightPlugin/HighlightNode";
 import {
@@ -87,13 +88,14 @@ export function $isSyntaxText(node: LexicalNode): node is TextNode {
 	);
 }
 
-/** The children with each highlight's taken out of it, as an extract's highlight may cover a cloze's syntax,
- * which is read through it. */
-function $unwrapHighlights(children: LexicalNode[]): LexicalNode[] {
+/** An element whose text is the block's own: an extract's highlight or a link, which may cover a cloze's syntax. */
+const $isReadThrough = (node: LexicalNode): node is ElementNode =>
+	$isHighlightNode(node) || $isLinkNode(node);
+
+/** The children with those of each highlight and link in its place. */
+function $flatten(children: LexicalNode[]): LexicalNode[] {
 	return children.flatMap(child =>
-		$isHighlightNode(child)
-			? $unwrapHighlights(child.getChildren())
-			: [child],
+		$isReadThrough(child) ? $flatten(child.getChildren()) : [child],
 	);
 }
 
@@ -101,7 +103,7 @@ function $unwrapHighlights(children: LexicalNode[]): LexicalNode[] {
 export function $blockText(block: ElementNode): { text: string; runs: Run[] } {
 	let text = "";
 	const runs: Run[] = [];
-	for (const node of $unwrapHighlights(block.getChildren())) {
+	for (const node of $flatten(block.getChildren())) {
 		const start = text.length;
 		const readable = $isSyntaxText(node);
 		if (readable) text += node.getTextContent();
@@ -281,7 +283,7 @@ function $tokenize(block: ElementNode, match: ClozeMatch) {
 	const hint = inside.find(run => run.start === match.answerEnd)!.node;
 	const next = runs[runs.indexOf(inside[inside.length - 1]) + 1]?.node;
 
-	// A highlight may start or end in the cloze, and is then split there.
+	// A highlight or link may start or end in the cloze, and is then split there.
 	const parent = first.getParentOrThrow();
 	const container = inside.every(run => parent.is(run.node.getParent()))
 		? parent
@@ -324,8 +326,8 @@ export function $tokenizeClozes(block: ElementNode) {
 export function $offsetIn(block: ElementNode, point: PointType): number {
 	const { runs } = $blockText(block);
 	const node = point.getNode();
-	// An element's point is before its child at `offset`, the block's or a highlight's runs being their text.
-	if (node.is(block) || $isHighlightNode(node)) {
+	// An element's point is before its child at `offset`, the block's, highlight's or link's runs being their text.
+	if (node.is(block) || $isReadThrough(node)) {
 		const within = node.is(block)
 			? runs
 			: runs.filter(run => node.isParentOf(run.node));

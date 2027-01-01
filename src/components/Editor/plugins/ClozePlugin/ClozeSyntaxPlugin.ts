@@ -40,7 +40,7 @@ const isFocused = (editor: LexicalEditor) =>
  * showing the answer barely moves the text, and the syntax shows only where it's edited. */
 const FOLDED_ATTRIBUTE = "data-cloze-folded";
 
-/** On what's in a cloze but isn't its text (inline code, an equation, a link), so it takes the cloze's colour
+/** On what's in a cloze but isn't its text (inline code, an equation), so it takes the cloze's colour
  * and tint. */
 const IN_CLOZE_ATTRIBUTE = "data-in-cloze";
 

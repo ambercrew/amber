@@ -12,6 +12,7 @@ import {
 	ListItemNode,
 	ListNode,
 } from "@lexical/list";
+import { $createLinkNode, $isLinkNode, LinkNode } from "@lexical/link";
 import {
 	$createParagraphNode,
 	$createTextNode,
@@ -83,7 +84,7 @@ function renderToggleable(answerHidden: boolean) {
 	};
 }
 
-/** Renders an asked or shown editor that also takes lists and highlights. */
+/** Renders an asked or shown editor that also takes lists, links and highlights. */
 function renderListEditor(answerHidden: boolean): LexicalEditor {
 	const ref: { current: LexicalEditor | null } = { current: null };
 	render(
@@ -97,6 +98,7 @@ function renderListEditor(answerHidden: boolean): LexicalEditor {
 						ListNode,
 						ListItemNode,
 						HighlightNode,
+						LinkNode,
 					],
 					onError: error => {
 						throw error;
@@ -619,6 +621,57 @@ describe("ClozeSyntaxPlugin", () => {
 		expect(json).not.toContain(ClozeTokenNode.getType());
 		expect(lexicalJsonToText(json)).toBe("In {{Paris::city}} now");
 	});
+
+	it.each([
+		["all of the link", "", "{{Paris}}", ""],
+		["part of the link", "", "the city {{Paris}} here", ""],
+		["the link and its braces around it", "{{", "Paris", "}}"],
+		["text running out of the link", "", "the {{Par", "is}}"],
+	])(
+		"Should hide a cloze and keep its link when it's %s",
+		async (_, before, linked, after) => {
+			// Arrange
+
+			const editor = renderListEditor(true);
+
+			// Act
+
+			await act(async () =>
+				editor.update(() => {
+					$getRoot()
+						.clear()
+						.append(
+							$createParagraphNode().append(
+								$createTextNode(`In ${before}`),
+								$createLinkNode("https://a.b").append(
+									$createTextNode(linked),
+								),
+								$createTextNode(`${after}.`),
+							),
+						);
+				}),
+			);
+
+			// Assert
+
+			const written = `In ${before}${linked}${after}.`;
+			expect(shownText(editor)).toBe(
+				written.replace("{{Paris}}", "[...]"),
+			);
+			expect(savedText(editor)).toBe(written);
+			const saved = editor.parseEditorState(
+				toPlainSyntax(JSON.stringify(editor.getEditorState())),
+			);
+			expect(
+				saved.read(() =>
+					$dfs()
+						.filter(({ node }) => $isLinkNode(node))
+						.map(({ node }) => node.getTextContent())
+						.join(""),
+				),
+			).toBe(linked);
+		},
+	);
 
 	it("Should hide a cloze in a list item when the answer is hidden", () => {
 		// Arrange

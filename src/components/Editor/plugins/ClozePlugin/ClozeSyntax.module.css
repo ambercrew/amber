@@ -25,7 +25,7 @@
 	font-weight: 700;
 }
 
-/* Inline code, an equation or a link in a cloze takes the cloze's colour and tint, so the cloze reads as one. */
+/* Inline code or an equation in a cloze takes the cloze's colour and tint, so the cloze reads as one. */
 [data-in-cloze] {
 	--code-bg: var(--cloze-bg);
 	background-color: var(--cloze-bg);

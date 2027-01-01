@@ -3,7 +3,9 @@
 
 use serde_json::{Value, json};
 
-use crate::elements::utils::lexical_json::{HIGHLIGHT_NODE_TYPE, children_of, type_of};
+use crate::elements::utils::lexical_json::{
+    HIGHLIGHT_NODE_TYPE, LINK_NODE_TYPE, children_of, type_of,
+};
 
 const OPEN: [char; 2] = ['{', '{'];
 const CLOSE: [char; 2] = ['}', '}'];
@@ -259,14 +261,40 @@ fn slice(node: &Value, from: usize, to: usize) -> Value {
     piece
 }
 
-/// A block's children with each highlight's taken out of it, as an extract's highlight may cover a cloze's
+/// A node in a block, and the link it's in, if any.
+#[derive(Clone, Copy)]
+struct Leaf<'a> {
+    node: &'a Value,
+    link: Option<&'a Value>,
+}
+
+/// A block's children with those of each highlight and link in its place, as either may cover a cloze's
 /// syntax, which is read through it.
-fn unwrap_highlights(children: &[Value]) -> Vec<&Value> {
+fn flatten<'a>(children: &'a [Value], link: Option<&'a Value>) -> Vec<Leaf<'a>> {
     children
         .iter()
-        .flat_map(|child| match type_of(child) {
-            HIGHLIGHT_NODE_TYPE => unwrap_highlights(children_of(child)),
-            _ => vec![child],
+        .flat_map(|node| match type_of(node) {
+            HIGHLIGHT_NODE_TYPE => flatten(children_of(node), link),
+            LINK_NODE_TYPE => flatten(children_of(node), Some(node)),
+            _ => vec![Leaf { node, link }],
+        })
+        .collect()
+}
+
+/// Puts the pieces of each link back in it, those side by side in one.
+fn in_their_links(pieces: Vec<(Value, Option<&Value>)>) -> Vec<Value> {
+    pieces
+        .chunk_by(|(_, a), (_, b)| match (a, b) {
+            (Some(a), Some(b)) => std::ptr::eq(*a, *b),
+            _ => false,
+        })
+        .map(|pieces| {
+            let Some(link) = pieces[0].1 else {
+                return pieces[0].0.clone();
+            };
+            let mut link = link.clone();
+            link["children"] = pieces.iter().map(|(piece, _)| piece.clone()).collect();
+            link
         })
         .collect()
 }
@@ -276,10 +304,10 @@ fn unwrap_highlights(children: &[Value]) -> Vec<&Value> {
 pub fn read_clozes(children: &[Value]) -> Option<Vec<Segment>> {
     let mut text = Vec::new();
     let mut runs = Vec::new();
-    for child in unwrap_highlights(children) {
+    for leaf in flatten(children, None) {
         let start = text.len();
-        text.extend(read_as(child));
-        runs.push((child, start, text.len()));
+        text.extend(read_as(leaf.node));
+        runs.push((leaf, start, text.len()));
     }
     let matches = find_clozes(&text);
     if matches.is_empty() {
@@ -287,17 +315,20 @@ pub fn read_clozes(children: &[Value]) -> Option<Vec<Segment>> {
     }
     // Each run's pieces between `from` and `to`, sliced where it's text.
     let pieces = |from: usize, to: usize| -> Vec<Value> {
-        runs.iter()
+        let pieces = runs
+            .iter()
             .filter(|(_, start, end)| *start < to && *end > from)
-            .map(|(node, start, end)| {
-                if is_readable(node) {
+            .map(|(Leaf { node, link }, start, end)| {
+                let piece = if is_readable(node) {
                     slice(node, from.saturating_sub(*start), to.min(*end) - start)
                 } else {
                     (*node).clone()
-                }
+                };
+                (piece, *link)
             })
-            .filter(|piece| piece["text"].as_str() != Some(""))
-            .collect()
+            .filter(|(piece, _)| piece["text"].as_str() != Some(""))
+            .collect();
+        in_their_links(pieces)
     };
     let mut segments = Vec::new();
     let mut at = 0;
@@ -517,6 +548,40 @@ mod tests {
                     answer: vec![json!({ "type": "text", "text": "Paris" })],
                     hint: None
                 },
+            ],
+            actual
+        );
+    }
+
+    #[test]
+    fn read_clozes_link_over_the_syntax_reads_the_cloze_and_keeps_the_link() {
+        // Arrange
+
+        let link =
+            |children: Value| json!({ "type": "link", "url": "https://a.b", "children": children });
+        let children = [link(json!([
+            { "type": "text", "text": "in {{Par" },
+            { "type": "text", "text": "is", "format": 1 },
+            { "type": "text", "text": "}} now" },
+        ]))];
+
+        // Act
+
+        let actual = read_clozes(&children).unwrap();
+
+        // Assert
+
+        assert_eq!(
+            vec![
+                Segment::Text(link(json!([{ "type": "text", "text": "in " }]))),
+                Segment::Cloze {
+                    answer: vec![link(json!([
+                        { "type": "text", "text": "Par" },
+                        { "type": "text", "text": "is", "format": 1 },
+                    ]))],
+                    hint: None
+                },
+                Segment::Text(link(json!([{ "type": "text", "text": " now" }]))),
             ],
             actual
         );
