@@ -360,6 +360,17 @@ fn table_configs() -> Vec<TableSyncConfig> {
             delete_guard: None,
         },
         TableSyncConfig {
+            name: "ai_message_pictures",
+            granularity: Granularity::Row,
+            fk_constraints: vec![FkConstraint::new(
+                "ai_message_id",
+                "ai_messages",
+                "id",
+                FkPolicy::DiscardRow,
+            )],
+            delete_guard: None,
+        },
+        TableSyncConfig {
             name: "ai_prompts",
             granularity: Granularity::Row,
             fk_constraints: vec![],

@@ -1,4 +1,7 @@
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { AnyElementDto } from "../../../../api/elements/dto/anyElementDto";
+import { setCurrentElement } from "../../../../stores/elements/elementsReducer";
+import { setupStore } from "../../../../stores/store";
 import ChatMessages from "../../../../features/Ai/components/ChatMessages";
 import { DisplayMessage } from "../../../../features/Ai/utils/buildDisplayMessages";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
@@ -144,5 +147,34 @@ describe("ChatMessages", () => {
 		expect(virtualizerScrollToIndex).toHaveBeenCalledWith(1, {
 			align: "center",
 		});
+	});
+
+	it("Should disable an empty chat's prompts when asking would have to wait", () => {
+		// Arrange
+
+		const store = setupStore();
+		store.dispatch(
+			setCurrentElement({
+				type: "extract",
+				data: {},
+			} as unknown as AnyElementDto),
+		);
+
+		// Act
+
+		renderWithProviders(
+			<ChatMessages
+				chatId={null}
+				messages={[]}
+				isAskDisabled
+				onAsk={vi.fn()}
+			/>,
+			{ store },
+		);
+
+		// Assert
+
+		for (const starter of screen.getAllByRole("button"))
+			expect(starter).toBeDisabled();
 	});
 });

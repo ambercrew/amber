@@ -56,7 +56,7 @@ export default function ExtractElementViewer({
 	return (
 		<Container {...containerProps} py="lg">
 			<CollectedPiecesOverlay ranges={collect.ranges} />
-			<ExtractAiCardsButton editorRef={editorRef} />
+			<ExtractAiCardsButton elementId={elementId} editorRef={editorRef} />
 			<ElementEditor
 				key={`extract-${elementId.id}`}
 				initialContent={extract.content}

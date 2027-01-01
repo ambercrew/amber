@@ -1,6 +1,9 @@
 pub mod card_text;
 pub mod chat_history;
+pub mod chat_pictures;
+pub mod fit_picture;
 pub mod markdown_code;
 pub mod match_location;
 pub mod open_element_context;
+pub mod snippet_pictures;
 pub mod text_page;

@@ -197,12 +197,12 @@ export default function PdfFloatingMenu({
 				if (!text) return;
 				dispatch(addAiContextSnippet(text));
 				if (!prompt) return;
-				dispatch(requestAiPrompt(prompt));
+				dispatch(requestAiPrompt(prompt, parent));
 				dispatch(requestFocus("aiChat"));
 				selection.clear();
 			});
 		},
-		[selection, selectedPages, dispatch],
+		[selection, selectedPages, dispatch, parent],
 	);
 	const handleAddAiContext = useCallback(
 		() => sendSelectionToAi(),

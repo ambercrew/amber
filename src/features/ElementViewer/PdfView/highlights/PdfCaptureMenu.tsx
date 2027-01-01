@@ -14,13 +14,24 @@ import {
 	SnapshotMenu,
 	useSnapshot,
 } from "@embedpdf/react/render";
-import { useAppHotkeys } from "../../../../commands/useAppHotkeys";
+import {
+	AppHotkeyItem,
+	useAppHotkeys,
+} from "../../../../commands/useAppHotkeys";
 import FloatingMenuBar from "../../../../components/FloatingMenuBar/FloatingMenuBar";
 import { UNPLACED_MENU_STYLE } from "../../../../components/FloatingMenuBar/floatingMenuBarItems";
 import { centeredFloatingMenuPop } from "../../../../components/FloatingMenuBar/floatingMenuPop";
 import { MOTION_DURATION_MS, MOTION_EASING } from "../../../../config/motion";
 import { htmlToLexicalJson } from "../../../../components/Editor/lexicalJsonConversion";
+import {
+	ADD_TO_AI_CONTEXT_SHORTCUT,
+	COLLECT_SELECTION_SHORTCUT,
+	CREATE_EXTRACT_SHORTCUT,
+} from "../../../../config/shortcuts";
 import useAppDispatch from "../../../../hooks/useAppDispatch";
+import useAppSelector from "../../../../hooks/useAppSelector";
+import { attachAiPictureAction } from "../../../../stores/aiContext/aiContextActions";
+import { selectSettings } from "../../../../stores/settings/settingsSelectors";
 import { createExtractAction } from "../../../../stores/elements/elementsActions";
 import { bytesToBase64 } from "../../../../utils/bytesToBase64";
 import errorToString from "../../../../utils/errorToString";
@@ -32,6 +43,7 @@ import {
 import { useElementCreatedNotification } from "../../hooks/useElementCreatedNotification";
 import CollectedPiecesStrip from "../../components/CollectedPiecesStrip";
 import {
+	ADD_AI_CONTEXT_BUTTON,
 	COLLECT_BUTTON,
 	EXTRACT_BUTTON,
 } from "../../utils/highlightFloatingMenuButtons";
@@ -57,10 +69,10 @@ export default function PdfCaptureMenu() {
 	const notifyCreated = useElementCreatedNotification();
 	const saving = useRef(false);
 	const menuRef = useRef<HTMLDivElement>(null);
-	const [collectedSnapshot, setCollectedSnapshot] =
-		useState<typeof snapshot>(null);
-	// Collecting leaves the menu open, with the new piece and Create at hand.
-	const collected = snapshot !== null && snapshot === collectedSnapshot;
+	const aiEnabled = useAppSelector(selectSettings)?.enableAi ?? false;
+	const [keptSnapshot, setKeptSnapshot] = useState<typeof snapshot>(null);
+	// Collecting or adding to the AI chat leaves the menu open, with the rest at hand.
+	const isKeptOpen = snapshot !== null && snapshot === keptSnapshot;
 
 	useEffect(() => {
 		if (!capturing) return;
@@ -75,7 +87,7 @@ export default function PdfCaptureMenu() {
 	}, [capturing, interaction]);
 
 	useEffect(() => {
-		if (!collected) return;
+		if (!isKeptOpen) return;
 		const finish = () => interaction.activateDefaultTool();
 		// Before the Stage sees the press, as the capture tool would take it as a capture of the whole page.
 		function finishOutside({ target }: PointerEvent) {
@@ -96,7 +108,7 @@ export default function PdfCaptureMenu() {
 			document.removeEventListener("pointerdown", finishOutside, true);
 			stopListening();
 		};
-	}, [collected, interaction, dispatch]);
+	}, [isKeptOpen, interaction, dispatch]);
 
 	async function readFigure() {
 		if (!snapshot) return null;
@@ -136,7 +148,7 @@ export default function PdfCaptureMenu() {
 					),
 				);
 				recordReadPoint(pageIndex + 1, 0);
-				setCollectedSnapshot(snapshot);
+				setKeptSnapshot(snapshot);
 				return;
 			}
 			const id = crypto.randomUUID();
@@ -180,12 +192,38 @@ export default function PdfCaptureMenu() {
 		}
 	}
 
+	async function addToAiContext() {
+		if (!snapshot || saving.current) return;
+		saving.current = true;
+		try {
+			const capture = await readFigure();
+			if (!capture) return;
+			await dispatch(attachAiPictureAction(capture.figure.src));
+			setKeptSnapshot(snapshot);
+		} catch (error) {
+			notifications.show({
+				color: "red",
+				message: `Could not add this area. ${errorToString(error)}`,
+			});
+		} finally {
+			saving.current = false;
+		}
+	}
+
 	// Bound only while an area is captured, when no text can be selected.
 	useAppHotkeys(
-		snapshot && EXTRACT_BUTTON.shortcut && COLLECT_BUTTON.shortcut
+		snapshot
 			? [
-					[EXTRACT_BUTTON.shortcut, () => void save()],
-					[COLLECT_BUTTON.shortcut, () => void save(true)],
+					[CREATE_EXTRACT_SHORTCUT, () => void save()],
+					[COLLECT_SELECTION_SHORTCUT, () => void save(true)],
+					...(aiEnabled
+						? [
+								[
+									ADD_TO_AI_CONTEXT_SHORTCUT,
+									() => void addToAiContext(),
+								] satisfies AppHotkeyItem,
+							]
+						: []),
 				]
 			: [],
 	);
@@ -198,21 +236,27 @@ export default function PdfCaptureMenu() {
 			menuRef={menuRef}
 			onExtract={() => void save()}
 			onCollect={() => void save(true)}
+			onAddToAiContext={
+				aiEnabled ? () => void addToAiContext() : undefined
+			}
 		/>
 	);
 }
 
-/** The captured area's menu, without Cloze or AI, which need text; mounts with each area, so it opens a frame later for the pop to play. */
+/** The captured area's menu, without Cloze or AI cards, which need text; mounts with each area, so it opens a frame later for the pop to play. */
 function CaptureMenuBar({
 	anchor,
 	menuRef,
 	onExtract,
 	onCollect,
+	onAddToAiContext,
 }: {
 	anchor: Pick<AnchorTarget, "page" | "bounds">;
 	menuRef: Ref<HTMLDivElement>;
 	onExtract: () => void;
 	onCollect: () => void;
+	/** Omitted while AI is off. */
+	onAddToAiContext?: () => void;
 }) {
 	const opened = useMounted();
 	const above = useMenuGoesAbove(anchor, false);
@@ -232,6 +276,11 @@ function CaptureMenuBar({
 						items={[
 							{ ...EXTRACT_BUTTON, onClick: onExtract },
 							{ ...COLLECT_BUTTON, onClick: onCollect },
+							{
+								...ADD_AI_CONTEXT_BUTTON,
+								isVisible: onAddToAiContext !== undefined,
+								onClick: onAddToAiContext,
+							},
 							{
 								section: true,
 								name: "collected-pieces",

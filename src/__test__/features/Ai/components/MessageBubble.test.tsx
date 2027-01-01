@@ -223,4 +223,34 @@ describe("MessageBubble", () => {
 			expect(screen.getByText(expected)).toBeInTheDocument();
 		},
 	);
+
+	it("Should show only the pictures sent when one was taken off and its snippet kept", async () => {
+		// Arrange
+
+		const [sent, removed] = ["a", "b"].map(digit => digit.repeat(64));
+		renderWithProviders(
+			<MessageBubble
+				id="message-1"
+				content={{ type: "human", value: "" }}
+				contextSnippets={[
+					`![](amber-asset:${sent})![](amber-asset:${removed})`,
+				]}
+				pictures={[sent]}
+			/>,
+		);
+
+		// Act
+
+		fireEvent.click(screen.getByText("1 snippet"));
+
+		// Assert
+
+		expect(
+			await screen.findByText("Picture not attached"),
+		).toBeInTheDocument();
+		// In the snippet and on the message.
+		expect(
+			screen.getAllByRole("button", { name: "View picture" }),
+		).toHaveLength(2);
+	});
 });

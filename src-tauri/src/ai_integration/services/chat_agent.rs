@@ -31,7 +31,7 @@ impl ChatAgent {
     /// Answers `prompt`. A cancelled answer just ends.
     pub fn stream(
         self,
-        prompt: String,
+        prompt: Message,
         history: Vec<Message>,
         state: Arc<AiState>,
         approval_hook: ApprovalHook,
@@ -53,7 +53,7 @@ impl ChatAgent {
 
 fn stream_rig(
     agent: Agent,
-    prompt: String,
+    prompt: Message,
     history: Vec<Message>,
     state: Arc<AiState>,
     approval_hook: ApprovalHook,

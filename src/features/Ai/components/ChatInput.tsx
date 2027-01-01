@@ -1,4 +1,5 @@
 import {
+	ClipboardEvent,
 	KeyboardEvent,
 	useEffect,
 	useLayoutEffect,
@@ -9,6 +10,7 @@ import {
 	ActionIcon,
 	Combobox,
 	Divider,
+	FileButton,
 	Group,
 	ScrollArea,
 	Text,
@@ -20,7 +22,6 @@ import {
 	SendMessageIcon,
 	StopGeneratingIcon,
 } from "../../../config/icons";
-import { open } from "@tauri-apps/plugin-dialog";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useFocusOnRequest } from "../../../hooks/useFocusRequest";
 import { matchesShortcut } from "../../../commands/useAppHotkeys";
@@ -28,6 +29,12 @@ import {
 	NEXT_PROMPT_PLACEHOLDER_SHORTCUT,
 	PREVIOUS_PROMPT_PLACEHOLDER_SHORTCUT,
 } from "../../../config/shortcuts";
+import { ATTACHABLE_FILES_ACCEPT } from "../utils/attachableTypes";
+import {
+	getPastedImageFiles,
+	hasTextItem,
+	isFormattedText,
+} from "../../../utils/pastedImages";
 import SubmitTextarea from "./SubmitTextarea";
 import useAiPrompts from "../hooks/useAiPrompts";
 import {
@@ -48,7 +55,14 @@ interface ChatInputProps {
 	/** `isRestored` while the text still comes from `failedPrompt`, edited or not. */
 	onSend: (prompt: string, isRestored: boolean) => void;
 	onStop: () => void;
-	onUpload: (path: string) => void;
+	/** Whether pictures go with the message, which then needs no text. */
+	hasPictures?: boolean;
+	/** Whether pictures are still being attached, which sending waits for. */
+	isAttaching?: boolean;
+	/** Given pictures and documents alike. */
+	onAttachFiles: (files: File[]) => void;
+	/** Attaches the picture on the clipboard, for a webview that doesn't give it with the paste. */
+	onPasteFromClipboard: () => void;
 	/** Opens the prompt library, offered from the `/` prompt list. */
 	onManagePrompts: () => void;
 	/** The last prompt that failed to send, put back in the field, above what was typed since. */
@@ -63,7 +77,10 @@ function ChatInput({
 	isUploading = false,
 	onSend,
 	onStop,
-	onUpload,
+	hasPictures = false,
+	isAttaching = false,
+	onAttachFiles,
+	onPasteFromClipboard,
 	onManagePrompts,
 	failedPrompt,
 	restoreKey = 0,
@@ -79,6 +96,8 @@ function ChatInput({
 		);
 	}
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const resetFileRef = useRef<() => void>(null);
+	const canSend = (value.trim() !== "" || hasPictures) && !isAttaching;
 	useFocusOnRequest("aiChat", () => textareaRef.current?.focus());
 
 	const {
@@ -125,7 +144,7 @@ function ChatInput({
 
 	function handleSend() {
 		const trimmed = value.trim();
-		if (!trimmed || isStreaming || isUploading) return;
+		if (!canSend || isStreaming || isUploading) return;
 		onSend(trimmed, isRestored);
 		setValue("");
 		setIsRestored(false);
@@ -201,28 +220,43 @@ function ChatInput({
 		}
 	}
 
-	async function handleUploadClick() {
-		const selected = await open({
-			multiple: false,
-			filters: [{ name: "Documents", extensions: ["pdf", "txt", "md"] }],
-		});
-		if (typeof selected !== "string") return;
-		onUpload(selected);
+	function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
+		const { items } = e.clipboardData;
+		const files = getPastedImageFiles(items);
+		if (files.length === 0 ? hasTextItem(items) : isFormattedText(items))
+			return;
+		e.preventDefault();
+		if (files.length > 0) onAttachFiles(files);
+		else onPasteFromClipboard();
+	}
+
+	function handleFilesPicked(files: File[]) {
+		// Or picking the same file again would change nothing.
+		resetFileRef.current?.();
+		if (files.length > 0) onAttachFiles(files);
 	}
 
 	return (
 		<Group align="flex-end" gap={6} pt="xs" wrap="nowrap">
-			<AppTooltip label="Upload a document">
-				<ActionIcon
-					variant="default"
-					size="lg"
-					disabled={disabled || isUploading || isStreaming}
-					loading={isUploading}
-					onClick={() => void handleUploadClick()}
-					aria-label="Upload document">
-					<AiDocumentIcon size={18} />
-				</ActionIcon>
-			</AppTooltip>
+			<FileButton
+				multiple
+				accept={ATTACHABLE_FILES_ACCEPT}
+				resetRef={resetFileRef}
+				onChange={handleFilesPicked}>
+				{({ onClick }) => (
+					<AppTooltip label="Add pictures or documents">
+						<ActionIcon
+							variant="default"
+							size="lg"
+							disabled={disabled || isUploading || isStreaming}
+							loading={isUploading || isAttaching}
+							onClick={onClick}
+							aria-label="Add pictures or documents">
+							<AiDocumentIcon size={18} />
+						</ActionIcon>
+					</AppTooltip>
+				)}
+			</FileButton>
 
 			<Combobox
 				store={combobox}
@@ -254,6 +288,7 @@ function ChatInput({
 							)
 						}
 						onBlur={() => setSlash(null)}
+						onPaste={handlePaste}
 						onKeyDown={handleKeyDown}
 						onSubmit={handleSend}
 					/>
@@ -317,7 +352,7 @@ function ChatInput({
 				<ActionIcon
 					variant="filled"
 					size="lg"
-					disabled={disabled || !value.trim()}
+					disabled={disabled || !canSend}
 					onClick={handleSend}
 					aria-label="Send message">
 					<SendMessageIcon size={18} />

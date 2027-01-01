@@ -21,6 +21,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import useAiChats from "../hooks/useAiChats";
 import useAiStreaming from "../hooks/useAiStreaming";
 import useAiDocumentUpload from "../hooks/useAiDocumentUpload";
+import useFileDrop from "../hooks/useFileDrop";
 import {
 	buildDisplayMessages,
 	ResolvedApproval,
@@ -28,7 +29,9 @@ import {
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectCurrentElement } from "../../../stores/elements/elementsSelectors";
 import {
+	selectAiContextPictures,
 	selectAiContextSnippets,
+	selectIsAttachingAiPicture,
 	selectPendingAiPrompt,
 	selectPendingAiPromptElementId,
 } from "../../../stores/aiContext/aiContextSelectors";
@@ -40,13 +43,18 @@ import {
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
 import { aiReportUrl } from "../utils/aiReportUrl";
 import { isAiSetUp } from "../utils/isAiSetUp";
+import { attachAiPicturesAction } from "../../../stores/aiContext/aiContextActions";
+import { blobToDataUri } from "../../../utils/blobToDataUri";
+import { readClipboardImage } from "../../../utils/pastedImages";
+import { throwErrors } from "../../../utils/throwErrors";
+import { isAttachableDocument } from "../utils/attachableTypes";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import ChatMessages from "./ChatMessages";
 import ChatInput from "./ChatInput";
 import ChatSelectMenu from "./ChatSelectMenu";
 import RenameChatModal from "./RenameChatModal";
 import DeleteChatModal from "./DeleteChatModal";
-import AiContextSnippets from "./AiContextSnippets";
+import AiContextItems from "./AiContextItems";
 import AiCapabilitiesModal from "./AiCapabilitiesModal";
 
 function AiPanel() {
@@ -55,6 +63,8 @@ function AiPanel() {
 	const contextSnippets = useAppSelector(selectAiContextSnippets).map(
 		snippet => snippet.text,
 	);
+	const hasPictures = useAppSelector(selectAiContextPictures).length > 0;
+	const isAttachingPicture = useAppSelector(selectIsAttachingAiPicture);
 	const pendingPrompt = useAppSelector(selectPendingAiPrompt);
 	const pendingPromptElementId = useAppSelector(
 		selectPendingAiPromptElementId,
@@ -85,11 +95,14 @@ function AiPanel() {
 	const {
 		pendingHumanText,
 		pendingContextSnippets,
+		pendingPictures,
 		streamingAssistantText,
 		streamingToolMessages,
 		isStreaming,
 		streamError,
 		clearStreamError,
+		picturesNotice,
+		clearPicturesNotice,
 		failedPrompt,
 		failedElementId,
 		restoreKey,
@@ -108,15 +121,61 @@ function AiPanel() {
 		contextSnippets,
 	});
 
-	const { isUploading, pendingDocumentFileName, uploadDocumentToChat } =
-		useAiDocumentUpload({
-			selectedChatId,
-			setSelectedChatId,
-			setChats,
-			setMessages,
-			activeChatIdRef,
-			callApi,
+	const {
+		isUploading,
+		pendingDocumentFileName,
+		uploadDocumentsToChat,
+		stopUpload,
+	} = useAiDocumentUpload({
+		selectedChatId,
+		setSelectedChatId,
+		setChats,
+		setMessages,
+		activeChatIdRef,
+	});
+
+	const attachFiles = (files: File[]) => {
+		const pictures = files.filter(({ type }) => type.startsWith("image/"));
+		const others = files.filter(file => !pictures.includes(file));
+		const documents = others.filter(isAttachableDocument);
+		const errors: unknown[] = [];
+		if (documents.length < others.length)
+			errors.push(
+				"Only pictures, PDFs, text and Markdown files can be added.",
+			);
+
+		const attaching: Promise<void>[] = [];
+		if (pictures.length > 0)
+			attaching.push(
+				dispatch(
+					attachAiPicturesAction(
+						pictures.map(file => () => blobToDataUri(file)),
+					),
+				),
+			);
+		if (documents.length > 0 && (isStreaming || isUploading))
+			errors.push(
+				isStreaming
+					? "Documents can be added once the reply is finished."
+					: "More documents can be added once this upload is finished.",
+			);
+		else if (documents.length > 0)
+			attaching.push(uploadDocumentsToChat(documents));
+
+		clearErrorMessage();
+		void callApi(async () => {
+			for (const result of await Promise.allSettled(attaching))
+				if (result.status === "rejected") errors.push(result.reason);
+			throwErrors(errors);
 		});
+	};
+	const pasteFromClipboard = () => {
+		clearErrorMessage();
+		void callApi(() =>
+			dispatch(attachAiPicturesAction([readClipboardImage])),
+		);
+	};
+	const { isDraggingFiles, dropProps } = useFileDrop(attachFiles);
 
 	const [isRenaming, setIsRenaming] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
@@ -133,15 +192,16 @@ function AiPanel() {
 
 	const selectedChat = chats.find(chat => chat.id === selectedChatId);
 
-	// Waits for any running reply, so a prompt asked mid-stream isn't dropped.
+	// Waits for any running reply, so a prompt asked mid-stream isn't dropped, and for pictures still being attached.
 	useEffect(() => {
-		if (!pendingPrompt || isStreaming) return;
+		if (!pendingPrompt || isStreaming || isAttachingPicture) return;
 		dispatch(clearPendingAiPrompt());
 		void sendPrompt(pendingPrompt, pendingPromptElementId ?? undefined);
 	}, [
 		pendingPrompt,
 		pendingPromptElementId,
 		isStreaming,
+		isAttachingPicture,
 		sendPrompt,
 		dispatch,
 	]);
@@ -160,10 +220,23 @@ function AiPanel() {
 		pendingContextSnippets,
 		streamingToolMessages,
 		resolvedApprovals,
+		pendingPictures,
 	);
 
 	return (
-		<Stack gap={0} h="100%" style={{ flex: 1, minHeight: 0 }}>
+		<Stack
+			gap={0}
+			h="100%"
+			style={{
+				flex: 1,
+				minHeight: 0,
+				// Shows where files can be dropped, without moving anything.
+				outline: isDraggingFiles
+					? "2px dashed var(--mantine-primary-color-filled)"
+					: undefined,
+				outlineOffset: 4,
+			}}
+			{...dropProps}>
 			<Group justify="space-between" pb="xs" gap="xs" wrap="nowrap">
 				<ChatSelectMenu
 					chats={chats}
@@ -238,7 +311,9 @@ function AiPanel() {
 						clearStreamError();
 					}}
 					title="Something went wrong">
-					<Text size="sm">{errorMessage ?? streamError}</Text>
+					<Text size="sm" style={{ whiteSpace: "pre-line" }}>
+						{errorMessage ?? streamError}
+					</Text>
 					{needsSetup && (
 						<Button
 							variant="default"
@@ -251,6 +326,17 @@ function AiPanel() {
 				</Alert>
 			)}
 
+			{picturesNotice && (
+				<Alert
+					color="yellow"
+					icon={<CautionIcon size={16} />}
+					mb="xs"
+					withCloseButton
+					onClose={clearPicturesNotice}>
+					<Text size="sm">{picturesNotice}</Text>
+				</Alert>
+			)}
+
 			<ChatMessages
 				// The one shown, as the selected one's messages may still be loading.
 				chatId={messages[0]?.chatId ?? selectedChatId}
@@ -260,6 +346,7 @@ function AiPanel() {
 					void sendPrompt(reason, elementId, false)
 				}
 				isBusy={isStreaming || isUploading}
+				isAskDisabled={isStreaming || isUploading || isAttachingPicture}
 				onAsk={prompt => void sendPrompt(prompt)}
 				// Messages being streamed or uploaded aren't saved yet, so there's nothing to branch from.
 				onBranchMessage={
@@ -269,7 +356,7 @@ function AiPanel() {
 						: undefined
 				}
 			/>
-			<AiContextSnippets />
+			<AiContextItems />
 			<ChatInput
 				isStreaming={isStreaming}
 				isUploading={isUploading}
@@ -279,8 +366,14 @@ function AiPanel() {
 						isRestored ? failedElementId : undefined,
 					)
 				}
-				onStop={() => void stopGeneration()}
-				onUpload={path => void uploadDocumentToChat(path)}
+				onStop={() => {
+					stopUpload();
+					void stopGeneration();
+				}}
+				hasPictures={hasPictures}
+				isAttaching={isAttachingPicture}
+				onAttachFiles={attachFiles}
+				onPasteFromClipboard={pasteFromClipboard}
 				onManagePrompts={() => dispatch(openAiPromptLibraryModal())}
 				failedPrompt={failedPrompt ?? undefined}
 				restoreKey={restoreKey}

@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::ai_integration::entities::chat::Chat;
 use crate::ai_integration::entities::context_snippet::ContextSnippet;
 use crate::ai_integration::entities::message::{Message, MessageContent};
+use crate::ai_integration::entities::message_picture::MessagePicture;
 use crate::ai_integration::repositories::ai_document_repository::AiDocumentRepository;
 use crate::ai_integration::repositories::ai_repository::AiRepository;
 use crate::ai_integration::services::chat_brancher::{ChatBrancher, ChatBrancherError};
@@ -71,6 +72,18 @@ impl ChatBrancher for DefaultChatBrancher {
             self.ai_repository.upsert_context_snippet(&copy).await?;
         }
 
+        for picture in self.ai_repository.get_pictures_for_chat(chat_id).await? {
+            let Some(&message_id) = new_ids.get(&picture.message_id) else {
+                continue;
+            };
+            let copy = MessagePicture {
+                id: Uuid::new_v4(),
+                message_id,
+                ..picture
+            };
+            self.ai_repository.insert_picture(&copy).await?;
+        }
+
         // Only the files uploaded by the branch point come along, so the branch can still search them.
         let file_names: Vec<String> = copied
             .iter()
@@ -105,6 +118,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::assets::value_objects::asset_id::AssetId;
 
     async fn initialize_test_injector() -> Injector {
         let mut injector = create_test_injector().await;
@@ -149,6 +163,12 @@ mod tests {
             ))
             .await
             .unwrap();
+        for picture in MessagePicture::of_message(
+            messages[0].id(),
+            vec![AssetId::from_bytes(b"leaf"), AssetId::from_bytes(b"root")],
+        ) {
+            ai_repository.insert_picture(&picture).await.unwrap();
+        }
         (chat, messages)
     }
 
@@ -180,6 +200,20 @@ mod tests {
         assert_eq!(
             vec![messages[0].content().clone(), messages[1].content().clone()],
             contents
+        );
+        let pictures = ai_repository
+            .get_pictures_for_chat(branch.id())
+            .await
+            .unwrap();
+        assert_eq!(
+            [
+                (copied[0].id(), AssetId::from_bytes(b"leaf")),
+                (copied[0].id(), AssetId::from_bytes(b"root")),
+            ],
+            pictures[..]
+                .iter()
+                .map(|picture| (picture.message_id, picture.asset_id.clone()))
+                .collect::<Vec<_>>()[..]
         );
         let snippets = group_snippets_by_message(
             ai_repository

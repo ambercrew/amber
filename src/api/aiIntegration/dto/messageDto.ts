@@ -44,6 +44,8 @@ export default interface MessageDto {
 	chatId: string;
 	content: MessageContentDto;
 	contextSnippets: string[];
+	/** The asset ids of the pictures it was sent with. */
+	pictures: string[];
 	toolLocation?: ElementId;
 	approvalMarkdown?: string;
 	approvalResultMarkdown?: string;

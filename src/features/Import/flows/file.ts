@@ -9,7 +9,7 @@ import { ImportContext } from "../utils/importContext";
 import { ImportResult } from "../utils/importResult";
 import { FileFormat } from "../utils/fileFormat";
 import errorToString from "../../../utils/errorToString";
-import { bytesToBase64 } from "../../../utils/bytesToBase64";
+import { blobToBase64 } from "../../../utils/blobToDataUri";
 import { ElementId } from "../../../types/elements/elementId";
 
 export type FileImportError =
@@ -93,7 +93,7 @@ async function importFile(
 		const id = await createImportedPdfLearningAsset(
 			ctx,
 			title,
-			bytesToBase64(new Uint8Array(bytes)),
+			await blobToBase64(new Blob([bytes])),
 			pageCount,
 			bibliographicalSource.id,
 		);

@@ -11,6 +11,7 @@ use crate::{
             chat::Chat,
             context_snippet::ContextSnippet,
             message::{Message, MessageContent},
+            message_picture::MessagePicture,
         },
         repositories::ai_repository::AiRepository,
     },
@@ -19,6 +20,7 @@ use crate::{
         repositories::sqlite::sqlite_rows::{
             chat_row::ChatRow,
             context_snippet_row::ContextSnippetRow,
+            message_picture_row::MessagePictureRow,
             message_row::{
                 ASSISTANT_CONTENT_TYPE, DOCUMENT_CONTENT_TYPE, HUMAN_CONTENT_TYPE, MessageRow,
                 TOOL_CALL_CONTENT_TYPE, TOOL_RESULT_TYPE,
@@ -300,6 +302,56 @@ impl AiRepository for SqliteAiRepository {
             .map(|snippet| snippet.into())
             .collect())
     }
+
+    async fn insert_picture(&self, picture: &MessagePicture) -> Result<(), RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        let asset_id = picture.asset_id.as_str();
+        sqlx::query!(
+            "INSERT INTO ai_message_pictures(id, ai_message_id, asset_id, position)
+            VALUES ($1, $2, $3, $4)",
+            picture.id.hyphenated(),
+            picture.message_id.hyphenated(),
+            asset_id,
+            picture.position
+        )
+        .execute(&mut *tx)
+        .await?;
+        Ok(())
+    }
+
+    async fn get_pictures_for_chat(
+        &self,
+        chat_id: Uuid,
+    ) -> Result<Vec<MessagePicture>, RepositoryError> {
+        let mut tx = self.tx.lock().await;
+        let tx = tx.as_mut();
+
+        // Messages' dates are stored to the second, so their order within one is that of insertion.
+        let rows = sqlx::query_as!(
+            MessagePictureRow,
+            r#"SELECT
+                p.id as "id: _",
+                p.ai_message_id as "ai_message_id: _",
+                p.asset_id,
+                p.position
+            FROM ai_message_pictures p
+            JOIN ai_messages m ON m.id = p.ai_message_id
+            WHERE m.ai_chat_id = $1
+            ORDER BY m.created_date, m.rowid, p.position"#,
+            chat_id.hyphenated()
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        rows.into_iter()
+            .map(|row| {
+                row.try_into()
+                    .map_err(|error| RepositoryError::QueryFailed(Box::new(error)))
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -310,6 +362,7 @@ pub mod tests {
         infrastructure::extensions::unit_of_work::UnitOfWorkExt, test_utils::create_test_injector,
     };
 
+    use crate::assets::value_objects::asset_id::AssetId;
     use chrono::TimeZone;
 
     use super::*;
@@ -318,6 +371,38 @@ pub mod tests {
         let mut injector = create_test_injector().await;
         register_scope!(injector, SqliteAiRepository);
         injector
+    }
+
+    #[tokio::test]
+    async fn delete_chat_with_a_picture_ended_its_use_of_the_asset() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let repository = scope.resolve::<SqliteAiRepository>().await;
+        let tx = scope.resolve::<DbTransaction>().await;
+        let chat = Chat::new(None, "Cells".into());
+        repository.upsert_chat(&chat).await.unwrap();
+        let message = Message::new(None, chat.id(), MessageContent::Human(String::new()));
+        repository.upsert_message(&message).await.unwrap();
+        let pictures = MessagePicture::of_message(message.id(), vec![AssetId::from_bytes(b"cell")]);
+        repository.insert_picture(&pictures[0]).await.unwrap();
+        let count_uses = async || {
+            let mut tx = tx.lock().await;
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM element_assets")
+                .fetch_one(tx.as_mut())
+                .await
+                .unwrap()
+        };
+        let before = count_uses().await;
+
+        // Act
+
+        repository.delete_chat(chat.id()).await.unwrap();
+
+        // Assert
+
+        assert_eq!((1, 0), (before, count_uses().await));
     }
 
     #[tokio::test]

@@ -30,6 +30,7 @@ const message1: MessageDto = {
 	chatId: "chat-1",
 	content: { type: "human", value: "hi" },
 	contextSnippets: [],
+	pictures: [],
 };
 
 describe("useAiChats", () => {

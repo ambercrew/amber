@@ -7083,9 +7083,9 @@ dependencies = [
 
 [[package]]
 name = "pdf_oxide"
-version = "0.3.82"
+version = "0.3.83"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56c35fbe17357d452ccec28cc495c5d240919d3607255b788589e32e1a1b127f"
+checksum = "ec4526f26fa8dab85af054ec3786290421767f86fb973f45784e5f5f477f63e6"
 dependencies = [
  "aes",
  "base64 0.23.1",

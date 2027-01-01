@@ -31,6 +31,7 @@ import {
 import { MessageContentDto } from "../../../api/aiIntegration/dto/messageDto";
 import { DisplayMessage, ToolCallState } from "../utils/buildDisplayMessages";
 import AiMarkdown from "./AiMarkdown";
+import PictureThumbnail from "./PictureThumbnail";
 import ToolApprovalCard, {
 	OnAskForChanges,
 	OnToolApprovalResolved,
@@ -41,9 +42,12 @@ import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { useIsCoarsePointer } from "../../../hooks/useIsCoarsePointer";
 import { useMotionDuration } from "../../../hooks/useMotionDuration";
 import { MOTION_EASING } from "../../../config/motion";
+import { splitSnippet } from "../utils/snippetPictures";
 import { toolWording, uncapitalize } from "../utils/toolWording";
 import { ElementId } from "../../../types/elements/elementId";
 import { RejectedCall } from "../utils/linkRejectedCalls";
+
+const SENT_PICTURE_SIZE = "5rem";
 
 interface MessageBubbleProps {
 	id: string;
@@ -54,6 +58,8 @@ interface MessageBubbleProps {
 	isStreaming?: boolean;
 	/** Text snippets the user selected as additional context, for `human` messages. */
 	contextSnippets?: string[];
+	/** Sent with a `human` message. */
+	pictures?: DisplayMessage["pictures"];
 	toolLocation?: DisplayMessage["toolLocation"];
 	approval?: DisplayMessage["approval"];
 	rejectedCall?: DisplayMessage["rejectedCall"];
@@ -97,7 +103,15 @@ function ToolLine({
 	);
 }
 
-function ContextSnippets({ id, snippets }: { id: string; snippets: string[] }) {
+function ContextSnippets({
+	id,
+	snippets,
+	pictures = [],
+}: {
+	id: string;
+	snippets: string[];
+	/** Sent with the message; the user can take one off and keep its snippet. */ pictures?: string[];
+}) {
 	const [opened, setOpened] = useLocalStorage({
 		key: `ai-message.${id}.context-snippets-opened`,
 		defaultValue: false,
@@ -128,9 +142,31 @@ function ContextSnippets({ id, snippets }: { id: string; snippets: string[] }) {
 					{snippets.map((snippet, index) => (
 						<Box key={index}>
 							<Text fw={700}>Snippet {index + 1}</Text>
-							<Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-								{snippet}
-							</Text>
+							<Stack gap="xs">
+								{splitSnippet(snippet).map((part, partIndex) =>
+									typeof part === "string" ? (
+										<Text
+											key={partIndex}
+											size="sm"
+											style={{ whiteSpace: "pre-wrap" }}>
+											{part.trim()}
+										</Text>
+									) : !pictures.includes(part.pictureId) ? (
+										<Text
+											key={partIndex}
+											size="sm"
+											fs="italic">
+											Picture not attached
+										</Text>
+									) : (
+										<PictureThumbnail
+											key={partIndex}
+											assetId={part.pictureId}
+											size={SENT_PICTURE_SIZE}
+										/>
+									),
+								)}
+							</Stack>
 						</Box>
 					))}
 				</Stack>
@@ -227,7 +263,7 @@ function MessageWithActions({
 						opacity: visible ? 1 : 0,
 						transition: `opacity ${duration}ms ${MOTION_EASING}`,
 					}}>
-					<CopyMessageButton text={text} />
+					{text && <CopyMessageButton text={text} />}
 					{onBranch && (
 						<AppTooltip label="Branch in new chat">
 							<ActionIcon
@@ -252,6 +288,7 @@ function MessageBubble({
 	callState = "done",
 	isStreaming,
 	contextSnippets,
+	pictures,
 	toolLocation,
 	approval,
 	rejectedCall,
@@ -285,11 +322,25 @@ function MessageBubble({
 								key={id}
 								id={id}
 								snippets={contextSnippets}
+								pictures={pictures}
 							/>
 						)}
-						<Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-							{content.value}
-						</Text>
+						{pictures && (
+							<Group gap="xs">
+								{pictures.map(assetId => (
+									<PictureThumbnail
+										key={assetId}
+										assetId={assetId}
+										size={SENT_PICTURE_SIZE}
+									/>
+								))}
+							</Group>
+						)}
+						{content.value && (
+							<Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+								{content.value}
+							</Text>
+						)}
 					</Stack>
 				</Paper>
 			</MessageWithActions>

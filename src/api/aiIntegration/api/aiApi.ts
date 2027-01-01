@@ -3,6 +3,7 @@ import AiModelDto from "../dto/aiModelDto";
 import LocalAppStatusDto, { LocalApp } from "../dto/localAppStatusDto";
 import AiPromptDto from "../dto/aiPromptDto";
 import AiPromptRequestDto from "../dto/aiPromptRequestDto";
+import AttachAiPictureRequestDto from "../dto/attachAiPictureRequestDto";
 import ChatDto from "../dto/chatDto";
 import ChatResponseDto from "../dto/chatResponseDto";
 import MessageDto from "../dto/messageDto";
@@ -13,6 +14,7 @@ import {
 import ResolveToolApprovalRequestDto from "../dto/resolveToolApprovalRequestDto";
 import StreamAiRequestDto from "../dto/streamAiRequestDto";
 import StreamLlmResponseEventDto from "../dto/streamLlmResponseEventDto";
+import UploadDocumentRequestDto from "../dto/uploadDocumentRequestDto";
 import UploadOutcomeDto from "../dto/uploadOutcomeDto";
 
 export function streamAiResponse(
@@ -64,10 +66,16 @@ export function renameAiChat(id: string, newTitle: string): Promise<void> {
 }
 
 export function uploadDocument(
-	path: string,
-	chatId: string,
+	dto: UploadDocumentRequestDto,
 ): Promise<UploadOutcomeDto> {
-	return invoke("upload_document", { path, chatId });
+	return invoke("upload_document", { dto });
+}
+
+/** Stores a picture as the AI can be sent it, returning its asset id. */
+export function attachAiPicture(
+	dto: AttachAiPictureRequestDto,
+): Promise<string> {
+	return invoke("attach_ai_picture", { dto });
 }
 
 export function listAiPrompts(): Promise<AiPromptDto[]> {

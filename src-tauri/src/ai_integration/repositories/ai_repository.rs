@@ -3,7 +3,10 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::{
-    ai_integration::entities::{chat::Chat, context_snippet::ContextSnippet, message::Message},
+    ai_integration::entities::{
+        chat::Chat, context_snippet::ContextSnippet, message::Message,
+        message_picture::MessagePicture,
+    },
     common::repository_error::RepositoryError,
 };
 
@@ -26,4 +29,10 @@ pub trait AiRepository: Send + Sync {
         &self,
         chat_id: Uuid,
     ) -> Result<Vec<ContextSnippet>, RepositoryError>;
+    async fn insert_picture(&self, picture: &MessagePicture) -> Result<(), RepositoryError>;
+    /// Every picture in a chat, in the order they came.
+    async fn get_pictures_for_chat(
+        &self,
+        chat_id: Uuid,
+    ) -> Result<Vec<MessagePicture>, RepositoryError>;
 }

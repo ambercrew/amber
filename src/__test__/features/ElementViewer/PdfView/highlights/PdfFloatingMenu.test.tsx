@@ -224,6 +224,9 @@ describe("PdfFloatingMenu", () => {
 		expect(store.getState().ai.pendingPrompt).toBe(
 			CONVERT_SNIPPET_TO_CARDS_PROMPT,
 		);
+		expect(store.getState().ai.pendingPromptElementId).toMatchObject({
+			type: "learningAsset",
+		});
 		expect(selection.clear).toHaveBeenCalledOnce();
 	});
 

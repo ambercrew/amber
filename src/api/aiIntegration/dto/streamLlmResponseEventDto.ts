@@ -17,8 +17,12 @@ type StreamLlmResponseEventDto =
 	  }
 	| {
 			event: "toolResult";
-			data: { chatId: string; toolResult: ToolResultContentDto };
+			data: {
+				chatId: string;
+				toolResult: ToolResultContentDto;
+			};
 	  }
+	| { event: "picturesRefused"; data: { chatId: string } }
 	| { event: "error"; data: string };
 
 export default StreamLlmResponseEventDto;

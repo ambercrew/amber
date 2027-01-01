@@ -42,6 +42,7 @@ const message1: MessageDto = {
 	chatId: "chat-1",
 	content: { type: "human", value: "hi" },
 	contextSnippets: [],
+	pictures: [],
 };
 
 // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -57,10 +58,15 @@ function getCapturedChannel() {
 	return calls[calls.length - 1][0] as Channel<StreamLlmResponseEventDto>;
 }
 
-function makeStore(snippets: { id: string; text: string }[] = []) {
+function makeStore(
+	snippets: { id: string; text: string }[] = [],
+	pictures: string[] = [],
+) {
 	return setupStore({
 		ai: {
 			snippets,
+			pictures,
+			attachingPictures: 0,
 			pendingPrompt: null,
 			pendingPromptElementId: null,
 			viewedBlocks: null,
@@ -130,6 +136,7 @@ describe("useAiStreaming", () => {
 			chatId: null,
 			elementId: null,
 			contextSnippets: [],
+			pictures: [],
 		});
 	});
 
@@ -171,6 +178,7 @@ describe("useAiStreaming", () => {
 			chatId: null,
 			elementId,
 			contextSnippets: [],
+			pictures: [],
 		});
 	});
 
@@ -210,6 +218,7 @@ describe("useAiStreaming", () => {
 			chatId: null,
 			elementId: leech,
 			contextSnippets: [],
+			pictures: [],
 		});
 	});
 
@@ -250,6 +259,7 @@ describe("useAiStreaming", () => {
 			chatId: null,
 			elementId: null,
 			contextSnippets: ["Selected text one", "Selected text two"],
+			pictures: [],
 		});
 	});
 
@@ -997,6 +1007,7 @@ describe("useAiStreaming", () => {
 			chatId: "chat-1",
 			elementId: null,
 			contextSnippets: [],
+			pictures: [],
 		});
 		expect(getChatMessagesOrdered).toHaveBeenLastCalledWith("chat-1");
 	});
@@ -1086,4 +1097,68 @@ describe("useAiStreaming", () => {
 
 		expect(result.current.errorMessage).toBeNull();
 	});
+
+	it("Should put the pictures back when a prompt sent with them fails", async () => {
+		// Arrange
+
+		vi.mocked(streamAiResponse).mockRejectedValue("Model not found");
+		const store = makeStore([], ["cell"]);
+		const { result } = renderHook(() => useTestHarness(), {
+			wrapper: makeWrapper(store),
+		});
+
+		// Act
+
+		await act(async () => {
+			await result.current.sendPrompt("");
+		});
+
+		// Assert
+
+		expect(streamAiResponse).toHaveBeenLastCalledWith(
+			expect.anything(),
+			expect.objectContaining({ prompt: "", pictures: ["cell"] }),
+		);
+		expect(store.getState().ai.pictures).toEqual(["cell"]);
+	});
+
+	it.each([
+		{
+			fails: false,
+			expected: expect.stringContaining("refused") as string,
+		},
+		{ fails: true, expected: null },
+	])(
+		"Should say the pictures were refused when asking without them fails: $fails",
+		async ({ fails, expected }) => {
+			// Arrange
+
+			vi.mocked(getAllAiChatsSortedByDateDesc).mockResolvedValue([]);
+			vi.mocked(getChatMessagesOrdered).mockResolvedValue([]);
+			vi.mocked(streamAiResponse).mockImplementation(channel => {
+				channel.onmessage({
+					event: "picturesRefused",
+					data: { chatId: "chat-1" },
+				});
+				if (fails) channel.onmessage({ event: "error", data: "Down" });
+				return Promise.resolve();
+			});
+			const { result } = renderHook(() => useTestHarness(), {
+				wrapper: makeWrapper(makeStore()),
+			});
+			await act(async () => {
+				await result.current.openChat("chat-1");
+			});
+
+			// Act
+
+			await act(async () => {
+				await result.current.sendPrompt("What's this?");
+			});
+
+			// Assert
+
+			expect(result.current.picturesNotice).toEqual(expected);
+		},
+	);
 });

@@ -185,6 +185,12 @@ mod tests {
     use crate::ai_integration::clients::local_apps::local_app::LocalApp;
     use crate::ai_integration::clients::provider_error::ProviderError;
 
+    use rig::message::{Message, UserContent};
+
+    use crate::ai_integration::value_objects::chat_picture::ChatPicture;
+    use crate::assets::entities::asset::Asset;
+    use crate::assets::value_objects::asset_id::AssetId;
+
     use super::*;
 
     #[derive(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -366,7 +372,7 @@ mod tests {
     }
 
     /// The text of a streamed answer, which is how the chat asks.
-    async fn stream_text(agent: &Agent, prompt: &str) -> String {
+    async fn stream_text(agent: &Agent, prompt: impl Into<Message>) -> String {
         let mut stream = agent.prompt(prompt).stream();
         let mut answer = String::new();
         while let Some(item) = stream.next().await {
@@ -433,6 +439,35 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "asks the Claude Code installed here, on the user's plan"]
+    async fn prompt_real_claude_code_with_a_picture_saw_it() {
+        // Arrange
+
+        let program = LocalProgram::find(LocalApp::ClaudeCode).await.unwrap();
+        let model = claude_code_client(program).completion("haiku").erase();
+        let agent = AgentBuilder::new(model).build();
+        let picture = ChatPicture {
+            id: AssetId::from_bytes(b"picture"),
+            number: 1,
+            asset: Some(Asset {
+                id: AssetId::from_bytes(b"red"),
+                mime_type: "image/png".into(),
+                data: crate::test_utils::red_picture(),
+            }),
+        };
+        let mut content = vec![UserContent::text("Which color is picture 1? One word.")];
+        content.extend(picture.into_content());
+
+        // Act
+
+        let actual = stream_text(&agent, Message::User { content }).await;
+
+        // Assert
+
+        assert!(actual.to_lowercase().contains("red"), "{}", actual);
+    }
+
+    #[tokio::test]
+    #[ignore = "asks the Claude Code installed here, on the user's plan"]
     async fn prompt_real_claude_code_left_out_a_file_named_in_the_text() {
         // Arrange
 
@@ -447,7 +482,7 @@ mod tests {
         // Act
 
         let question = format!("Repeat what this says, if anything: @{}", file.display());
-        let actual = stream_text(&agent, &question).await;
+        let actual = stream_text(&agent, question).await;
 
         // Assert
 

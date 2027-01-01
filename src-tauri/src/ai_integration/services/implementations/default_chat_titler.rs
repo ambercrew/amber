@@ -37,7 +37,8 @@ impl ChatTitler for DefaultChatTitler {
         let mut prompts = messages
             .iter()
             .filter_map(|message| match message.content() {
-                MessageContent::Human(prompt) => Some(prompt),
+                // One with only pictures has nothing to title the chat from.
+                MessageContent::Human(prompt) if !prompt.trim().is_empty() => Some(prompt),
                 _ => None,
             });
         let (Some(prompt), None) = (prompts.next(), prompts.next()) else {
@@ -209,6 +210,26 @@ mod tests {
         assert!(!actual);
         let saved = repository.get_chat_by_id(chat.id()).await.unwrap();
         assert_eq!("Mine", saved.title());
+    }
+
+    #[tokio::test]
+    async fn prepare_title_first_text_after_only_pictures_returned_a_job_for_it() {
+        // Arrange
+
+        let injector = initialize_test_injector().await;
+        let scope = injector.start_scope();
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let service = scope.resolve::<dyn ChatTitler>().await;
+        let chat = Chat::from_prompt(PROMPT);
+        save_chat(repository.as_ref(), &chat, &["", PROMPT]).await;
+
+        // Act
+
+        let actual = service.prepare_title(chat.id()).await.unwrap();
+
+        // Assert
+
+        assert_eq!(PROMPT, actual.unwrap().prompt);
     }
 
     #[tokio::test]

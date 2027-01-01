@@ -22,10 +22,14 @@ import { ElementId } from "../../../types/elements/elementId";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import {
-	clearAiContextSnippets,
-	restoreAiContextSnippets,
+	clearAiContext,
+	MAX_AI_PICTURES,
 } from "../../../stores/aiContext/aiContextReducer";
-import { selectAiContextSnippets } from "../../../stores/aiContext/aiContextSelectors";
+import { restoreAiContextAction } from "../../../stores/aiContext/aiContextActions";
+import {
+	selectAiContextPictures,
+	selectAiContextSnippets,
+} from "../../../stores/aiContext/aiContextSelectors";
 import { saveOpenEditors } from "../../ElementViewer/utils/saveOpenEditors";
 import { measureViewedBlocks } from "../utils/measureViewedBlocks";
 import { StreamingToolMessage } from "../utils/buildDisplayMessages";
@@ -50,9 +54,16 @@ interface AiStream {
 	chatId: string | null;
 	prompt: string;
 	contextSnippets: string[];
+	pictures: string[];
 	/** The reply's text since its last tool call. */
 	text: string;
 	toolMessages: StreamingToolMessage[];
+}
+
+/** Why some pictures weren't seen by the AI, or not kept for the next message. */
+interface PicturesNotice {
+	chatId: string | null;
+	text: string;
 }
 
 interface FailedPrompt {
@@ -76,8 +87,12 @@ export default function useAiStreaming({
 }: UseAiStreamingParams) {
 	const dispatch = useAppDispatch();
 	const aiContextSnippets = useAppSelector(selectAiContextSnippets);
+	const aiContextPictures = useAppSelector(selectAiContextPictures);
 	const [stream, setStream] = useState<AiStream | null>(null);
 	const [streamError, setStreamError] = useState<string | null>(null);
+	const [picturesNotice, setPicturesNotice] = useState<PicturesNotice | null>(
+		null,
+	);
 	const [failed, setFailed] = useState<FailedPrompt | null>(null);
 	// Changes with each failure, as the same prompt may fail again.
 	const [restoreKey, setRestoreKey] = useState(0);
@@ -103,29 +118,32 @@ export default function useAiStreaming({
 
 	const sendPrompt = useCallback(
 		// `ownElementId` is what the chat's tools act on; the open element unless the prompt is about another.
-		// `withSnippets` is off for a prompt not written in the chat's box, as they're for the one written there.
+		// `withContext` is off for a prompt not written in the chat's box, whose snippets and pictures are for the one written there.
 		async (
 			prompt: string,
 			ownElementId?: ElementId | null,
-			withSnippets = true,
+			withContext = true,
 		) => {
 			const elementId =
 				ownElementId === undefined ? currentElementId : ownElementId;
 			// Before anything is awaited, as the reader may scroll on.
 			const viewedBlocks = dispatch(measureViewedBlocks(elementId));
 			setStreamError(null);
+			setPicturesNotice(null);
 			clearErrorMessage();
-			const sentSnippets = withSnippets ? contextSnippets : [];
+			const sentSnippets = withContext ? contextSnippets : [];
+			const pictures = withContext ? aiContextPictures : [];
 			setStream({
 				chatId: selectedChatId,
 				prompt,
 				contextSnippets: sentSnippets,
+				pictures,
 				text: "",
 				toolMessages: [],
 			});
 
-			const snippetsToRestore = withSnippets ? aiContextSnippets : [];
-			if (withSnippets) dispatch(clearAiContextSnippets());
+			const snippetsToRestore = withContext ? aiContextSnippets : [];
+			if (withContext) dispatch(clearAiContext());
 
 			// Read in `onFinally` below, before state set by the channel
 			// handler or the catch has re-rendered.
@@ -193,6 +211,11 @@ export default function useAiStreaming({
 							content: { type: "toolResult", value: toolResult },
 						},
 					]);
+				} else if (event.event === "picturesRefused") {
+					setPicturesNotice({
+						chatId: event.data.chatId,
+						text: "The provider refused this chat's pictures, so the AI answered without seeing them. Another model may take them.",
+					});
 				} else if (event.event === "error") {
 					hasFailed = true;
 					setStreamError(event.data);
@@ -209,6 +232,7 @@ export default function useAiStreaming({
 							chatId: selectedChatId,
 							elementId,
 							contextSnippets: sentSnippets,
+							pictures,
 							viewedBlocks,
 						});
 					} catch (e) {
@@ -228,17 +252,24 @@ export default function useAiStreaming({
 					} finally {
 						// Only now, in the same render as its saved messages, or the turn would be gone meanwhile.
 						setStream(null);
+						if (hasFailed) setPicturesNotice(null);
 						if (hasFailed && !isPromptSaved) {
 							setFailed({
 								text: prompt,
 								elementId: ownElementId,
 							});
 							setRestoreKey(k => k + 1);
-							if (snippetsToRestore.length > 0) {
-								dispatch(
-									restoreAiContextSnippets(snippetsToRestore),
-								);
-							}
+							const dropped = dispatch(
+								restoreAiContextAction({
+									snippets: snippetsToRestore,
+									pictures,
+								}),
+							);
+							if (dropped > 0)
+								setPicturesNotice({
+									chatId: streamedChatId,
+									text: `You can send up to ${MAX_AI_PICTURES} pictures at once, so the last ${dropped === 1 ? "one" : dropped} you added ${dropped === 1 ? "was" : "were"} removed.`,
+								});
 						}
 					}
 					await refreshChats();
@@ -249,6 +280,7 @@ export default function useAiStreaming({
 		},
 		[
 			activeChatIdRef,
+			aiContextPictures,
 			aiContextSnippets,
 			callApi,
 			clearErrorMessage,
@@ -265,6 +297,7 @@ export default function useAiStreaming({
 	);
 
 	const clearStreamError = useCallback(() => setStreamError(null), []);
+	const clearPicturesNotice = useCallback(() => setPicturesNotice(null), []);
 
 	const stopGeneration = useCallback(async () => {
 		await stopAiGeneration();
@@ -276,11 +309,17 @@ export default function useAiStreaming({
 	return {
 		pendingHumanText: shown?.prompt ?? null,
 		pendingContextSnippets: shown?.contextSnippets ?? null,
+		pendingPictures: shown?.pictures ?? null,
 		streamingAssistantText: shown?.text ?? null,
 		streamingToolMessages: shown?.toolMessages ?? [],
 		isStreaming: stream !== null,
 		streamError,
 		clearStreamError,
+		picturesNotice:
+			picturesNotice?.chatId === selectedChatId
+				? picturesNotice.text
+				: null,
+		clearPicturesNotice,
 		failedPrompt: failed?.text ?? null,
 		failedElementId: failed?.elementId,
 		restoreKey,

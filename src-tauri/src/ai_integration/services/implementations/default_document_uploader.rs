@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -26,15 +26,16 @@ pub struct DefaultDocumentUploader {
 impl DocumentUploader for DefaultDocumentUploader {
     async fn upload_document(
         &self,
-        path: PathBuf,
+        file_name: String,
+        bytes: Vec<u8>,
         chat_id: Uuid,
     ) -> Result<UploadOutcome, DocumentUploaderError> {
         let _guard = self.state.start_generation().await;
 
         // PDF parsing is blocking, so it runs off the async runtime to stay cancellable.
-        let file_path = path.clone();
+        let name = file_name.clone();
         let pages = tokio::select! {
-            result = tokio::task::spawn_blocking(move || load_pages(&file_path)) => {
+            result = tokio::task::spawn_blocking(move || load_pages(&name, bytes)) => {
                 result.map_err(|err| err.to_string())??
             }
             () = self.state.cancelled() => return Ok(UploadOutcome::Stopped),
@@ -44,11 +45,6 @@ impl DocumentUploader for DefaultDocumentUploader {
             return Ok(UploadOutcome::Stopped);
         }
 
-        let file_name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("")
-            .to_string();
         let first_position = self.ai_document_repository.next_position(chat_id).await?;
         let documents: Vec<_> = pages
             .into_iter()
@@ -78,10 +74,11 @@ impl DocumentUploader for DefaultDocumentUploader {
 
 /// The file's text with its 1-based page: one entry per PDF page, or the whole file otherwise. Fails when
 /// there's none, or the chat would show a file the AI finds nothing in.
-fn load_pages(path: &Path) -> Result<Vec<(Option<u32>, String)>, DocumentUploaderError> {
-    // Read by its path, as rig's own file loading takes a glob, which a name like `[1] Notes.pdf` breaks.
-    let bytes = std::fs::read(path)?;
-    let is_pdf = path
+fn load_pages(
+    file_name: &str,
+    bytes: Vec<u8>,
+) -> Result<Vec<(Option<u32>, String)>, DocumentUploaderError> {
+    let is_pdf = Path::new(file_name)
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
 
@@ -140,7 +137,7 @@ pub mod tests {
             sqlite_ai_document_repository::SqliteAiDocumentRepository,
             sqlite_ai_repository::SqliteAiRepository,
         },
-        test_utils::{create_temp_directory, create_test_injector},
+        test_utils::create_test_injector,
     };
 
     use super::*;
@@ -173,18 +170,23 @@ pub mod tests {
         assert_eq!("The cell wall is rigid.\nIt protects the cell.", actual);
     }
 
-    #[tokio::test]
-    async fn load_pages_pdf_with_glob_characters_and_upper_case_extension_reads_its_pages() {
+    fn example_pdf() -> Vec<u8> {
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/example.pdf"
+        ))
+        .to_vec()
+    }
+
+    #[test]
+    fn load_pages_pdf_with_upper_case_extension_reads_its_pages() {
         // Arrange
 
-        let directory = create_temp_directory().await;
-        let path = directory.join("[1] What*.PDF");
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/example.pdf");
-        std::fs::copy(fixture, &path).unwrap();
+        let bytes = example_pdf();
 
         // Act
 
-        let actual = load_pages(&path).unwrap();
+        let actual = load_pages("[1] What*.PDF", bytes).unwrap();
 
         // Assert
 
@@ -192,23 +194,19 @@ pub mod tests {
         assert!(!actual[0].1.is_empty());
     }
 
-    #[tokio::test]
-    async fn load_pages_file_without_readable_text_returns_why() {
+    #[test]
+    fn load_pages_file_without_readable_text_returns_why() {
         // Arrange
 
-        let directory = create_temp_directory().await;
-        let write = |name: &str, bytes: &[u8]| {
-            let path = directory.join(name);
-            std::fs::write(&path, bytes).unwrap();
-            path
-        };
-        let damaged = write("damaged.pdf", b"not a PDF");
-        let blank = write("blank.txt", b" \n");
-        let latin1 = write("latin1.txt", b"caf\xe9");
+        let files: [(&str, &[u8]); 3] = [
+            ("damaged.pdf", b"not a PDF"),
+            ("blank.txt", b" \n"),
+            ("latin1.txt", b"caf\xe9"),
+        ];
 
         // Act
 
-        let actual = [damaged, blank, latin1].map(|path| load_pages(&path).unwrap_err());
+        let actual = files.map(|(name, bytes)| load_pages(name, bytes.to_vec()).unwrap_err());
 
         // Assert
 
@@ -237,12 +235,12 @@ pub mod tests {
             .await
             .unwrap();
 
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/example.pdf");
-
         // Act
 
-        let actual = service.upload_document(path, chat_id).await.unwrap();
+        let actual = service
+            .upload_document("example.pdf".into(), example_pdf(), chat_id)
+            .await
+            .unwrap();
 
         // Assert
 
@@ -285,16 +283,17 @@ pub mod tests {
             .upsert_chat(&Chat::new(Some(chat_id), "test".to_string()))
             .await
             .unwrap();
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/example.pdf");
         service
-            .upload_document(path.clone(), chat_id)
+            .upload_document("example.pdf".into(), example_pdf(), chat_id)
             .await
             .unwrap();
 
         // Act
 
-        service.upload_document(path, chat_id).await.unwrap();
+        service
+            .upload_document("example.pdf".into(), example_pdf(), chat_id)
+            .await
+            .unwrap();
 
         // Assert
 

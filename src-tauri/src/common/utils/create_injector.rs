@@ -45,6 +45,8 @@ use crate::infrastructure::repositories::sqlite::sqlite_ai_document_repository::
 use crate::ai_integration::services::implementations::default_agent_provider::DefaultAgentProvider;
 use crate::ai_integration::services::implementations::default_ai_client_provider::DefaultAiClientProvider;
 use crate::ai_integration::services::implementations::default_ai_streamer::DefaultAiStreamer;
+use crate::ai_integration::services::implementations::default_picture_attacher::DefaultPictureAttacher;
+use crate::ai_integration::services::picture_attacher::PictureAttacher;
 use crate::ai_integration::services::implementations::default_tools_provider::DefaultToolsProvider;
 use crate::ai_integration::services::implementations::default_tool_approval_resolver::DefaultToolApprovalResolver;
 use crate::ai_integration::services::implementations::default_chat_titler::DefaultChatTitler;
@@ -632,6 +634,7 @@ pub async fn create_injector<R: tauri::Runtime>(
     register_scope!(injector, dyn RecallCoach, DefaultRecallCoach);
     register_scope!(injector, dyn ChatBrancher, DefaultChatBrancher);
     register_scope!(injector, dyn AgentProvider, DefaultAgentProvider);
+    register_scope!(injector, dyn PictureAttacher, DefaultPictureAttacher);
     register_scope!(injector, dyn AiStreamer, DefaultAiStreamer);
     register_scope!(injector, dyn ToolsProvider, DefaultToolsProvider);
     register_scope!(

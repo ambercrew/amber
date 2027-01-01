@@ -6,6 +6,8 @@ export default interface StreamAiRequestDto {
 	chatId: string | null;
 	elementId: ElementId | null;
 	contextSnippets: string[];
+	/** Asset ids from `attachAiPicture`. */
+	pictures: string[];
 	/** What's on screen of the element, when it's an open learning asset. */
 	viewedBlocks?: ViewedBlocks;
 }

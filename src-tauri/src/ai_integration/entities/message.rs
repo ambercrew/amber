@@ -1,10 +1,11 @@
 use chrono::{DateTime, Utc};
-use rig::message::{AssistantContent, AssistantMessage, CallId, ToolName};
+use rig::message::{AssistantContent, AssistantMessage, CallId, ToolName, UserContent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::ai_integration::prompts::with_context_snippets;
+use crate::ai_integration::value_objects::chat_picture::ChatPicture;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,12 +60,25 @@ impl Message {
         &mut self.content
     }
 
-    pub fn into_rig_message(self, context_snippets: &[String]) -> rig::message::Message {
+    /// `context_snippets` and `pictures` go with a human message.
+    pub fn into_rig_message(
+        self,
+        context_snippets: &[String],
+        pictures: Vec<ChatPicture>,
+    ) -> rig::message::Message {
         use rig::message::Message;
 
         match self.content {
             MessageContent::Human(content) => {
-                Message::user(with_context_snippets(&content, context_snippets))
+                let text = with_context_snippets(&content, context_snippets, &pictures);
+                // Pictures can be sent without a word, and providers refuse an empty text.
+                let text = (!text.trim().is_empty()).then(|| UserContent::text(text));
+                Message::User {
+                    content: text
+                        .into_iter()
+                        .chain(pictures.into_iter().flat_map(ChatPicture::into_content))
+                        .collect(),
+                }
             }
             MessageContent::Document(DocumentContent { file_name }) => {
                 Message::user(format!("I have uploaded the following file: {file_name}"))
@@ -213,7 +227,7 @@ fn tool_name(name: String) -> ToolName {
 mod tests {
     use uuid::Uuid;
 
-    use rig::message::{ToolCall, ToolFunction, ToolResult, UserContent};
+    use rig::message::{ToolCall, ToolFunction, ToolResult};
 
     use super::*;
 
@@ -269,7 +283,7 @@ mod tests {
 
         // Act
 
-        let actual = message.into_rig_message(&["Selected passage".to_string()]);
+        let actual = message.into_rig_message(&["Selected passage".to_string()], Vec::new());
 
         // Assert
 
@@ -295,7 +309,7 @@ mod tests {
 
         // Act
 
-        let actual = message.into_rig_message(&[]);
+        let actual = message.into_rig_message(&[], Vec::new());
 
         // Assert
 

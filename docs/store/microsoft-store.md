@@ -38,7 +38,7 @@ The tutor uses live generative AI. Stuck on a paragraph? Ask the tutor to explai
 
 After a section, write down what you remember. The tutor shows what you got right, what you mixed up and what you left out, with the sentences to reread.
 
-To set it up, sign in with your ChatGPT plan, use Claude Code or Antigravity if you have it, add your own key for OpenAI, Anthropic, Gemini or OpenRouter, or use Ollama on your own computer. What you ask, and the text it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
+To set it up, sign in with your ChatGPT plan, use Claude Code or Antigravity if you have it, add your own key for OpenAI, Anthropic, Gemini or OpenRouter, or use Ollama on your own computer. What you ask, with the text and pictures it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
 
 ALSO IN AMBER
 

@@ -12,6 +12,8 @@ import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 import SettingsDto from "../../../../api/settings/dto/settingsDto";
 import { CONVERT_EXTRACT_TO_CARDS_PROMPT } from "../../../../features/Ai/utils/aiPrompts";
 
+const EXTRACT = { type: "extract" as const, id: "extract-1" };
+
 function editorWithText(text: string) {
 	const editor = createEditor();
 	editor.update(
@@ -28,11 +30,14 @@ function editorWithText(text: string) {
 function renderButton(editor: LexicalEditor | null, aiEnabled = true) {
 	const editorRef = createRef<LexicalEditor | null>();
 	editorRef.current = editor;
-	return renderWithProviders(<ExtractAiCardsButton editorRef={editorRef} />, {
-		preloadedState: {
-			settings: { settings: { enableAi: aiEnabled } as SettingsDto },
+	return renderWithProviders(
+		<ExtractAiCardsButton elementId={EXTRACT} editorRef={editorRef} />,
+		{
+			preloadedState: {
+				settings: { settings: { enableAi: aiEnabled } as SettingsDto },
+			},
 		},
-	});
+	);
 }
 
 describe("ExtractAiCardsButton", () => {
@@ -55,6 +60,7 @@ describe("ExtractAiCardsButton", () => {
 		expect(store.getState().ai.pendingPrompt).toBe(
 			CONVERT_EXTRACT_TO_CARDS_PROMPT,
 		);
+		expect(store.getState().ai.pendingPromptElementId).toEqual(EXTRACT);
 	});
 
 	it("Should not ask the AI anything when the extract is empty", () => {

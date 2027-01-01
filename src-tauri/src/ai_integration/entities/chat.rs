@@ -16,6 +16,9 @@ const MAX_PROMPT_TITLE_CHARS: usize = 60;
 /// The title of a chat whose first prompt failed, until its next one.
 const UNTITLED: &str = "New chat";
 
+/// The title of a chat with only pictures sent, until its first prompt with text.
+const PICTURE_TITLE: &str = "Picture";
+
 impl Chat {
     /// A new chat titled with the start of its first prompt, until `ChatTitler` finds a better one.
     pub fn from_prompt(prompt: &str) -> Self {
@@ -75,6 +78,9 @@ impl Chat {
 /// The prompt's first line, cut short.
 fn prompt_title(prompt: &str) -> String {
     let line = prompt.trim().lines().next().unwrap_or_default().trim_end();
+    if line.is_empty() {
+        return PICTURE_TITLE.to_string();
+    }
     match line.char_indices().nth(MAX_PROMPT_TITLE_CHARS) {
         Some((end, _)) => format!("{}…", line[..end].trim_end()),
         None => line.to_string(),

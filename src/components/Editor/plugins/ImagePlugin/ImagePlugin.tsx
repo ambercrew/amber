@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { Alert } from "@mantine/core";
 import { ErrorIcon } from "../../../../config/icons";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { readImage } from "@tauri-apps/plugin-clipboard-manager";
 import { DRAG_DROP_PASTE } from "@lexical/rich-text";
 import {
 	isMimeType,
@@ -28,6 +27,11 @@ import {
 } from "./ImageNode";
 import { INSERT_IMAGE_COMMAND } from "./imageCommands";
 import { createAsset } from "../../../../api/assets/api/assetsApi";
+import {
+	getPastedImageFiles,
+	hasTextItem,
+	readClipboardImage,
+} from "../../../../utils/pastedImages";
 import useApi, { type CallApiFn } from "../../../../hooks/useApi";
 
 const ACCEPTABLE_IMAGE_TYPES = [
@@ -135,16 +139,6 @@ async function insertStoredImage(
 	editor.dispatchCommand(INSERT_IMAGE_COMMAND, { altText, src: asset.src });
 }
 
-function getPastedImageFiles(items: DataTransferItemList): File[] {
-	const files: File[] = [];
-	for (const item of items) {
-		if (item.kind !== "file" || !item.type.startsWith("image/")) continue;
-		const file = item.getAsFile();
-		if (file) files.push(file);
-	}
-	return files;
-}
-
 async function insertImageFiles(
 	editor: LexicalEditor,
 	callApi: CallApiFn,
@@ -164,55 +158,10 @@ async function insertImageFiles(
 	}
 }
 
-// A paste that carries actual text (text/plain or text/html) has something
-// for the default rich-text paste handler to do; leave it alone.
-function hasTextItem(items: DataTransferItemList): boolean {
-	for (const item of items) {
-		if (
-			item.kind === "string" &&
-			(item.type === "text/plain" || item.type === "text/html")
-		) {
-			return true;
-		}
-	}
-	return false;
-}
-
-// Some webviews (WebKitGTK on Linux) expose a pasted image only as a "text/uri-list" string,
-// so read the OS clipboard natively through the clipboard-manager plugin.
 async function insertImageFromNativeClipboard(
 	editor: LexicalEditor,
 	callApi: CallApiFn,
 ) {
-	let src: string;
-	try {
-		const image = await readImage();
-		const [rgba, { width, height }] = await Promise.all([
-			image.rgba(),
-			image.size(),
-		]);
-		src = rgbaToPngDataUrl(rgba, width, height);
-	} catch {
-		// Clipboard didn't actually contain a readable image; nothing to paste.
-		return;
-	}
-	await insertStoredImage(editor, callApi, src, "Pasted image");
-}
-
-function rgbaToPngDataUrl(
-	rgba: Uint8Array,
-	width: number,
-	height: number,
-): string {
-	const canvas = document.createElement("canvas");
-	canvas.width = width;
-	canvas.height = height;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("Canvas 2D context unavailable");
-	ctx.putImageData(
-		new ImageData(new Uint8ClampedArray(rgba), width, height),
-		0,
-		0,
-	);
-	return canvas.toDataURL("image/png");
+	const src = await readClipboardImage();
+	if (src) await insertStoredImage(editor, callApi, src, "Pasted image");
 }

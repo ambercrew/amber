@@ -1,5 +1,5 @@
 import { extractEpub as invokeExtractEpub } from "../../../api/import/api/importApi";
-import { bytesToBase64 } from "../../../utils/bytesToBase64";
+import { blobToBase64 } from "../../../utils/blobToDataUri";
 
 export interface EpubExtraction {
 	title: string | null;
@@ -10,6 +10,6 @@ export interface EpubExtraction {
 }
 
 export async function extractEpub(bytes: ArrayBuffer): Promise<EpubExtraction> {
-	const bytesBase64 = bytesToBase64(new Uint8Array(bytes));
+	const bytesBase64 = await blobToBase64(new Blob([bytes]));
 	return invokeExtractEpub(bytesBase64);
 }

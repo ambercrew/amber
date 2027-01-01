@@ -1,3 +1,4 @@
+import { blobToDataUri } from "../../../utils/blobToDataUri";
 import imageCompression from "browser-image-compression";
 
 const MAX_DIMENSION = 1280;
@@ -44,7 +45,7 @@ export async function compressDataUri(
 			if (compressedFile.size > maxBytes) {
 				return { ok: false, reason: "too-large" };
 			}
-			return { ok: true, src: await fileToDataUri(compressedFile) };
+			return { ok: true, src: await blobToDataUri(compressedFile) };
 		}
 
 		if (blob.size > maxBytes) {
@@ -55,14 +56,4 @@ export async function compressDataUri(
 	} catch {
 		return { ok: false, reason: "decode-failed" };
 	}
-}
-
-function fileToDataUri(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => resolve(reader.result as string);
-		reader.onerror = () =>
-			reject(new Error("Failed to read compressed image"));
-		reader.readAsDataURL(file);
-	});
 }

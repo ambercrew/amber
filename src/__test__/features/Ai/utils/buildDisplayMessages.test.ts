@@ -12,6 +12,7 @@ function makeMessage(id: string): MessageDto {
 		chatId: "chat-1",
 		content: { type: "human", value: `message ${id}` },
 		contextSnippets: [],
+		pictures: [],
 	};
 }
 
@@ -246,6 +247,7 @@ describe("buildDisplayMessages", () => {
 					value: { id: "tc-1", name: "read_element", arguments: {} },
 				},
 				contextSnippets: [],
+				pictures: [],
 			},
 		];
 
@@ -276,6 +278,7 @@ describe("buildDisplayMessages", () => {
 					},
 				},
 				contextSnippets: [],
+				pictures: [],
 				approvalMarkdown: "**Front**",
 			},
 			{
@@ -287,6 +290,7 @@ describe("buildDisplayMessages", () => {
 					value: { id: "tc-1", text: "Awaiting approval." },
 				},
 				contextSnippets: [],
+				pictures: [],
 			},
 		];
 
@@ -360,6 +364,7 @@ describe("buildDisplayMessages", () => {
 					value: { id: "tc-1", name: "create_card", arguments: {} },
 				},
 				contextSnippets: [],
+				pictures: [],
 				toolLocation: location,
 			},
 		];

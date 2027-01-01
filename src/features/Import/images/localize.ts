@@ -1,7 +1,8 @@
 import { fetchImage } from "../../../api/import/api/importApi";
 import { createAssets } from "../../../api/assets/api/assetsApi";
 import { compressDataUri, estimateDataUriBytes } from "./compressImage";
-import { SVG_MIME, toBase64SvgDataUri } from "./svg";
+import { SVG_MIME } from "../../../utils/svgToPng";
+import { toBase64SvgDataUri } from "./svg";
 
 export type LocalizedImage =
 	{ ok: true; src: string } | { ok: false; originalUrl: string };

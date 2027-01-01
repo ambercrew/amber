@@ -38,7 +38,7 @@ Stuck on a paragraph? Ask the tutor to explain it. It reads the text you have op
 
 After a section, write down what you remember. The tutor shows what you got right, what you mixed up and what you left out, with the sentences to reread.
 
-To set it up, sign in with your ChatGPT plan, add your own key for OpenAI, Anthropic, Gemini or OpenRouter, or connect to an Ollama server you run. What you ask, and the text it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
+To set it up, sign in with your ChatGPT plan, add your own key for OpenAI, Anthropic, Gemini or OpenRouter, or connect to an Ollama server you run. What you ask, with the text and pictures it concerns, goes to that provider. Its answers are written by a generative AI model and can be wrong. Everything else in Amber works without it.
 
 ALSO IN AMBER
 
@@ -90,7 +90,7 @@ Draft from the privacy policy; confirm each answer in the form.
 - Name, email address, user IDs: optional, for account management
 - Other user-generated content (the synced library): optional, for app functionality
 - Server logs can include the username, email or IP address: for security and fixing problems
-- Shares data: the AI features send text to the provider the user chose, when the user asks
+- Shares data: the AI features send text, and pictures the user adds to the chat, to the provider the user chose, when the user asks
 
 ## App access
 

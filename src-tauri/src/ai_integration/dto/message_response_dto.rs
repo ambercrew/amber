@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::ai_integration::entities::message::{Message, MessageContent};
 use crate::ai_integration::tools::app_tools::{ApprovalMarkdown, ToolCallDescription};
+use crate::assets::value_objects::asset_id::AssetId;
 use crate::elements::value_objects::element_id::ElementId;
 
 /// A `Message` with the context snippets it was sent with, which live in their own table, so it's
@@ -16,6 +17,8 @@ pub struct MessageResponseDto {
     chat_id: Uuid,
     content: MessageContent,
     context_snippets: Vec<String>,
+    /// Sent with the message.
+    pictures: Vec<AssetId>,
     /// Where a tool call's change lands; never stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_location: Option<ElementId>,
@@ -33,6 +36,7 @@ impl MessageResponseDto {
     pub fn new(
         message: Message,
         context_snippets: Vec<String>,
+        pictures: Vec<AssetId>,
         description: ToolCallDescription,
     ) -> Self {
         let (approval_markdown, approval_result_markdown) = match description.approval {
@@ -50,6 +54,7 @@ impl MessageResponseDto {
             chat_id: message.chat_id(),
             content,
             context_snippets,
+            pictures,
             tool_location: description.location,
             approval_markdown,
             approval_result_markdown,
@@ -79,7 +84,12 @@ mod tests {
 
         // Act
 
-        let actual = MessageResponseDto::new(message, Vec::new(), ToolCallDescription::default());
+        let actual = MessageResponseDto::new(
+            message,
+            Vec::new(),
+            Vec::new(),
+            ToolCallDescription::default(),
+        );
 
         // Assert
 

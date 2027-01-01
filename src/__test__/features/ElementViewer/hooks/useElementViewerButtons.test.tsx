@@ -1,5 +1,5 @@
 import { PropsWithChildren } from "react";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { addListener } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
@@ -953,7 +953,7 @@ describe("useElementViewerButtons", () => {
 			).toBe(false);
 		});
 
-		it("Should add the selection as a snippet and ask the AI for cards when clicked", () => {
+		it("Should add the selection as a snippet and ask the AI for cards when clicked", async () => {
 			// Arrange
 
 			const store = makeStore(true);
@@ -966,6 +966,7 @@ describe("useElementViewerButtons", () => {
 			// Act
 
 			button.onClick(editor, false, closeMenu);
+			await waitFor(() => expect(closeMenu).toHaveBeenCalled());
 
 			// Assert
 
@@ -975,10 +976,11 @@ describe("useElementViewerButtons", () => {
 			expect(store.getState().ai.pendingPrompt).toBe(
 				CONVERT_SNIPPET_TO_CARDS_PROMPT,
 			);
+			expect(store.getState().ai.pendingPromptElementId).not.toBeNull();
 			expect(closeMenu).toHaveBeenCalledOnce();
 		});
 
-		it("Should ask nothing when the selection is blank", () => {
+		it("Should ask nothing when the selection is blank", async () => {
 			// Arrange
 
 			const store = makeStore(true);
@@ -991,6 +993,7 @@ describe("useElementViewerButtons", () => {
 			// Act
 
 			button.onClick(editor, false, closeMenu);
+			await act(async () => {});
 
 			// Assert
 

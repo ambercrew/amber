@@ -26,6 +26,7 @@ function rejectedCard(
 			},
 		},
 		contextSnippets: [],
+		pictures: [],
 		approvalMarkdown: `<approval-field data-label="Front" data-name="front">${front}</approval-field>`,
 	};
 }
@@ -37,6 +38,7 @@ function prompt(id: string, value: string, createdDate: string): MessageDto {
 		chatId: "chat-1",
 		content: { type: "human", value },
 		contextSnippets: [],
+		pictures: [],
 	};
 }
 

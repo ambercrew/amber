@@ -362,6 +362,7 @@ pub async fn run() {
             generate_ai_chat_title,
             rename_ai_chat,
             upload_document,
+            attach_ai_picture,
             list_ai_prompts,
             create_ai_prompt,
             update_ai_prompt,

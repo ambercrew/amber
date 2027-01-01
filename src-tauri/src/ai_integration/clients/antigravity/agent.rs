@@ -1,5 +1,7 @@
 use async_stream::try_stream;
-use rig::message::{AssistantContent, Message, ToolResultContent, UserContent};
+use rig::message::{
+    AssistantContent, DocumentSourceKind, Image, Message, MimeType, ToolResultContent, UserContent,
+};
 use rig::tool::{ToolContext, ToolSet};
 use serde_json::{Value, json};
 use tokio_stream::Stream;
@@ -37,7 +39,7 @@ impl AntigravityAgent {
     /// Answers `prompt`, running the tools it calls but those `approval_hook` holds back.
     pub fn stream(
         self,
-        prompt: String,
+        prompt: Message,
         history: Vec<Message>,
         approval_hook: ApprovalHook,
     ) -> impl Stream<Item = Result<ChatEvent, ProviderError>> + Send {
@@ -47,7 +49,7 @@ impl AntigravityAgent {
                 &self.model,
                 &self.instructions,
                 &self.tools.tool_definitions(),
-                &full_prompt(&history, &prompt),
+                full_prompt(&history, &prompt),
             )
             .await?;
             let mut calls = 0;
@@ -112,9 +114,51 @@ async fn run(tools: &ToolSet, call: &ToolCallContent) -> ToolOutput {
     }
 }
 
-fn full_prompt(history: &[Message], prompt: &str) -> String {
-    let history = history.iter().filter_map(history_entry).collect();
-    with_history(history, prompt)
+/// The prompt with the conversation before it, then the pictures of both, each after the text that names it.
+fn full_prompt(history: &[Message], prompt: &Message) -> Vec<Value> {
+    let entries = history.iter().filter_map(history_entry).collect();
+    let text = user_content(prompt)
+        .iter()
+        .filter_map(text_of)
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut blocks = vec![text_block(&with_history(entries, &text))];
+    for message in history.iter().chain([prompt]) {
+        for pair in user_content(message).windows(2) {
+            if let [UserContent::Text(label), UserContent::Image(image)] = pair
+                && let Some(image) = image_block(image)
+            {
+                blocks.extend([text_block(&label.text), image]);
+            }
+        }
+    }
+    blocks
+}
+
+fn user_content(message: &Message) -> &[UserContent] {
+    match message {
+        Message::User { content } => content,
+        _ => &[],
+    }
+}
+
+fn text_of(content: &UserContent) -> Option<&str> {
+    match content {
+        UserContent::Text(text) => Some(&text.text),
+        _ => None,
+    }
+}
+
+fn text_block(text: &str) -> Value {
+    json!({"type": "text", "text": text})
+}
+
+fn image_block(image: &Image) -> Option<Value> {
+    let DocumentSourceKind::Base64(data) = &image.data else {
+        return None;
+    };
+    let mime_type = image.media_type.as_ref()?.to_mime_type();
+    Some(json!({"type": "image", "mimeType": mime_type, "data": data}))
 }
 
 /// A message with only what's worth reading again.
@@ -176,6 +220,9 @@ mod tests {
 
     use crate::ai_integration::approval_hook::ArgumentsValidator;
     use crate::ai_integration::clients::local_apps::local_app::LocalApp;
+    use crate::ai_integration::value_objects::chat_picture::ChatPicture;
+    use crate::assets::entities::asset::Asset;
+    use crate::assets::value_objects::asset_id::AssetId;
     use crate::test_utils::{create_temp_directory, create_test_program};
 
     use super::*;
@@ -351,6 +398,46 @@ read -r line; cat '{}'"#,
         }
     }
 
+    fn prompt_text(blocks: &[Value]) -> String {
+        blocks[0]["text"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn full_prompt_pictures_put_after_the_text_with_their_names() {
+        // Arrange
+
+        let picture = |number| Message::User {
+            content: ChatPicture {
+                id: AssetId::from_bytes(b"picture"),
+                number,
+                asset: Some(Asset {
+                    id: AssetId::from_bytes(b"cell"),
+                    mime_type: "image/png".into(),
+                    data: b"cell".to_vec(),
+                }),
+            }
+            .into_content(),
+        };
+
+        // Act
+
+        let actual = full_prompt(&[picture(1)], &picture(2));
+
+        // Assert
+
+        let image = json!({"type": "image", "mimeType": "image/png", "data": "Y2VsbA=="});
+        assert_eq!(
+            [
+                json!({"type": "text", "text": "Picture 1, which the user attached:"}),
+                image.clone(),
+                json!({"type": "text", "text": "Picture 2, which the user attached:"}),
+                image,
+            ],
+            actual[1..]
+        );
+        assert!(prompt_text(&actual).contains("Picture 1"));
+    }
+
     #[test]
     fn full_prompt_history_put_before_a_prompt_that_is_no_command() {
         // Arrange
@@ -362,13 +449,13 @@ read -r line; cat '{}'"#,
 
         // Act
 
-        let actual = full_prompt(&history, "/usage");
+        let actual = prompt_text(&full_prompt(&history, &Message::user("/usage")));
 
         // Assert
 
         assert!(actual.contains(r#"{"content":[{"text":"Water moving."}],"role":"assistant"}"#));
         assert!(actual.ends_with("The user's message:\n\n/usage"));
-        assert!(!full_prompt(&[], "/usage").starts_with('/'));
+        assert!(!prompt_text(&full_prompt(&[], &Message::user("/usage"))).starts_with('/'));
     }
 
     /// Also gives Antigravity's copy of the conversation the time to be deleted.
@@ -399,6 +486,42 @@ read -r line; cat '{}'"#,
         // Assert
 
         assert!(text(&actual).contains("Sun-7731"), "{actual:?}");
+    }
+
+    #[tokio::test]
+    #[ignore = "asks the Antigravity installed here, on the user's plan"]
+    async fn stream_real_antigravity_with_a_picture_saw_it() {
+        // Arrange
+
+        let program = LocalProgram::find(LocalApp::Antigravity).await.unwrap();
+        let picture = ChatPicture {
+            id: AssetId::from_bytes(b"picture"),
+            number: 1,
+            asset: Some(Asset {
+                id: AssetId::from_bytes(b"red"),
+                mime_type: "image/png".into(),
+                data: crate::test_utils::red_picture(),
+            }),
+        };
+        let mut content = vec![UserContent::text("Which color is picture 1? One word.")];
+        content.extend(picture.into_content());
+
+        // Act
+
+        let actual: Vec<_> = agent(program)
+            .stream(
+                Message::User { content },
+                Vec::new(),
+                ApprovalHook::default(),
+            )
+            .collect()
+            .await;
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+
+        // Assert
+
+        let actual = actual.into_iter().collect::<Result<Vec<_>, _>>().unwrap();
+        assert!(text(&actual).to_lowercase().contains("red"), "{actual:?}");
     }
 
     #[tokio::test]

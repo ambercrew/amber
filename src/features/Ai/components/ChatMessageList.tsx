@@ -220,6 +220,7 @@ function ChatMessageList({
 										contextSnippets={
 											message.contextSnippets
 										}
+										pictures={message.pictures}
 										toolLocation={message.toolLocation}
 										approval={message.approval}
 										rejectedCall={message.rejectedCall}

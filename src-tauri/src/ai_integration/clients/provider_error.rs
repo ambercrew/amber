@@ -20,6 +20,27 @@ pub enum ProviderError {
     Other(String),
 }
 
+impl ProviderError {
+    /// Whether a request with pictures may have failed for having them. Providers word it their own way, so any
+    /// refusal of the request itself counts.
+    pub fn may_refuse_pictures(&self) -> bool {
+        match self {
+            Self::Http {
+                status: 400 | 404 | 413 | 415 | 422,
+                ..
+            } => true,
+            Self::Http {
+                status: 401..=403 | 429,
+                ..
+            }
+            | Self::PlanUsedUp => false,
+            Self::Http { message, .. } | Self::Other(message) => {
+                message.to_lowercase().contains("image")
+            }
+        }
+    }
+}
+
 impl From<ErrorReport> for ProviderError {
     fn from(report: ErrorReport) -> Self {
         let body = report.provider_response.map(|response| response.body);
@@ -72,5 +93,35 @@ impl From<StructuredOutputError> for ExtractionError {
             ) => Self::Provider(error.into()),
             other => Self::Unreadable(Box::new(other)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn may_refuse_pictures_refused_or_unrelated_requests_told_apart() {
+        // Arrange
+
+        let errors = [
+            (404, "No endpoints found that support image input"),
+            (500, "missing data required for image input"),
+            (500, "Internal error"),
+            (401, "Invalid key"),
+            (429, "Too many image tokens"),
+        ]
+        .map(|(status, message)| ProviderError::Http {
+            status,
+            message: message.into(),
+        });
+
+        // Act
+
+        let actual = errors.map(|error| error.may_refuse_pictures());
+
+        // Assert
+
+        assert_eq!([true, true, false, false, false], actual);
     }
 }

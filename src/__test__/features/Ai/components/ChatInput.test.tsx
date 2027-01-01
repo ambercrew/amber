@@ -3,8 +3,6 @@ import ChatInput from "../../../../features/Ai/components/ChatInput";
 import AiPromptDto from "../../../../api/aiIntegration/dto/aiPromptDto";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
 
-vi.mock(import("@tauri-apps/plugin-dialog"));
-
 const PROMPTS: AiPromptDto[] = [
 	{
 		id: "1",
@@ -51,7 +49,8 @@ function renderInput(props: { isStreaming?: boolean; isUploading?: boolean }) {
 			isUploading={props.isUploading}
 			onSend={onSend}
 			onStop={onStop}
-			onUpload={vi.fn()}
+			onAttachFiles={vi.fn()}
+			onPasteFromClipboard={vi.fn()}
 			onManagePrompts={onManagePrompts}
 		/>,
 	);
@@ -127,7 +126,9 @@ describe("ChatInput", () => {
 
 		// Assert
 
-		expect(screen.getByLabelText("Upload document")).toBeDisabled();
+		expect(
+			screen.getByLabelText("Add pictures or documents"),
+		).toBeDisabled();
 	});
 
 	it("Should list the matching saved prompts when / and part of a name is typed", async () => {
@@ -330,7 +331,8 @@ describe("ChatInput", () => {
 				isStreaming={false}
 				onSend={vi.fn()}
 				onStop={vi.fn()}
-				onUpload={vi.fn()}
+				onAttachFiles={vi.fn()}
+				onPasteFromClipboard={vi.fn()}
 				onManagePrompts={vi.fn()}
 				failedPrompt="Failed"
 				restoreKey={failures}
@@ -365,7 +367,8 @@ describe("ChatInput", () => {
 					isStreaming={false}
 					onSend={onSend}
 					onStop={vi.fn()}
-					onUpload={vi.fn()}
+					onAttachFiles={vi.fn()}
+					onPasteFromClipboard={vi.fn()}
 					onManagePrompts={vi.fn()}
 					failedPrompt="Failed"
 					restoreKey={failures}
@@ -385,4 +388,130 @@ describe("ChatInput", () => {
 			expect(onSend).toHaveBeenCalledExactlyOnceWith("Sent", expected);
 		},
 	);
+
+	it("Should attach the picture and leave the text alone when one is pasted", () => {
+		// Arrange
+
+		const onAttachFiles = vi.fn();
+		renderWithProviders(
+			<ChatInput
+				isStreaming={false}
+				onSend={vi.fn()}
+				onStop={vi.fn()}
+				onAttachFiles={onAttachFiles}
+				onPasteFromClipboard={vi.fn()}
+				onManagePrompts={vi.fn()}
+			/>,
+		);
+		const file = new File(["cell"], "cell.png", { type: "image/png" });
+		const items = [
+			{ kind: "file", type: "image/png", getAsFile: () => file },
+		];
+
+		// Act
+
+		const wasLeftToTheBrowser = fireEvent.paste(textbox(), {
+			clipboardData: { items },
+		});
+
+		// Assert
+
+		expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith([file]);
+		expect(wasLeftToTheBrowser).toBe(false);
+	});
+
+	it.each([
+		{ isAttaching: false, sent: 1 },
+		{ isAttaching: true, sent: 0 },
+	])(
+		"Should send pictures without text $sent times when attaching is $isAttaching",
+		({ isAttaching, sent }) => {
+			// Arrange
+
+			const onSend = vi.fn();
+			renderWithProviders(
+				<ChatInput
+					hasPictures
+					isAttaching={isAttaching}
+					isStreaming={false}
+					onSend={onSend}
+					onStop={vi.fn()}
+					onAttachFiles={vi.fn()}
+					onPasteFromClipboard={vi.fn()}
+					onManagePrompts={vi.fn()}
+				/>,
+			);
+
+			// Act
+
+			fireEvent.keyDown(textbox(), { key: "Enter" });
+
+			// Assert
+
+			expect(onSend).toHaveBeenCalledTimes(sent);
+		},
+	);
+
+	it("Should leave the paste to the field when text comes with a picture of it", () => {
+		// Arrange
+
+		const onAttachFiles = vi.fn();
+		renderWithProviders(
+			<ChatInput
+				isStreaming={false}
+				onSend={vi.fn()}
+				onStop={vi.fn()}
+				onAttachFiles={onAttachFiles}
+				onPasteFromClipboard={vi.fn()}
+				onManagePrompts={vi.fn()}
+			/>,
+		);
+		const file = new File(["cells"], "cells.png", { type: "image/png" });
+		const items = [
+			{ kind: "string", type: "text/plain" },
+			{ kind: "string", type: "text/html" },
+			{ kind: "file", type: "image/png", getAsFile: () => file },
+		];
+
+		// Act
+
+		const wasLeftToTheBrowser = fireEvent.paste(textbox(), {
+			clipboardData: { items },
+		});
+
+		// Assert
+
+		expect(wasLeftToTheBrowser).toBe(true);
+		expect(onAttachFiles).not.toHaveBeenCalled();
+	});
+
+	it("Should give pictures and documents together when both are picked", () => {
+		// Arrange
+
+		const onAttachFiles = vi.fn();
+		const { container } = renderWithProviders(
+			<ChatInput
+				isStreaming={false}
+				onSend={vi.fn()}
+				onStop={vi.fn()}
+				onAttachFiles={onAttachFiles}
+				onPasteFromClipboard={vi.fn()}
+				onManagePrompts={vi.fn()}
+			/>,
+		);
+		const files = [
+			new File(["cell"], "cell.png", { type: "image/png" }),
+			new File(["notes"], "notes.pdf", { type: "application/pdf" }),
+		];
+
+		// Act
+
+		fireEvent.change(container.querySelector("input[type=file]")!, {
+			target: { files },
+		});
+
+		// Assert
+
+		expect(onAttachFiles).toHaveBeenCalledExactlyOnceWith(files);
+	});
 });

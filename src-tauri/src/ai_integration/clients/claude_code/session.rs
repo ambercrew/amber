@@ -8,7 +8,7 @@ use tokio::{
 
 use crate::ai_integration::clients::claude_code::command::command_in;
 use crate::ai_integration::clients::claude_code::prompt::{
-    TOOL_PREFIX, ToolAnswer, mcp_tools, system_prompt, user_prompt,
+    TOOL_PREFIX, ToolAnswer, mcp_tools, system_prompt, user_message,
 };
 use crate::ai_integration::clients::claude_code::tool_answers::ToolAnswers;
 use crate::ai_integration::clients::local_apps::program::LocalProgram;
@@ -54,6 +54,7 @@ impl Session {
 
         let mut process = command_in(program, &directory)
             .await?
+            .args(["--input-format", "stream-json"])
             .arg("--include-partial-messages")
             .args(["--model", request["model"].as_str().unwrap_or_default()])
             .arg("--system-prompt-file")
@@ -70,7 +71,8 @@ impl Session {
             return Err(io::ErrorKind::BrokenPipe.into());
         };
         // Refused only if the run already ended, whose reason `next_event` then gives.
-        let _ = stdin.write_all(user_prompt(request).as_bytes()).await;
+        let message = format!("{}\n", user_message(request));
+        let _ = stdin.write_all(message.as_bytes()).await;
         drop(stdin);
 
         Ok(Self {

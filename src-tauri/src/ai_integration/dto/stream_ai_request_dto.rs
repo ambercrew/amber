@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::assets::value_objects::asset_id::AssetId;
 use crate::elements::value_objects::element_id::ElementId;
 use crate::elements::value_objects::reading_position::ReadingPosition;
 
@@ -23,6 +24,9 @@ pub struct StreamAiRequestDto {
     /// Text snippets added as extra context. Never used for
     /// chat-title generation.
     pub context_snippets: Vec<String>,
+    /// Pictures sent with the prompt, prepared by `attach_ai_picture`.
+    #[serde(default)]
+    pub pictures: Vec<AssetId>,
     /// What's on screen of the element as the prompt is sent, when it's an open learning asset.
     #[serde(default)]
     pub viewed_blocks: Option<ViewedBlocks>,

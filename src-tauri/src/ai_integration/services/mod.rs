@@ -10,6 +10,7 @@ pub mod document_search_service;
 pub mod document_uploader;
 pub mod element_reader;
 pub mod implementations;
+pub mod picture_attacher;
 pub mod recall_coach;
 pub mod tool_approval_resolver;
 pub mod tools_provider;

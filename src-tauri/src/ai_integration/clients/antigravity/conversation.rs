@@ -70,7 +70,7 @@ impl Conversation {
         model: &str,
         instructions: &str,
         tools: &[Arc<ToolDefinition>],
-        prompt: &str,
+        prompt: Vec<Value>,
     ) -> Result<Self, AntigravityError> {
         let (sender, calls) = mpsc::channel(1);
         let definitions = tools.iter().map(|tool| mcp_tool(tool)).collect();
@@ -139,7 +139,7 @@ impl Conversation {
         }
         let prompt = json!({
             "sessionId": session_id,
-            "prompt": [{"type": "text", "text": prompt}],
+            "prompt": prompt,
         });
         let prompt_id = connection.ask("session/prompt", prompt).await?;
         Ok(Self {

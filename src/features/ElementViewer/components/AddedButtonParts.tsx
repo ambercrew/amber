@@ -1,19 +1,27 @@
 import { useEffect, useState } from "react";
-import { addListener, type ActionCreatorWithPayload } from "@reduxjs/toolkit";
+import {
+	addListener,
+	isAnyOf,
+	type ActionCreatorWithPayload,
+} from "@reduxjs/toolkit";
 import { useTimeout } from "@mantine/hooks";
 import type { Icon } from "@phosphor-icons/react";
 import { AddedIcon, AiIcon, CollectIcon } from "../../../config/icons";
 import useAppDispatch from "../../../hooks/useAppDispatch";
-import { addAiContextSnippet } from "../../../stores/aiContext/aiContextReducer";
+import {
+	addAiContextPicture,
+	addAiContextSnippet,
+} from "../../../stores/aiContext/aiContextReducer";
 import { pieceCollected } from "../../../stores/collectedPieces/collectedPiecesReducer";
 
 const FEEDBACK_IN_MILLISECONDS = 1500;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AddAction = ActionCreatorWithPayload<any>;
+type AddActions = [AddAction, ...AddAction[]];
 
-/** Whether `action` was dispatched a moment ago, by the button or its shortcut. */
-function useJustAdded(action: AddAction) {
+/** Whether one of `actions` was dispatched a moment ago, by the button or its shortcut. */
+function useJustAdded(actions: AddActions) {
 	const dispatch = useAppDispatch();
 	const [justAdded, setJustAdded] = useState(false);
 	const { start, clear } = useTimeout(
@@ -24,7 +32,7 @@ function useJustAdded(action: AddAction) {
 		() =>
 			dispatch(
 				addListener({
-					actionCreator: action,
+					matcher: isAnyOf(...actions),
 					effect: () => {
 						setJustAdded(true);
 						clear();
@@ -32,15 +40,19 @@ function useJustAdded(action: AddAction) {
 					},
 				}),
 			),
-		[dispatch, action, start, clear],
+		[dispatch, actions, start, clear],
 	);
 	return justAdded;
 }
 
-/** A button's icon and label that turn into a check and "Added" for a moment after `action`. */
-function addedButtonParts(action: AddAction, ButtonIcon: Icon, label: string) {
+/** A button's icon and label that turn into a check and "Added" for a moment after one of `actions`. */
+function addedButtonParts(
+	actions: AddActions,
+	ButtonIcon: Icon,
+	label: string,
+) {
 	function AddedButtonIcon({ size }: { size?: number }) {
-		return useJustAdded(action) ? (
+		return useJustAdded(actions) ? (
 			<AddedIcon size={size} color="var(--mantine-color-green-text)" />
 		) : (
 			<ButtonIcon size={size} />
@@ -49,7 +61,7 @@ function addedButtonParts(action: AddAction, ButtonIcon: Icon, label: string) {
 	function AddedButtonLabel() {
 		return (
 			<span aria-live="polite">
-				{useJustAdded(action) ? "Added" : label}
+				{useJustAdded(actions) ? "Added" : label}
 			</span>
 		);
 	}
@@ -59,9 +71,13 @@ function addedButtonParts(action: AddAction, ButtonIcon: Icon, label: string) {
 export const {
 	AddedButtonIcon: CollectButtonIcon,
 	AddedButtonLabel: CollectButtonLabel,
-} = addedButtonParts(pieceCollected, CollectIcon, "Collect");
+} = addedButtonParts([pieceCollected], CollectIcon, "Collect");
 
 export const {
 	AddedButtonIcon: AiContextButtonIcon,
 	AddedButtonLabel: AiContextButtonLabel,
-} = addedButtonParts(addAiContextSnippet, AiIcon, "AI context");
+} = addedButtonParts(
+	[addAiContextSnippet, addAiContextPicture],
+	AiIcon,
+	"AI context",
+);

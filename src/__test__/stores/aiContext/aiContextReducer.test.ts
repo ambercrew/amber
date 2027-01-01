@@ -6,6 +6,8 @@ import aiContextReducer, {
 
 const EMPTY = {
 	snippets: [],
+	pictures: [],
+	attachingPictures: 0,
 	pendingPrompt: null,
 	pendingPromptElementId: null,
 	viewedBlocks: null,

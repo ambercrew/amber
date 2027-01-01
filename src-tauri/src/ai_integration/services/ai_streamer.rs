@@ -48,6 +48,10 @@ pub enum StreamLlmResponseEvent {
         chat_id: Uuid,
         tool_result: ToolResultContent,
     },
+    /// The provider refused the chat's pictures, so it's being asked again without them.
+    PicturesRefused {
+        chat_id: Uuid,
+    },
     Error(String),
 }
 

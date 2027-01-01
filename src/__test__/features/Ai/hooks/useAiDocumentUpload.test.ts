@@ -5,6 +5,7 @@ import {
 	createAiChat,
 	deleteAiChat,
 	getChatMessagesOrdered,
+	renameAiChat,
 	uploadDocument,
 } from "../../../../api/aiIntegration/api/aiApi";
 import UploadOutcomeDto from "../../../../api/aiIntegration/dto/uploadOutcomeDto";
@@ -13,6 +14,8 @@ import { toChatResponseDto } from "../../../../api/aiIntegration/dto/chatRespons
 import MessageDto from "../../../../api/aiIntegration/dto/messageDto";
 
 vi.mock(import("../../../../api/aiIntegration/api/aiApi"));
+
+const NOTES = new File(["cell"], "notes.pdf");
 
 const chat1: ChatDto = { id: "chat-1", title: "Chat 1", createdDate: "date" };
 
@@ -24,7 +27,12 @@ function noop() {}
 function useTestHarness() {
 	const chats = useAiChats();
 	const upload = useAiDocumentUpload(chats);
-	return { ...chats, ...upload };
+	return {
+		...chats,
+		...upload,
+		uploadDocumentsToChat: (files: File[]) =>
+			chats.callApi(() => upload.uploadDocumentsToChat(files)),
+	};
 }
 
 describe("useAiDocumentUpload", () => {
@@ -44,16 +52,17 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
 
 		expect(createAiChat).toHaveBeenCalledWith("notes.pdf");
-		expect(uploadDocument).toHaveBeenCalledWith(
-			"/home/user/notes.pdf",
-			"chat-1",
-		);
+		expect(uploadDocument).toHaveBeenCalledWith({
+			chatId: "chat-1",
+			fileName: "notes.pdf",
+			bytesBase64: "Y2VsbA==",
+		});
 		expect(result.current.selectedChatId).toBe("chat-1");
 		expect(result.current.chats).toEqual([toChatResponseDto(chat1)]);
 	});
@@ -71,16 +80,17 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
 
 		expect(createAiChat).not.toHaveBeenCalled();
-		expect(uploadDocument).toHaveBeenCalledWith(
-			"/home/user/notes.pdf",
-			"chat-1",
-		);
+		expect(uploadDocument).toHaveBeenCalledWith({
+			chatId: "chat-1",
+			fileName: "notes.pdf",
+			bytesBase64: "Y2VsbA==",
+		});
 	});
 
 	it("Should set isUploading synchronously while uploading and clear it once done", async () => {
@@ -94,7 +104,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			void result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			void result.current.uploadDocumentsToChat([NOTES]);
 			await Promise.resolve();
 		});
 
@@ -115,7 +125,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
@@ -134,7 +144,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			void result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			void result.current.uploadDocumentsToChat([NOTES]);
 			await Promise.resolve();
 		});
 
@@ -155,7 +165,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
@@ -175,7 +185,7 @@ describe("useAiDocumentUpload", () => {
 		});
 
 		await act(async () => {
-			void result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			void result.current.uploadDocumentsToChat([NOTES]);
 			await Promise.resolve();
 		});
 
@@ -200,6 +210,7 @@ describe("useAiDocumentUpload", () => {
 				chatId: "chat-1",
 				content: { type: "human", value: "chat 1" },
 				contextSnippets: [],
+				pictures: [],
 			},
 		];
 		const chat2Messages: MessageDto[] = [
@@ -209,6 +220,7 @@ describe("useAiDocumentUpload", () => {
 				chatId: "chat-2",
 				content: { type: "human", value: "chat 2" },
 				contextSnippets: [],
+				pictures: [],
 			},
 		];
 
@@ -230,12 +242,12 @@ describe("useAiDocumentUpload", () => {
 			await result.current.openChat("chat-1");
 		});
 
-		let uploadPromise!: Promise<void>;
+		let uploadPromise!: Promise<void | undefined>;
 		await act(async () => {
-			uploadPromise = result.current.uploadDocumentToChat(
-				"/home/user/notes.pdf",
-			);
-			await Promise.resolve();
+			vi.mocked(uploadDocument).mockClear();
+			uploadPromise = result.current.uploadDocumentsToChat([NOTES]);
+			// The file is read first.
+			await vi.waitFor(() => expect(uploadDocument).toHaveBeenCalled());
 		});
 
 		// Act
@@ -265,7 +277,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
@@ -289,7 +301,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
@@ -313,7 +325,7 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
@@ -341,12 +353,96 @@ describe("useAiDocumentUpload", () => {
 		// Act
 
 		await act(async () => {
-			await result.current.uploadDocumentToChat("/home/user/notes.pdf");
+			await result.current.uploadDocumentsToChat([NOTES]);
 		});
 
 		// Assert
 
 		expect(deleteAiChat).not.toHaveBeenCalled();
 		expect(result.current.selectedChatId).toBe("chat-1");
+	});
+
+	it("Should upload the rest to the same chat and show the error when one of several files fails", async () => {
+		// Arrange
+
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		vi.mocked(createAiChat).mockClear().mockResolvedValue(chat1);
+		vi.mocked(deleteAiChat).mockClear();
+		vi.mocked(getChatMessagesOrdered).mockResolvedValue([]);
+		vi.mocked(uploadDocument)
+			.mockClear()
+			.mockRejectedValueOnce(new Error("Unreadable PDF"))
+			.mockResolvedValueOnce("uploaded");
+		const { result } = renderHook(() => useTestHarness());
+
+		// Act
+
+		await act(async () => {
+			await result.current.uploadDocumentsToChat([
+				NOTES,
+				new File(["leaf"], "leaf.md"),
+			]);
+		});
+
+		// Assert
+
+		expect(createAiChat).toHaveBeenCalledOnce();
+		expect(uploadDocument).toHaveBeenLastCalledWith(
+			expect.objectContaining({ chatId: "chat-1", fileName: "leaf.md" }),
+		);
+		expect(deleteAiChat).not.toHaveBeenCalled();
+		expect(result.current.errorMessage).toBe("Unreadable PDF");
+	});
+
+	it("Should name the new chat after the first file that uploaded when the first one failed", async () => {
+		// Arrange
+
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		vi.mocked(createAiChat).mockResolvedValue(chat1);
+		vi.mocked(getChatMessagesOrdered).mockResolvedValue([]);
+		vi.mocked(renameAiChat).mockClear();
+		vi.mocked(uploadDocument).mockRejectedValueOnce(
+			new Error("Unreadable PDF"),
+		);
+		const { result } = renderHook(() => useTestHarness());
+
+		// Act
+
+		await act(async () => {
+			await result.current.uploadDocumentsToChat([
+				NOTES,
+				new File(["leaf"], "leaf.md"),
+				new File(["root"], "root.md"),
+			]);
+		});
+
+		// Assert
+
+		expect(renameAiChat).toHaveBeenCalledExactlyOnceWith(
+			"chat-1",
+			"leaf.md",
+		);
+		expect(result.current.chats[0].title).toBe("leaf.md");
+	});
+
+	it("Should upload nothing and drop the new chat when stopped before the file is read", async () => {
+		// Arrange
+
+		vi.mocked(createAiChat).mockResolvedValue(chat1);
+		vi.mocked(uploadDocument).mockClear();
+		const { result } = renderHook(() => useTestHarness());
+
+		// Act
+
+		await act(async () => {
+			const uploading = result.current.uploadDocumentsToChat([NOTES]);
+			result.current.stopUpload();
+			await uploading;
+		});
+
+		// Assert
+
+		expect(uploadDocument).not.toHaveBeenCalled();
+		expect(result.current.chats).toEqual([]);
 	});
 });

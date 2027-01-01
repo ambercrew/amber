@@ -56,7 +56,7 @@ pub fn tool_answers(request: &Value) -> Vec<ToolAnswer> {
 
 /// The request's messages as one prompt: Claude Code only takes the user's side of a conversation, so what
 /// came before the last message goes in front of it.
-pub fn user_prompt(request: &Value) -> String {
+fn user_prompt(request: &Value) -> String {
     let messages = blocks(&request["messages"]);
     let Some((last, earlier)) = messages.split_last() else {
         return String::new();
@@ -71,6 +71,20 @@ pub fn user_prompt(request: &Value) -> String {
         text => text,
     };
     with_history(history, &prompt)
+}
+
+/// The user's message Claude Code is given: the prompt, then the conversation's pictures, each after the text that
+/// names it.
+pub fn user_message(request: &Value) -> Value {
+    let mut content = vec![json!({"type": "text", "text": user_prompt(request)})];
+    for message in blocks(&request["messages"]) {
+        for pair in blocks(&message["content"]).windows(2) {
+            if pair[1]["type"] == "image" {
+                content.extend_from_slice(pair);
+            }
+        }
+    }
+    json!({"type": "user", "message": {"role": "user", "content": content}})
 }
 
 /// A message with only what's worth reading again.
@@ -167,6 +181,29 @@ mod tests {
             {"role": "user", "content": [{"toolResult": "Found"}]},
         ]);
         assert_eq!(expected, serde_json::from_str::<Value>(history).unwrap());
+    }
+
+    #[test]
+    fn user_message_pictures_put_after_the_prompt_with_their_names() {
+        // Arrange
+
+        let name = json!({"type": "text", "text": "Picture 1:"});
+        let picture = json!({"type": "image", "source": {"type": "base64", "data": "Y2VsbA=="}});
+        let request = json!({"messages": [
+            {"role": "user", "content": [{"type": "text", "text": "Explain"}, name, picture]},
+            {"role": "assistant", "content": "A cell."},
+            {"role": "user", "content": "Why?"},
+        ]});
+
+        // Act
+
+        let actual = user_message(&request);
+
+        // Assert
+
+        let content = blocks(&actual["message"]["content"]);
+        assert_eq!([name, picture], content[1..]);
+        assert!(string(&content[0]["text"]).ends_with("The user's message:\n\nWhy?"));
     }
 
     #[test]

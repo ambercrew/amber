@@ -3,6 +3,8 @@ import { Fragment } from "react";
 import { renderWithProviders } from "../../../../test-utils/renderWithProviders";
 import PdfCaptureMenu from "../../../../../features/ElementViewer/PdfView/highlights/PdfCaptureMenu";
 import { collectionOpened } from "../../../../../stores/collectedPieces/collectedPiecesReducer";
+import { attachAiPicture } from "../../../../../api/aiIntegration/api/aiApi";
+import SettingsDto from "../../../../../api/settings/dto/settingsDto";
 import { createExtractAction } from "../../../../../stores/elements/elementsActions";
 
 const { snapshot, finish, addHighlights, recordReadPoint } = vi.hoisted(() => ({
@@ -44,6 +46,7 @@ vi.mock(
 	() => ({ useRecordExtractReadPoint: () => recordReadPoint }),
 );
 vi.mock(import("../../../../../stores/elements/elementsActions"));
+vi.mock(import("../../../../../api/aiIntegration/api/aiApi"));
 
 describe("PdfCaptureMenu", () => {
 	beforeEach(() => {
@@ -106,5 +109,27 @@ describe("PdfCaptureMenu", () => {
 		});
 		expect(addHighlights).toHaveBeenCalledWith([annotation], true);
 		expect(recordReadPoint).toHaveBeenCalledWith(3, 0);
+	});
+
+	it("Should attach the area to the AI chat and stay open when it is added to the AI context", async () => {
+		// Arrange
+		vi.mocked(attachAiPicture).mockResolvedValue("figure");
+		const { store } = renderWithProviders(<PdfCaptureMenu />, {
+			preloadedState: {
+				settings: { settings: { enableAi: true } as SettingsDto },
+			},
+		});
+
+		// Act
+		fireEvent.click(screen.getByRole("button", { name: /AI context/i }));
+
+		// Assert
+		await waitFor(() =>
+			expect(store.getState().ai.pictures).toEqual(["figure"]),
+		);
+		expect(attachAiPicture).toHaveBeenCalledExactlyOnceWith({
+			src: "data:image/png;base64,AQID",
+		});
+		expect(finish).not.toHaveBeenCalled();
 	});
 });

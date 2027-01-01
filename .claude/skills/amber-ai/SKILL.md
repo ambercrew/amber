@@ -1,7 +1,7 @@
 ---
 name: amber-ai
 description: >
-    Rules and gotchas for Amber's AI features: the chat, its tools and approvals, providers, prompts, uploaded files and
+    Rules and gotchas for Amber's AI features: the chat, its tools and approvals, providers, prompts, pictures, uploaded files and
     recall feedback. Use this skill when adding or changing a tool the AI can call, what needs the user's approval or
     how an approval card reads, a prompt or preamble, an AI provider (Ollama, OpenAI, Anthropic, OpenRouter, Gemini, a
     ChatGPT plan, Claude Code, Antigravity), chat streaming, history or titles, "Rewrite with AI" or any other button that starts a
@@ -28,6 +28,7 @@ Start from the existing tool closest to yours and follow its shape.
 - **Go through services**, never repositories, so events, sync and UI refreshes still happen.
 - **Validate before asking.** A call waiting for approval hasn't run, so anything that could make it fail is checked in `AppTool::validate`, which sends the reason back to the model without bothering the user.
 - **Offer a tool only where it makes sense** through `is_applicable`, not by registering it conditionally. It's sync, so a lookup it depends on goes in the tool's async constructor.
+- **A tool's error reaches the model only through `map_error`.** `rig` otherwise tells it no more than "the tool failed", so override it where the model should say or fix what went wrong.
 - **Bound every call.** Running tools are never cancelled, so clamp sizes the model picks in the tool itself; a schema hint isn't enforced. Never load or send a whole book.
 - **Return the ids** of what a tool creates or finds, as the model can only link to ids it has seen. It miscounts positions too, so it may only use a block number it was given.
 - **Reload what's open** by pushing an event from the tool, never from the shared write path: the editor's own saves use that, and would reload under the user's cursor.
@@ -88,6 +89,7 @@ One structured call, not the chat. The `recall` skill covers the reader's side.
 
 - Attach what it should work from as a snippet and queue the prompt; the panel sends it once it's shown. When you navigate first, pass the element along, as the prompt often goes out before the new one has loaded.
 - The model knows only the open element's name, except for a card, whose content is in the context. Attach any other text it needs.
+- Pass the element along when it's asked about an open one too, as the prompt can wait for a reply or a picture while the user moves on.
 - Open the element new cards should land beside first, as they go under the open element, or beside it when that's a card.
 - Never offer a text rewrite for an image occlusion, as it would replace the image and masks.
 
@@ -112,9 +114,19 @@ One structured call, not the chat. The `recall` skill covers the reader's side.
 - A ChatGPT refresh token works once, so read and renew it only through `ChatGptAuthenticator`, which does one at a time.
 - Tests compile only the mock client, so also run `cargo build --features wry` and try the provider in the app.
 
+## Pictures
+
+- **They're numbered by their order in the chat**, and the model and its snippets name them by that number. So never leave one out of `get_pictures_for_chat`.
+- Only the newest `MAX_SENT_PICTURES` are sent again with each message, and the model is told of the older ones. `fit_picture` keeps each small enough for that many to fit in a request.
+- Each goes right after a text naming it. Claude Code and Antigravity take the history as text, so theirs follow the prompt, each still after its name.
+- **A provider that refuses a request with pictures is asked again without them** (`may_refuse_pictures`), or one picture would fail every message after it in the chat. The user is told: never leave a message's own pictures out silently.
+- **A snippet points to a picture by its asset** (`snippetPictures.ts`), as its number isn't known until it's sent, when `name_pictures` puts that in. The mark is stored, so it's for good.
+- At most `MAX_AI_PICTURES` go with a message, as many as are sent, or its oldest would be left out. Sending waits while one is being attached, from wherever the prompt comes.
+- **Attach one only through `attach_ai_picture`**, which shrinks it to what every provider takes, turns a GIF into a PNG, drops its metadata (a photo's can say where it was taken), and refuses other formats. An SVG is drawn as a PNG before that, by `svgToPng`, as only the webview can draw one.
+
 ## Uploaded files
 
-- Read them by path, never through `rig`'s glob loaders, which a name like `[1] Notes.pdf` breaks.
+- They come as bytes, as a phone gives a picked file no path. Never read one through `rig`'s glob loaders, which a name like `[1] Notes.pdf` breaks.
 - An upload without text (a scan) fails with the reason, or the chat would show a file in which nothing is found.
 - They're searched for exact text, so have the model try other words when nothing comes back.
 
@@ -122,6 +134,7 @@ One structured call, not the chat. The `recall` skill covers the reader's side.
 
 The user has turned these down, so don't propose them again without a new reason:
 
+- Creating pictures: they often teach something wrong, and need an API key few users have.
 - A context-window setting for Ollama, or any of Amber's own handling of it.
 - Telling the model where the read point is: the reader is often far past it, so the context gives the blocks on screen instead.
 - An "Approve all" button: each change is approved on its own.

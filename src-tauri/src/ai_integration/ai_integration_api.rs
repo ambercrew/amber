@@ -1,5 +1,6 @@
-use std::path::PathBuf;
 use std::sync::Arc;
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::recall::value_objects::recall_feedback::RecallFeedback;
 use crate::{
@@ -12,13 +13,16 @@ use crate::{
         },
         dto::{
             ai_prompt_request_dto::AiPromptRequestDto, ai_prompt_response_dto::AiPromptResponseDto,
+            attach_ai_picture_request_dto::AttachAiPictureRequestDto,
             chat_response_dto::ChatResponseDto, local_app_status_dto::LocalAppStatusDto,
             message_response_dto::MessageResponseDto, recall_coach_dto::RecallFeedbackRequestDto,
             resolve_tool_approval_request_dto::ResolveToolApprovalRequestDto,
             stream_ai_request_dto::StreamAiRequestDto,
+            upload_document_request_dto::UploadDocumentRequestDto,
         },
         entities::{
             chat::Chat, context_snippet::group_snippets_by_message, message::MessageContent,
+            message_picture::group_pictures_by_message,
         },
         repositories::ai_repository::AiRepository,
         services::{
@@ -28,12 +32,14 @@ use crate::{
             chat_gpt_authenticator::ChatGptAuthenticator,
             chat_titler::ChatTitler,
             document_uploader::{DocumentUploader, UploadOutcome},
+            picture_attacher::PictureAttacher,
             recall_coach::RecallCoach,
             tool_approval_resolver::ToolApprovalResolver,
         },
         tools::app_tools::ToolCallDescription,
         value_objects::ai_model::AiModel,
     },
+    assets::value_objects::asset_id::AssetId,
     common::api_error::ApiError,
     infrastructure::extensions::unit_of_work::UnitOfWorkExt,
 };
@@ -122,7 +128,12 @@ pub async fn resolve_tool_approval(
         MessageContent::ToolCall(tool_call) => resolver.describe(tool_call).await?,
         _ => ToolCallDescription::default(),
     };
-    Ok(MessageResponseDto::new(message, Vec::new(), description))
+    Ok(MessageResponseDto::new(
+        message,
+        Vec::new(),
+        Vec::new(),
+        description,
+    ))
 }
 
 #[tauri::command]
@@ -165,6 +176,9 @@ pub async fn get_chat_messages_ordered(
     let mut context_snippets_by_message =
         group_snippets_by_message(ai_repository.get_context_snippets_for_chat(id).await?);
 
+    let mut pictures_by_message =
+        group_pictures_by_message(ai_repository.get_pictures_for_chat(id).await?);
+
     let descriptions = resolver.describe_all(&messages).await?;
 
     Ok(messages
@@ -174,7 +188,10 @@ pub async fn get_chat_messages_ordered(
             let context_snippets = context_snippets_by_message
                 .remove(&message.id())
                 .unwrap_or_default();
-            MessageResponseDto::new(message, context_snippets, description)
+            let pictures = pictures_by_message
+                .remove(&message.id())
+                .unwrap_or_default();
+            MessageResponseDto::new(message, context_snippets, pictures, description)
         })
         .collect())
 }
@@ -224,17 +241,36 @@ pub async fn rename_ai_chat(
 #[tauri::command]
 pub async fn upload_document(
     injector: State<'_, Arc<Injector>>,
-    path: String,
-    chat_id: Uuid,
+    dto: UploadDocumentRequestDto,
 ) -> Result<UploadOutcome, ApiError> {
+    let bytes = STANDARD
+        .decode(dto.bytes_base64)
+        .map_err(|_| ApiError::new("The file could not be read.".to_string()))?;
     let scope = injector.start_scope();
     let outcome = scope
         .resolve::<dyn DocumentUploader>()
         .await
-        .upload_document(PathBuf::from(path), chat_id)
+        .upload_document(dto.file_name, bytes, dto.chat_id)
         .await?;
     scope.save_changes().await?;
     Ok(outcome)
+}
+
+/// Stores a picture to send with a prompt, returning the asset's id.
+#[tauri::command]
+pub async fn attach_ai_picture(
+    injector: State<'_, Arc<Injector>>,
+    dto: AttachAiPictureRequestDto,
+) -> Result<AssetId, ApiError> {
+    // A plain scope, as the picture is shrunk before anything is written.
+    let scope = injector.start_scope();
+    let id = scope
+        .resolve::<dyn PictureAttacher>()
+        .await
+        .attach(&dto.src)
+        .await?;
+    scope.save_changes().await?;
+    Ok(id)
 }
 
 #[tauri::command]

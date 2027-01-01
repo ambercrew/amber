@@ -8,6 +8,7 @@ pub mod default_chat_titler;
 pub mod default_document_search_service;
 pub mod default_document_uploader;
 pub mod default_element_reader;
+pub mod default_picture_attacher;
 pub mod default_recall_coach;
 pub mod default_tool_approval_resolver;
 pub mod default_tools_provider;

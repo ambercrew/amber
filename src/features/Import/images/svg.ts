@@ -1,6 +1,5 @@
 import { bytesToBase64 } from "../../../utils/bytesToBase64";
-
-export const SVG_MIME = "image/svg+xml";
+import { SVG_MIME } from "../../../utils/svgToPng";
 
 const BASE64_SUFFIX = ";base64";
 

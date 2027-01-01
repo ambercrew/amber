@@ -19,10 +19,7 @@ import { CLOZE_COLOR, EXTRACT_COLOR } from "../utils/highlightColors";
 import useAppDispatch from "../../../hooks/useAppDispatch";
 import useAppSelector from "../../../hooks/useAppSelector";
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
-import {
-	addAiContextSnippet,
-	requestAiPrompt,
-} from "../../../stores/aiContext/aiContextReducer";
+import { requestAiPrompt } from "../../../stores/aiContext/aiContextReducer";
 import { requestFocus } from "../../../hooks/useFocusRequest";
 import { CONVERT_SNIPPET_TO_CARDS_PROMPT } from "../../Ai/utils/aiPrompts";
 import { RootState } from "../../../stores/store";
@@ -38,6 +35,7 @@ import {
 	REMOVE_HIGHLIGHT_BUTTON,
 	TEXT_CLOZE_TOOLTIP,
 } from "../utils/highlightFloatingMenuButtons";
+import { addSelectionToAiContext } from "../utils/addSelectionToAiContext";
 import { trashMadeElements } from "../utils/elementHistoryEffects";
 import { elementsToTrash } from "../utils/elementsToTrash";
 import { removeHighlights } from "../utils/removeHighlights";
@@ -68,15 +66,6 @@ function $getHighlightNodesFromSelection(selection: RangeSelection) {
 		}
 	}
 	return Array.from(highlightNodes.values());
-}
-
-function selectedText(editor: LexicalEditor): string | null {
-	return editor.getEditorState().read(() => {
-		const selection = $getSelection();
-		if (!$isRangeSelection(selection)) return null;
-		const text = selection.getTextContent();
-		return text.trim() ? text : null;
-	});
 }
 
 function highlightElementId(highlightNode: HighlightNode): ElementId {
@@ -187,8 +176,7 @@ export function useElementViewerButtons(source: ElementId) {
 							...ADD_AI_CONTEXT_BUTTON,
 							isActive: () => false,
 							onClick: (editor: LexicalEditor) => {
-								const text = selectedText(editor);
-								if (text) dispatch(addAiContextSnippet(text));
+								void dispatch(addSelectionToAiContext(editor));
 							},
 						},
 						{
@@ -199,16 +187,19 @@ export function useElementViewerButtons(source: ElementId) {
 								_isActive: boolean,
 								closeMenu: () => void,
 							) => {
-								const text = selectedText(editor);
-								if (!text) return;
-								dispatch(addAiContextSnippet(text));
-								dispatch(
-									requestAiPrompt(
-										CONVERT_SNIPPET_TO_CARDS_PROMPT,
-									),
-								);
-								dispatch(requestFocus("aiChat"));
-								closeMenu();
+								void dispatch(
+									addSelectionToAiContext(editor),
+								).then(isAdded => {
+									if (!isAdded) return;
+									dispatch(
+										requestAiPrompt(
+											CONVERT_SNIPPET_TO_CARDS_PROMPT,
+											source,
+										),
+									);
+									dispatch(requestFocus("aiChat"));
+									closeMenu();
+								});
 							},
 						},
 					]

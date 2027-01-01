@@ -13,6 +13,7 @@ paths:
 - Content is stored and passed as Lexical JSON. In Rust it's a `LexicalDocument`, with what's read from it as methods; take and return it rather than a `String`, converting only where it leaves for SQL, the frontend or Anki. Lexical's node names and JSON walkers live in `lexical_json.rs`.
 
 - Find in page's matches and collected pieces are boxes drawn over the text (`SearchHighlightRegistry`), not the CSS Custom Highlight API, which some devices' WebViews lack.
+- Text dragged within or between editors is moved, by Lexical. Dragged anywhere else, like into the AI chat, it's copied (`DragOutCopiesExtension`), as the browser would take it out of the source.
 
 ## Updates that aren't edits
 

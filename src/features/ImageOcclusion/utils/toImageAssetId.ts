@@ -9,6 +9,6 @@ export async function toImageAssetId(src: string): Promise<string> {
 	// Stores embedded and remote images alike, already returning an asset src.
 	const localized = await localizeImage(src, null);
 	const id = localized.ok ? assetIdFromSrc(localized.src) : null;
-	if (id === null) throw new Error("Couldn't store the image to occlude");
+	if (id === null) throw new Error("Couldn't download or store the image");
 	return id;
 }

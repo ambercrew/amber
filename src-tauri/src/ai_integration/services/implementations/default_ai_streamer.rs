@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use injector_derive::ScopeInjectable;
+use rig::message::Message as RigMessage;
 use tokio_stream::StreamExt;
 use uuid::Uuid;
 
@@ -11,7 +12,7 @@ use crate::ai_integration::dto::stream_ai_request_dto::StreamAiRequestDto;
 use crate::ai_integration::entities::chat::Chat;
 use crate::ai_integration::entities::context_snippet::{ContextSnippet, group_snippets_by_message};
 use crate::ai_integration::entities::message::{Message, MessageContent, ToolApproval};
-use crate::ai_integration::prompts::with_context_snippets;
+use crate::ai_integration::entities::message_picture::MessagePicture;
 use crate::ai_integration::repositories::ai_repository::AiRepository;
 use crate::ai_integration::services::agent_provider::{AgentProvider, AppAgent};
 use crate::ai_integration::services::ai_streamer::{
@@ -19,13 +20,16 @@ use crate::ai_integration::services::ai_streamer::{
 };
 use crate::ai_integration::services::tool_approval_resolver::ToolApprovalResolver;
 use crate::ai_integration::utils::chat_history::chat_history;
+use crate::ai_integration::utils::chat_pictures::{pictures_by_message, without_pictures};
 use crate::ai_integration::value_objects::chat_event::ChatEvent;
+use crate::assets::repositories::asset_repository::AssetRepository;
 use crate::database::transaction_manager::TransactionManager;
 
 #[derive(ScopeInjectable)]
 pub struct DefaultAiStreamer {
     state: Arc<AiState>,
     ai_repository: Arc<dyn AiRepository>,
+    asset_repository: Arc<dyn AssetRepository>,
     agent_provider: Arc<dyn AgentProvider>,
     tool_approval_resolver: Arc<dyn ToolApprovalResolver>,
     transaction_manager: Arc<dyn TransactionManager>,
@@ -36,10 +40,17 @@ struct PromptedChat {
     id: Uuid,
     messages: Vec<Message>,
     snippets_by_message: HashMap<Uuid, Vec<String>>,
+    pictures: Vec<MessagePicture>,
     /// The chat itself when it's new, until it's first saved.
     unsaved: Option<Chat>,
-    /// The chat itself when its first prompt failed, now titled after this one.
-    retitled: Option<Chat>,
+    /// Set when no prompt with text was saved before this one, which it's now titled after.
+    retitled: Option<RetitledChat>,
+}
+
+struct RetitledChat {
+    chat: Chat,
+    /// Put back when the prompt fails.
+    previous_title: String,
 }
 
 #[async_trait]
@@ -55,13 +66,14 @@ impl AiStreamer for DefaultAiStreamer {
             id: chat_id,
             messages,
             snippets_by_message,
+            pictures: earlier_pictures,
             unsaved: mut unsaved_chat,
             retitled: retitled_chat,
         } = self.open_chat(&request).await?;
 
         let AppAgent {
             agent,
-            approval_hook,
+            mut approval_hook,
             tools_context,
         } = self
             .agent_provider
@@ -79,26 +91,41 @@ impl AiStreamer for DefaultAiStreamer {
         }
 
         // Saved before the reply, during which the user may rename the chat.
-        if let Some(chat) = &retitled_chat {
+        if let Some(RetitledChat { chat, .. }) = &retitled_chat {
             self.transaction_manager.save_changes().await?;
             self.ai_repository.upsert_chat(chat).await?;
         }
+
+        let prompt = Message::new(None, chat_id, MessageContent::Human(request.prompt.clone()));
+        let prompt_id = prompt.id();
+        let mut unsaved_pictures = MessagePicture::of_message(prompt_id, request.pictures.clone());
+        let mut pictures_by_message = pictures_by_message(
+            &*self.asset_repository,
+            [earlier_pictures, unsaved_pictures.clone()].concat(),
+        )
+        .await?;
+        let prompt_message = prompt.clone().into_rig_message(
+            &request.context_snippets,
+            pictures_by_message.remove(&prompt_id).unwrap_or_default(),
+        );
 
         // Commit before the long LLM round-trip, or this transaction's snapshot goes stale and the writes
         // below hit `SQLITE_BUSY_SNAPSHOT`.
         self.transaction_manager.save_changes().await?;
 
-        let prompt = Message::new(None, chat_id, MessageContent::Human(request.prompt.clone()));
-        let prompt_id = prompt.id();
         // Written by the first `persist`, so a failed turn leaves nothing behind.
         let mut unsaved_messages = vec![prompt];
         let mut reply_text = String::new();
         let mut failed = false;
         let mut called_tools = false;
 
+        let history = chat_history(messages.clone(), &snippets_by_message, pictures_by_message);
+        // For a model that refuses pictures, as one in the chat would otherwise fail every prompt after it.
+        let mut without_pictures = request_without_pictures(&prompt_message, &history);
+
         let mut stream = agent.stream(
-            with_context_snippets(&request.prompt, &request.context_snippets),
-            chat_history(messages, &snippets_by_message),
+            prompt_message,
+            history,
             self.state.clone(),
             approval_hook.clone(),
         );
@@ -137,8 +164,12 @@ impl AiStreamer for DefaultAiStreamer {
                     // What the model wrote before the call stays before it.
                     unsaved_messages.extend(take_text(&mut reply_text, chat_id));
                     unsaved_messages.push(message);
-                    self.persist(&mut unsaved_chat, &mut unsaved_messages)
-                        .await?;
+                    self.persist(
+                        &mut unsaved_chat,
+                        &mut unsaved_messages,
+                        &mut unsaved_pictures,
+                    )
+                    .await?;
                     self.transaction_manager.save_changes().await?;
 
                     let description = self.tool_approval_resolver.describe(&tool_call).await?;
@@ -159,14 +190,45 @@ impl AiStreamer for DefaultAiStreamer {
                         tool_result: tool_result.clone(),
                     })?;
                     // Saved at once, as providers refuse a chat with a call left without its result.
-                    unsaved_messages.push(Message::new(
-                        None,
-                        chat_id,
-                        MessageContent::ToolResult(tool_result),
-                    ));
-                    self.persist(&mut unsaved_chat, &mut unsaved_messages)
+                    let message =
+                        Message::new(None, chat_id, MessageContent::ToolResult(tool_result));
+                    unsaved_messages.push(message);
+                    self.persist(
+                        &mut unsaved_chat,
+                        &mut unsaved_messages,
+                        &mut unsaved_pictures,
+                    )
+                    .await?;
+                    self.transaction_manager.save_changes().await?;
+                }
+                Err(error)
+                    if !called_tools
+                        && reply_text.is_empty()
+                        && error.may_refuse_pictures()
+                        && without_pictures.is_some() =>
+                {
+                    log::warn!("Asking again without pictures, after: {error}");
+                    let Some((prompt, history)) = without_pictures.take() else {
+                        continue;
+                    };
+                    on_event(StreamLlmResponseEvent::PicturesRefused { chat_id })?;
+                    let again = self
+                        .agent_provider
+                        .get_agent(
+                            chat_id,
+                            &messages,
+                            request.element_id,
+                            request.viewed_blocks,
+                        )
                         .await?;
                     self.transaction_manager.save_changes().await?;
+                    approval_hook = again.approval_hook;
+                    stream = again.agent.stream(
+                        prompt,
+                        history,
+                        self.state.clone(),
+                        approval_hook.clone(),
+                    );
                 }
                 Err(error) => {
                     failed = true;
@@ -185,8 +247,12 @@ impl AiStreamer for DefaultAiStreamer {
         }
 
         unsaved_messages.extend(take_text(&mut reply_text, chat_id));
-        self.persist(&mut unsaved_chat, &mut unsaved_messages)
-            .await?;
+        self.persist(
+            &mut unsaved_chat,
+            &mut unsaved_messages,
+            &mut unsaved_pictures,
+        )
+        .await?;
         for (position, snippet) in (0..).zip(request.context_snippets) {
             let snippet = ContextSnippet::new(None, prompt_id, snippet, position);
             self.ai_repository.upsert_context_snippet(&snippet).await?;
@@ -206,6 +272,7 @@ impl DefaultAiStreamer {
                 id: chat.id(),
                 messages: Vec::new(),
                 snippets_by_message: HashMap::new(),
+                pictures: Vec::new(),
                 unsaved: Some(chat),
                 retitled: None,
             });
@@ -213,30 +280,38 @@ impl DefaultAiStreamer {
 
         let messages = self.ai_repository.get_chat_messages_ordered(id).await?;
         let snippets = self.ai_repository.get_context_snippets_for_chat(id).await?;
+        let pictures = self.ai_repository.get_pictures_for_chat(id).await?;
         let mut chat = self.ai_repository.get_chat_by_id(id).await?;
-        // With a prompt already in it, the title is one the user gave.
-        let has_prompt = messages
-            .iter()
-            .any(|message| matches!(message.content(), MessageContent::Human(_)));
-        let retitled = (chat.is_untitled() && !has_prompt).then(|| {
+        // With a text prompt already in it, the title is one the user gave.
+        let has_text_prompt = messages.iter().any(|message| {
+            matches!(message.content(), MessageContent::Human(prompt) if !prompt.trim().is_empty())
+        });
+        let has_placeholder_title = chat.is_untitled() || chat.is_titled_from("");
+        let retitled = (has_placeholder_title && !has_text_prompt).then(|| {
+            let previous_title = chat.title().to_string();
             chat.title_from_prompt(&request.prompt);
-            chat
+            RetitledChat {
+                chat,
+                previous_title,
+            }
         });
         Ok(PromptedChat {
             id,
             messages,
             snippets_by_message: group_snippets_by_message(snippets),
+            pictures,
             unsaved: None,
             retitled,
         })
     }
 
-    /// Writes the chat (if new) and the queued messages, draining the queue. Commits first, as tools and
-    /// `describe` read in this transaction, and a write after a read fails once anything else has written.
+    /// Writes the chat (if new) and the queued messages and their pictures, draining the queues. Commits first, as
+    /// tools and `describe` read in this transaction, and a write after a read fails once anything else has written.
     async fn persist(
         &self,
         unsaved_chat: &mut Option<Chat>,
         messages: &mut Vec<Message>,
+        pictures: &mut Vec<MessagePicture>,
     ) -> Result<(), AiStreamerError> {
         self.transaction_manager.save_changes().await?;
         if let Some(chat) = unsaved_chat.take() {
@@ -245,6 +320,9 @@ impl DefaultAiStreamer {
         for message in messages.drain(..) {
             self.ai_repository.upsert_message(&message).await?;
         }
+        for picture in pictures.drain(..) {
+            self.ai_repository.insert_picture(&picture).await?;
+        }
         Ok(())
     }
 
@@ -252,23 +330,41 @@ impl DefaultAiStreamer {
     async fn save_without_prompt(
         &self,
         mut unsaved_chat: Option<Chat>,
-        retitled_chat: Option<Chat>,
+        retitled_chat: Option<RetitledChat>,
         prompt: &str,
     ) -> Result<(), AiStreamerError> {
         if let Some(chat) = &mut unsaved_chat {
             chat.set_untitled();
         }
-        self.persist(&mut unsaved_chat, &mut Vec::new()).await?;
-        if let Some(chat) = retitled_chat {
+        self.persist(&mut unsaved_chat, &mut Vec::new(), &mut Vec::new())
+            .await?;
+        if let Some(RetitledChat {
+            chat,
+            previous_title,
+        }) = retitled_chat
+        {
             // Read again, as the user may have renamed it meanwhile.
             let mut chat = self.ai_repository.get_chat_by_id(chat.id()).await?;
             if chat.is_titled_from(prompt) {
-                chat.set_untitled();
+                chat.set_title(previous_title);
                 self.ai_repository.upsert_chat(&chat).await?;
             }
         }
         Ok(())
     }
+}
+
+/// The prompt and history with their pictures left out, or `None` when they have none.
+fn request_without_pictures(
+    prompt: &RigMessage,
+    history: &[RigMessage],
+) -> Option<(RigMessage, Vec<RigMessage>)> {
+    let has_pictures = |message: &RigMessage| message.images().next().is_some();
+    if !has_pictures(prompt) && !history.iter().any(has_pictures) {
+        return None;
+    }
+    let strip = |message: &RigMessage| without_pictures(message).unwrap_or_else(|| message.clone());
+    Some((strip(prompt), history.iter().map(strip).collect()))
 }
 
 /// Takes the text streamed so far as a message, unless it's blank.
@@ -293,10 +389,7 @@ pub mod tests {
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
     use injector::{injector::Injector, register_scope};
-    use rig::{
-        message::{Message as RigMessage, UserContent},
-        test_utils::MockStreamEvent,
-    };
+    use rig::{message::UserContent, test_utils::MockStreamEvent};
 
     use crate::{
         ai_integration::{
@@ -381,6 +474,8 @@ pub mod tests {
     };
 
     use crate::ai_integration::prompts::approval_result_text;
+    use crate::assets::entities::asset::Asset;
+    use crate::assets::value_objects::asset_id::AssetId;
 
     use super::*;
     use crate::ai_integration::repositories::ai_document_repository::AiDocumentRepository;
@@ -704,6 +799,174 @@ pub mod tests {
         assert!(resent_context.load(Ordering::Relaxed));
     }
 
+    /// Stores a small picture, as `attach_ai_picture` does.
+    async fn insert_picture(
+        scope: &injector::injector_scope::InjectorScope<'_>,
+        data: &[u8],
+    ) -> AssetId {
+        let asset = Asset {
+            id: AssetId::from_bytes(data),
+            mime_type: "image/png".into(),
+            data: data.to_vec(),
+        };
+        let assets = scope.resolve::<dyn AssetRepository>().await;
+        assets.insert_if_missing(&asset).await.unwrap();
+        asset.id
+    }
+
+    #[tokio::test]
+    pub async fn stream_picture_in_a_chat_with_an_earlier_one_sent_and_numbered_both() {
+        // Arrange
+
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sent_clone = sent.clone();
+        let mock_client = MockClient {
+            stream_fn: Arc::new(Some(Box::new(move |request| {
+                *sent_clone.lock().unwrap() = request
+                    .chat_history
+                    .iter()
+                    .flat_map(|message| match message.as_ref() {
+                        RigMessage::User { content } => content.clone(),
+                        _ => Vec::new(),
+                    })
+                    .filter_map(|content| match content {
+                        UserContent::Text(text) => Some(text.text),
+                        UserContent::Image(_) => Some("<image>".to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                None
+            }))),
+            ..Default::default()
+        };
+        let injector = initialize_test_injector(mock_client, Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let chat = Chat::new(None, "Cells".to_string());
+        repository.upsert_chat(&chat).await.unwrap();
+        let message = Message::new(
+            None,
+            chat.id(),
+            MessageContent::Human("What's this?".into()),
+        );
+        repository.upsert_message(&message).await.unwrap();
+        let earlier = insert_picture(&scope, b"earlier").await;
+        for picture in MessagePicture::of_message(message.id(), vec![earlier]) {
+            repository.insert_picture(&picture).await.unwrap();
+        }
+        let attached = insert_picture(&scope, b"attached").await;
+        let request = StreamAiRequestDto {
+            chat_id: Some(chat.id()),
+            pictures: vec![attached.clone()],
+            ..Default::default()
+        };
+
+        // Act
+
+        scope
+            .resolve::<dyn AiStreamer>()
+            .await
+            .stream(request, Arc::new(|_| Ok(())))
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(
+            [
+                "What's this?",
+                "Picture 1, which the user attached:",
+                "<image>",
+                "Picture 2, which the user attached:",
+                "<image>",
+            ],
+            sent.lock().unwrap()[..]
+        );
+        let saved = repository.get_pictures_for_chat(chat.id()).await.unwrap();
+        assert_eq!(attached, saved[1].asset_id);
+    }
+
+    #[tokio::test]
+    pub async fn stream_model_refuses_pictures_asked_again_without_them_and_told_the_user() {
+        // Arrange
+
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sent_clone = sent.clone();
+        let answered = AtomicBool::new(false);
+        let mock_client = MockClient {
+            stream_fn: Arc::new(Some(Box::new(move |request| {
+                let prompt = request.chat_history.last().unwrap().as_ref();
+                if prompt.images().next().is_some() {
+                    return Some(MockStreamEvent::error("No support for image input"));
+                }
+                if answered.swap(true, Ordering::Relaxed) {
+                    return None;
+                }
+                if let RigMessage::User { content } = prompt {
+                    sent_clone.lock().unwrap().extend(content.clone());
+                }
+                Some(MockStreamEvent::text("I can't see it"))
+            }))),
+            ..Default::default()
+        };
+        let injector = initialize_test_injector(mock_client, Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let picture = insert_picture(&scope, b"cell").await;
+        let request = StreamAiRequestDto {
+            prompt: "What's this?".into(),
+            pictures: vec![picture.clone()],
+            ..Default::default()
+        };
+        let errors = Arc::new(AtomicU32::new(0));
+        let errors_clone = errors.clone();
+        let refusals = Arc::new(AtomicU32::new(0));
+        let refusals_clone = refusals.clone();
+
+        // Act
+
+        scope
+            .resolve::<dyn AiStreamer>()
+            .await
+            .stream(
+                request,
+                Arc::new(move |event| {
+                    if matches!(event, StreamLlmResponseEvent::Error(_)) {
+                        errors_clone.fetch_add(1, Ordering::Relaxed);
+                    }
+                    if matches!(event, StreamLlmResponseEvent::PicturesRefused { .. }) {
+                        refusals_clone.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Ok(())
+                }),
+            )
+            .await
+            .unwrap();
+
+        // Assert
+
+        assert_eq!(0, errors.load(Ordering::Relaxed));
+        assert_eq!(1, refusals.load(Ordering::Relaxed));
+        assert_eq!(
+            [
+                UserContent::text("What's this?"),
+                UserContent::text(
+                    "[Picture 1, which the user attached, is left out, as this model can't be sent pictures.]"
+                ),
+            ],
+            sent.lock().unwrap()[..]
+        );
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let chats = repository
+            .get_all_chats_sorted_by_last_activity_desc()
+            .await
+            .unwrap();
+        let saved = repository
+            .get_pictures_for_chat(chats[0].0.id())
+            .await
+            .unwrap();
+        assert_eq!(picture, saved[0].asset_id);
+    }
+
     #[tokio::test]
     pub async fn stream_new_prompt_with_context_snippets_attached_them_to_the_prompt_not_the_preamble()
      {
@@ -967,6 +1230,57 @@ pub mod tests {
             .await
             .unwrap();
         assert!(messages.is_empty());
+    }
+
+    #[tokio::test]
+    pub async fn stream_text_after_only_pictures_titled_the_chat_unless_it_failed() {
+        // Arrange
+
+        let mock_client = MockClient {
+            stream_fn: Arc::new(Some(Box::new(|request| {
+                match request.chat_history.last().map(Arc::as_ref) {
+                    Some(RigMessage::User { content }) if matches!(content.last(), Some(UserContent::Text(text)) if text.text() == "Failing") => {
+                        Some(MockStreamEvent::error("error from AI".to_string()))
+                    }
+                    _ => None,
+                }
+            }))),
+            ..Default::default()
+        };
+        let injector = initialize_test_injector(mock_client, Arc::new(AiState::default())).await;
+        let scope = injector.start_scope();
+        let service = scope.resolve::<dyn AiStreamer>().await;
+        let repository = scope.resolve::<dyn AiRepository>().await;
+        let picture = insert_picture(&scope, b"cell").await;
+
+        // Act
+
+        let mut chat_id = None;
+        let mut titles = Vec::new();
+        for (prompt, pictures) in [
+            ("", vec![picture]),
+            ("Failing", Vec::new()),
+            ("Working", Vec::new()),
+            ("Later", Vec::new()),
+        ] {
+            let request = StreamAiRequestDto {
+                prompt: prompt.to_string(),
+                chat_id,
+                pictures,
+                ..Default::default()
+            };
+            service.stream(request, Arc::new(|_| Ok(()))).await.unwrap();
+            let chats = repository
+                .get_all_chats_sorted_by_last_activity_desc()
+                .await
+                .unwrap();
+            chat_id = Some(chats[0].0.id());
+            titles.push(chats[0].0.title().to_string());
+        }
+
+        // Assert
+
+        assert_eq!(vec!["Picture", "Picture", "Working", "Working"], titles);
     }
 
     #[tokio::test]

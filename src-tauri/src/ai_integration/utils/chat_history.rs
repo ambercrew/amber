@@ -10,21 +10,26 @@ use crate::ai_integration::entities::message::{
 use crate::ai_integration::prompts::{
     INTERRUPTED_RESULT_TEXT, OLD_RESULT_TEXT, approval_result_text,
 };
+use crate::ai_integration::value_objects::chat_picture::ChatPicture;
 
 /// The longest result kept from before the last turn; only searches and reads return more.
 const MAX_OLD_RESULT_BYTES: usize = 500;
 
-/// The messages to send before a new prompt, each with the snippets attached to it.
+/// The messages to send before a new prompt, each with the snippets and pictures attached to it.
 pub fn chat_history(
     messages: Vec<Message>,
     snippets_by_message: &HashMap<Uuid, Vec<String>>,
+    mut pictures_by_message: HashMap<Uuid, Vec<ChatPicture>>,
 ) -> Vec<rig::message::Message> {
     let messages = without_old_results(with_interrupted_results(messages));
     let messages = with_current_approval_statuses(messages)
         .into_iter()
         .map(|message| {
             let snippets = snippets_by_message.get(&message.id());
-            message.into_rig_message(snippets.map_or(&[], Vec::as_slice))
+            let pictures = pictures_by_message
+                .remove(&message.id())
+                .unwrap_or_default();
+            message.into_rig_message(snippets.map_or(&[], Vec::as_slice), pictures)
         })
         .collect();
     merge_consecutive_assistant_messages(messages)
@@ -213,7 +218,7 @@ mod tests {
 
         // Act
 
-        let actual = chat_history(messages, &HashMap::new());
+        let actual = chat_history(messages, &HashMap::new(), HashMap::new());
 
         // Assert
 

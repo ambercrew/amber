@@ -11,10 +11,12 @@ import {
 import { stripCodeThemes } from "../../../components/Editor/plugins/CodeHighlightPlugin/CodeHighlightExtension";
 import { HighlightCreatedPayload } from "../../../components/Editor/plugins/HighlightPlugin/highlightCommands";
 import { RenderOcclusionOverlay } from "../../../components/Editor/plugins/ImagePlugin/imageOcclusionOverlayContext";
+import { ImageMenuTarget } from "../../../components/Editor/plugins/ImagePlugin/imageMenuContext";
 import RootElementPlugin from "../../../components/Editor/plugins/RootElementPlugin";
 import useApi from "../../../hooks/useApi";
 import { useImageOcclusionMenuItems } from "../../ImageOcclusion/hooks/useImageOcclusionMenuItems";
 import { renderOcclusionOverlay as renderStoredOcclusion } from "../../ImageOcclusion/review/renderOcclusionOverlay";
+import { useAiPictureMenuItems } from "../hooks/useAiPictureMenuItems";
 import useAutoSave from "../hooks/useAutoSave";
 
 interface ElementEditorProps {
@@ -52,7 +54,15 @@ export default function ElementEditor({
 	children,
 }: ElementEditorProps) {
 	const { callApi, errorMessage, clearErrorMessage } = useApi();
-	const imageMenuItems = useImageOcclusionMenuItems();
+	const occlusionMenuItems = useImageOcclusionMenuItems();
+	const aiMenuItems = useAiPictureMenuItems();
+	const imageMenuItems = useCallback(
+		(image: ImageMenuTarget) => [
+			...occlusionMenuItems(image),
+			...aiMenuItems(image),
+		],
+		[occlusionMenuItems, aiMenuItems],
+	);
 	const savedContent = useRef(initialContent);
 	const handleSave = useCallback(
 		async (content: string) => {

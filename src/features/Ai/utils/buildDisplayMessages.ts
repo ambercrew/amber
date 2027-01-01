@@ -17,6 +17,8 @@ export interface DisplayMessage {
 	isStreaming?: boolean;
 	/** Text snippets the user selected as additional context, for `human` messages. */
 	contextSnippets?: string[];
+	/** The asset ids of the pictures a `human` message was sent with. */
+	pictures?: string[];
 	/** Where a `toolCall`'s change lands, e.g. the parent a card goes in. */
 	toolLocation?: ElementId;
 	/** Set on calls awaiting approval; `messageId` is the persisted message to resolve. */
@@ -59,6 +61,7 @@ export interface StreamingToolMessage {
 interface SourceMessage extends StreamingToolMessage {
 	approvalResultMarkdown?: string;
 	contextSnippets?: string[];
+	pictures?: string[];
 }
 
 /**
@@ -74,6 +77,7 @@ export function buildDisplayMessages(
 	streamingToolMessages: StreamingToolMessage[] = [],
 	/** Approvals resolved since the messages were loaded, keyed by message id. */
 	resolvedApprovals: Record<string, ResolvedApproval> = {},
+	pendingPictures: string[] | null = null,
 ): DisplayMessage[] {
 	const doneCalls = new Set<string>();
 	for (const { content } of [...persisted, ...streamingToolMessages]) {
@@ -96,11 +100,12 @@ export function buildDisplayMessages(
 		approvalMarkdown,
 		approvalResultMarkdown,
 		contextSnippets,
+		pictures,
 	}: SourceMessage): DisplayMessage[] => {
 		// The call's own line, which stays in place, says it's done.
 		if (content.type === "toolResult") return [];
 		if (content.type !== "toolCall")
-			return [{ id, content, contextSnippets }];
+			return [{ id, content, contextSnippets, pictures }];
 
 		const message = {
 			id,
@@ -136,6 +141,7 @@ export function buildDisplayMessages(
 			...message,
 			messageId: message.id,
 			contextSnippets: nonEmpty(message.contextSnippets),
+			pictures: nonEmpty(message.pictures),
 		}),
 	);
 
@@ -155,6 +161,7 @@ export function buildDisplayMessages(
 			id: "pending-human",
 			content: { type: "human", value: pendingHumanText },
 			contextSnippets: nonEmpty(pendingContextSnippets),
+			pictures: nonEmpty(pendingPictures),
 		});
 	}
 
@@ -174,6 +181,6 @@ export function buildDisplayMessages(
 	return linkRejectedCalls(items, id => sentAt.get(id));
 }
 
-function nonEmpty(snippets: string[] | null) {
-	return snippets && snippets.length > 0 ? snippets : undefined;
+function nonEmpty(items: string[] | null) {
+	return items && items.length > 0 ? items : undefined;
 }

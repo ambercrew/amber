@@ -142,6 +142,15 @@ async fn create_test_injector_with_database(file_backed: bool) -> Injector {
     injector
 }
 
+/// A PNG of nothing but red, for asking a real model what it sees.
+pub fn red_picture() -> Vec<u8> {
+    let mut data = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 64, image::Rgb([255, 0, 0]))
+        .write_to(&mut data, image::ImageFormat::Png)
+        .unwrap();
+    data.into_inner()
+}
+
 /// Records every pushed event, so tests can assert what a service told the frontend.
 #[derive(Default)]
 pub struct RecordingEventManager {

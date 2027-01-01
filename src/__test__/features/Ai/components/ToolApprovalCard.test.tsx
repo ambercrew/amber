@@ -32,6 +32,7 @@ function resolvedMessage(status: ApprovalStatus) {
 			},
 		},
 		contextSnippets: [],
+		pictures: [],
 		approvalResultMarkdown: "Created **the card**",
 	};
 }

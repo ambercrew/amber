@@ -28,7 +28,7 @@ const READS: Capability[] = [
 	{
 		icon: SnippetIcon,
 		title: "What you attach",
-		detail: "Snippets and uploaded files",
+		detail: "Snippets, pictures and uploaded files",
 	},
 ];
 

@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use async_trait::async_trait;
 use serde::Serialize;
 use thiserror::Error;
@@ -13,8 +11,6 @@ pub enum DocumentUploaderError {
     Repository(#[from] RepositoryError),
     #[error("An unknown error occurred")]
     Unknown(#[source] SourceError),
-    #[error("Failed to read the file")]
-    Read(#[from] std::io::Error),
     #[error("The file isn't a readable PDF: it may be damaged or protected by a password")]
     UnreadablePdf,
     #[error("The file isn't UTF-8 text")]
@@ -49,7 +45,8 @@ pub enum UploadOutcome {
 pub trait DocumentUploader: Send + Sync {
     async fn upload_document(
         &self,
-        path: PathBuf,
+        file_name: String,
+        bytes: Vec<u8>,
         chat_id: Uuid,
     ) -> Result<UploadOutcome, DocumentUploaderError>;
 }

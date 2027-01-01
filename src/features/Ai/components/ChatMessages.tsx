@@ -13,6 +13,8 @@ interface ChatMessagesProps {
 	isBusy?: boolean;
 	/** Branches the chat at a message into a new chat; omitted while messages aren't all saved yet. */
 	onBranchMessage?: (messageId: string) => void;
+	/** Whether a prompt would have to wait, such as for a picture still being attached. */
+	isAskDisabled?: boolean;
 	/** Sends one of the prompts an empty chat offers. */
 	onAsk: (prompt: string) => void;
 }
@@ -20,11 +22,12 @@ interface ChatMessagesProps {
 function ChatMessages({
 	chatId,
 	messages,
+	isAskDisabled,
 	onAsk,
 	...listProps
 }: ChatMessagesProps) {
 	if (messages.length === 0) {
-		return <EmptyChat disabled={listProps.isBusy} onAsk={onAsk} />;
+		return <EmptyChat disabled={isAskDisabled} onAsk={onAsk} />;
 	}
 
 	return <ChatMessageList key={chatId} messages={messages} {...listProps} />;

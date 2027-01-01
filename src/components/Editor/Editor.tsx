@@ -20,6 +20,7 @@ import {
 } from "@mantine/core";
 import { SlashMenuPlugin } from "./plugins/SlashMenuPlugin";
 import { CodeLanguagePlugin } from "./plugins/CodePlugin/CodeLanguagePlugin";
+import { DragOutCopiesExtension } from "./plugins/DragOutCopiesExtension";
 import { MarkdownShortcutsExtension } from "./plugins/MarkdownShortcutsExtension";
 import { EquationExtension } from "./plugins/EquationPlugin/EquationExtension";
 import { CodeHighlightExtension } from "./plugins/CodeHighlightPlugin/CodeHighlightExtension";
@@ -135,6 +136,7 @@ function EditorContent({
 					...editorExtensionDependencies,
 					EquationExtension,
 					HistoryEffectsExtension,
+					DragOutCopiesExtension,
 					MarkdownShortcutsExtension,
 					// A URL pasted over selected text links it.
 					configExtension(LinkExtension, { validateUrl: isWebUrl }),

@@ -4,19 +4,21 @@ import {
 	SetStateAction,
 	useCallback,
 	useState,
+	useRef,
 } from "react";
 import {
 	createAiChat,
 	deleteAiChat,
 	getChatMessagesOrdered,
+	renameAiChat,
 	uploadDocument,
 } from "../../../api/aiIntegration/api/aiApi";
 import MessageDto from "../../../api/aiIntegration/dto/messageDto";
 import ChatResponseDto, {
 	toChatResponseDto,
 } from "../../../api/aiIntegration/dto/chatResponseDto";
-import UploadOutcomeDto from "../../../api/aiIntegration/dto/uploadOutcomeDto";
-import { CallApiFn } from "../../../hooks/useApi";
+import { blobToBase64 } from "../../../utils/blobToDataUri";
+import { throwErrors } from "../../../utils/throwErrors";
 
 interface UseAiDocumentUploadParams {
 	selectedChatId: string | null;
@@ -24,17 +26,15 @@ interface UseAiDocumentUploadParams {
 	setChats: Dispatch<SetStateAction<ChatResponseDto[]>>;
 	setMessages: Dispatch<SetStateAction<MessageDto[]>>;
 	activeChatIdRef: RefObject<string | null>;
-	callApi: CallApiFn;
 }
 
-/** Uploads a document to the chat managed by `useAiChats`, creating one first if none is selected. */
+/** Uploads documents to the chat managed by `useAiChats`, creating one first if none is selected. Throws what failed. */
 export default function useAiDocumentUpload({
 	selectedChatId,
 	setSelectedChatId,
 	setChats,
 	setMessages,
 	activeChatIdRef,
-	callApi,
 }: UseAiDocumentUploadParams) {
 	const [isUploading, setIsUploading] = useState(false);
 	const [pendingDocumentFileName, setPendingDocumentFileName] = useState<
@@ -44,67 +44,92 @@ export default function useAiDocumentUpload({
 	// only shown while that chat is the one open.
 	const [uploadChatId, setUploadChatId] = useState<string | null>(null);
 
-	const uploadDocumentToChat = useCallback(
-		async (path: string) => {
-			const fileName = path.split(/[/\\]/).pop() ?? path;
+	// Kept here too, as the backend only knows of a stop once it has the file.
+	const isStopRequested = useRef(false);
+	const stopUpload = useCallback(() => {
+		isStopRequested.current = true;
+	}, []);
+
+	const uploadDocumentsToChat = useCallback(
+		async (files: File[]) => {
+			isStopRequested.current = false;
 			setIsUploading(true);
-			setPendingDocumentFileName(fileName);
+			setPendingDocumentFileName(files[0].name);
 			setUploadChatId(selectedChatId);
 
-			await callApi(
-				async () => {
-					let chatId = selectedChatId;
-					const createdChat = !chatId;
-					if (!chatId) {
-						const chat = await createAiChat(fileName);
-						chatId = chat.id;
-						activeChatIdRef.current = chat.id;
-						setSelectedChatId(chat.id);
-						setUploadChatId(chat.id);
-						setChats(prev => [toChatResponseDto(chat), ...prev]);
-					}
+			try {
+				let chatId = selectedChatId;
+				// A chat made just for these files is dropped rather than left empty.
+				let isLeftEmpty = false;
+				if (!chatId) {
+					const chat = await createAiChat(files[0].name);
+					chatId = chat.id;
+					isLeftEmpty = true;
+					activeChatIdRef.current = chat.id;
+					setSelectedChatId(chat.id);
+					setUploadChatId(chat.id);
+					setChats(prev => [toChatResponseDto(chat), ...prev]);
+				}
 
-					// A chat made just for this file is dropped rather than left empty.
-					const discardCreatedChat = async (id: string) => {
-						if (!createdChat) return;
+				// One that fails doesn't stop the rest; the errors are thrown last.
+				const errors: unknown[] = [];
+				for (const file of files) {
+					setPendingDocumentFileName(file.name);
+					try {
+						const bytesBase64 = await blobToBase64(file);
+						if (isStopRequested.current) break;
+						const outcome = await uploadDocument({
+							chatId,
+							fileName: file.name,
+							bytesBase64,
+						});
+						if (outcome === "stopped") break;
+						const isFirst = isLeftEmpty;
+						isLeftEmpty = false;
+						if (isFirst && file !== files[0]) {
+							// The file it was named after failed.
+							const id = chatId;
+							await renameAiChat(id, file.name);
+							setChats(prev =>
+								prev.map(chat =>
+									chat.id === id
+										? { ...chat, title: file.name }
+										: chat,
+								),
+							);
+						}
+						const msgs = await getChatMessagesOrdered(chatId);
+						// Only if the user is still on this chat, or it would overwrite
+						// the chat now shown.
+						if (chatId === activeChatIdRef.current)
+							setMessages(msgs);
+					} catch (error) {
+						errors.push(error);
+					}
+				}
+
+				if (isLeftEmpty) {
+					const id = chatId;
+					try {
 						await deleteAiChat(id);
 						setChats(prev => prev.filter(c => c.id !== id));
 						if (id === activeChatIdRef.current) {
 							activeChatIdRef.current = null;
 							setSelectedChatId(null);
 						}
-					};
-
-					let outcome: UploadOutcomeDto;
-					try {
-						outcome = await uploadDocument(path, chatId);
 					} catch (error) {
-						// Surface the upload's error, not a failed cleanup's.
-						await discardCreatedChat(chatId).catch(() => undefined);
-						throw error;
+						errors.push(error);
 					}
-					if (outcome === "stopped") {
-						await discardCreatedChat(chatId);
-						return;
-					}
-					const msgs = await getChatMessagesOrdered(chatId);
-					// Only if the user is still on this chat, or it would overwrite
-					// the chat now shown.
-					if (chatId === activeChatIdRef.current) {
-						setMessages(msgs);
-					}
-				},
-				() => {
-					setIsUploading(false);
-					setPendingDocumentFileName(null);
-					setUploadChatId(null);
-					return Promise.resolve();
-				},
-			);
+				}
+				throwErrors(errors);
+			} finally {
+				setIsUploading(false);
+				setPendingDocumentFileName(null);
+				setUploadChatId(null);
+			}
 		},
 		[
 			activeChatIdRef,
-			callApi,
 			selectedChatId,
 			setChats,
 			setMessages,
@@ -121,6 +146,7 @@ export default function useAiDocumentUpload({
 		pendingDocumentFileName: isViewingUploadChat
 			? pendingDocumentFileName
 			: null,
-		uploadDocumentToChat,
+		uploadDocumentsToChat,
+		stopUpload,
 	};
 }

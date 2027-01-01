@@ -8,16 +8,19 @@ import {
 	addAiContextSnippet,
 	requestAiPrompt,
 } from "../../../stores/aiContext/aiContextReducer";
+import { ElementId } from "../../../types/elements/elementId";
 import { selectSettings } from "../../../stores/settings/settingsSelectors";
 import { CONVERT_EXTRACT_TO_CARDS_PROMPT } from "../../Ai/utils/aiPrompts";
 import { AI_CARDS_BUTTON } from "../utils/highlightFloatingMenuButtons";
 
 interface ExtractAiCardsButtonProps {
+	elementId: ElementId;
 	editorRef: React.RefObject<LexicalEditor | null>;
 }
 
 /** Asks the AI to turn the whole extract into cards and then finish it. */
 export default function ExtractAiCardsButton({
+	elementId,
 	editorRef,
 }: ExtractAiCardsButtonProps) {
 	const dispatch = useAppDispatch();
@@ -33,7 +36,7 @@ export default function ExtractAiCardsButton({
 			.trim();
 		if (!text) return;
 		dispatch(addAiContextSnippet(text));
-		dispatch(requestAiPrompt(CONVERT_EXTRACT_TO_CARDS_PROMPT));
+		dispatch(requestAiPrompt(CONVERT_EXTRACT_TO_CARDS_PROMPT, elementId));
 		dispatch(requestFocus("aiChat"));
 	};
 
