@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -557,6 +557,35 @@ describe("ClozeSyntaxPlugin", () => {
 			expect(field).toHaveTextContent(hint);
 			expect(text).toBe(saved);
 			expect(readParts(editor)).toContainEqual(["Paris", "answer"]);
+		},
+	);
+
+	it.each([
+		{ typed: null, shown: "", saved: "{{Paris}}" },
+		{ typed: "city...", shown: "city...", saved: "{{Paris::city...}}" },
+		{ typed: "", shown: "", saved: "{{Paris}}" },
+	])(
+		"Should give an empty hint dots to edit and save $saved when left with '$typed'",
+		async ({ typed, shown, saved }) => {
+			// Arrange
+
+			const editor = renderEditor(true);
+			write(editor, "{{Paris}}");
+			const [field] = hintFields();
+
+			// Act
+
+			// jsdom focuses no editable span.
+			act(() => void fireEvent.focusIn(field));
+			const given = field.textContent;
+			if (typed !== null) await typeHint(field, typed);
+			act(() => void fireEvent.focusOut(field));
+
+			// Assert
+
+			expect(given).toBe("...");
+			expect(hintFields()[0].textContent).toBe(shown);
+			expect(savedText(editor)).toBe(saved);
 		},
 	);
 

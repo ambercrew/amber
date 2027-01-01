@@ -15,7 +15,9 @@ import {
 	CLOZE_HINT_ATTRIBUTE,
 	CLOZE_TOKEN_ATTRIBUTE,
 	readHint,
+	withoutDots,
 } from "./ClozeTokenNode";
+import { EMPTY_HINT } from "./clozeSyntax";
 
 type Side = "before" | "after";
 
@@ -23,6 +25,18 @@ const hintAt = (target: EventTarget | null) =>
 	target instanceof Element
 		? target.closest<HTMLElement>(`[${CLOZE_HINT_ATTRIBUTE}]`)
 		: null;
+
+/** Makes an empty hint's dots text while the caret is in it, to edit as any other. */
+function fillDots(field: HTMLElement) {
+	// Some browsers leave a line break in what was cleared.
+	if (!field.textContent) field.replaceChildren(EMPTY_HINT);
+}
+
+/** Takes the dots out again when nothing was added to them. */
+function dropDots(field: HTMLElement) {
+	if (!field.textContent || field.textContent === EMPTY_HINT)
+		field.replaceChildren();
+}
 
 /** Puts the caret in a hint, at its start or end. */
 function enterHint(field: HTMLElement, atStart: boolean) {
@@ -124,7 +138,8 @@ export function registerClozeHints(editor: LexicalEditor): () => void {
 		event.stopPropagation();
 		editor.update(() => {
 			const node = $getNearestNodeFromDOMNode(field);
-			if ($isClozeTokenNode(node)) node.setHint(readHint(field));
+			if ($isClozeTokenNode(node))
+				node.setHint(withoutDots(readHint(field)));
 		});
 	};
 
@@ -150,9 +165,11 @@ export function registerClozeHints(editor: LexicalEditor): () => void {
 		if (hintAt(event.target)) event.stopPropagation();
 	};
 
-	// A press on a cloze's brackets counts as one on its hint.
+	// A press on a cloze's brackets counts as one on its hint. So does one on an empty hint's dots, as the browser would
+	// place the caret by what was there before they were text.
 	const onMouseDown = (event: MouseEvent) => {
-		if (hintAt(event.target) || !(event.target instanceof Element)) return;
+		if (!(event.target instanceof Element)) return;
+		if (hintAt(event.target)?.textContent) return;
 		const field = event.target
 			.closest(`[${CLOZE_TOKEN_ATTRIBUTE}]`)
 			?.querySelector<HTMLElement>(`[${CLOZE_HINT_ATTRIBUTE}]`);
@@ -160,6 +177,15 @@ export function registerClozeHints(editor: LexicalEditor): () => void {
 		event.preventDefault();
 		const { left, width } = field.getBoundingClientRect();
 		enterHint(field, event.clientX < left + width / 2);
+	};
+
+	const onFocusIn = (event: FocusEvent) => {
+		const field = hintAt(event.target);
+		if (field) fillDots(field);
+	};
+	const onFocusOut = (event: FocusEvent) => {
+		const field = hintAt(event.target);
+		if (field) dropDots(field);
 	};
 
 	const listeners: [string, (event: never) => void][] = [
@@ -173,6 +199,8 @@ export function registerClozeHints(editor: LexicalEditor): () => void {
 		["compositionstart", keepIn],
 		["compositionend", keepIn],
 		["mousedown", onMouseDown],
+		["focusin", onFocusIn],
+		["focusout", onFocusOut],
 	];
 
 	/** Moves the caret from the text into the hint of the cloze beside it. */

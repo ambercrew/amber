@@ -42,10 +42,10 @@ Before migration 22 a card had two sides in `front`/`back`. `convert_cards_witho
 ## Clozes in the editor
 
 - **The editor's marks are never stored.** `ClozePartNode` styles the syntax and reads back as plain text; `ClozeCardView` saves through `toPlainSyntax`, and `$prepareCopiedContent` does the same for extracts and cards.
-- Shown, a cloze is folded to `[answer]` unless the caret is in it, so showing the answer barely moves the text. Folded braces keep their full height, as a caret beside zero-size text isn't drawn. An escaping `\` is folded away too.
+- Shown, a cloze is folded to its tinted answer unless the caret is in it, without brackets, as those mean it's still hidden. Folded braces keep their full height, as a caret beside zero-size text isn't drawn. An escaping `\` is folded away too.
 - **While a card is asked, each cloze is a `ClozeTokenNode`** shown as `[hint]`, holding the nodes it was written with, so the answer isn't in the text at all. Don't go back to hiding it with CSS: the caret, deletions, selections and IMEs then each need a guard.
 - A token turns back into text once the answer is shown or it's pasted elsewhere. An undo runs no transforms, so the plugin converts again after one.
-- A token's hint is edited in place in an island Lexical leaves to the browser; `registerClozeHints` only saves what's typed and moves the caret in and out.
+- A token's hint is edited in place in an island Lexical leaves to the browser; `registerClozeHints` only saves what's typed and moves the caret in and out. An empty one's dots are text while the caret is in it, so they can be edited and kept, and are never saved on their own.
 - `ClozeHiddenNode` is only a placeholder on a front in sides.
 
 ## Image occlusions

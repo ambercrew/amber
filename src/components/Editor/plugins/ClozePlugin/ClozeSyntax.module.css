@@ -1,5 +1,6 @@
-/* A cloze, written {{answer::hint}}: one tinted run, all bold. Dark mode mirrors light: a deep, clearly blue chip under
-   pale blue text, where light has a pale chip under deep blue text. Text on tint is 5.1:1 light, 8.6:1 dark. */
+/* A cloze, written {{answer::hint}}: one tinted run. Not bold, so what the text itself makes bold shows. Dark mode
+   mirrors light: a deep, clearly blue chip under pale blue text, where light has a pale chip under deep blue text.
+   Text on tint is 5.1:1 light, 8.6:1 dark. */
 :root {
 	--cloze-bg: var(--mantine-color-blue-1);
 	--cloze-color: var(--mantine-color-blue-9);
@@ -22,7 +23,6 @@
 .cloze-close {
 	background-color: var(--cloze-bg);
 	color: var(--cloze-color);
-	font-weight: 700;
 }
 
 /* Inline code or an equation in a cloze takes the cloze's colour and tint, so the cloze reads as one. */
@@ -30,7 +30,6 @@
 	--code-bg: var(--cloze-bg);
 	background-color: var(--cloze-bg);
 	color: var(--cloze-color);
-	font-weight: 700;
 }
 
 /* Inline code is the cloze's text in another font, as a box of its own size would leave gaps in the tint. */
@@ -52,38 +51,60 @@ code[data-in-cloze] {
 	padding-right: 0.2em;
 }
 
-/* Shown, a cloze is folded to [answer] unless the caret is in it, so showing the answer barely moves the text
-   and a cloze looks as it did while asked. */
+/* Shown, a cloze is folded to its tinted answer unless the caret is in it: brackets mean it's still hidden. */
 /* So is a \ making the {, }, : or \ after it text: shown only where it's edited, as the reader needn't see it. */
 :is(.cloze-separator, .cloze-hint, .cloze-escape)[data-cloze-folded] {
 	display: none;
 }
 
-/* Folded, each pair of braces shows as the [ or ] drawn over it. They stay full-size text, only see-through and
-   pulled together, as the caret beside them is drawn at their height. The bracket isn't positioned, or it would
-   cover the caret. */
+/* Folded braces stay full-size text, only see-through and pulled together to about no width, as the caret beside them is
+   drawn at their height. Without a tint, as one of its own shows as a line beside the answer's. */
 :is(.cloze-open, .cloze-close)[data-cloze-folded] {
-	letter-spacing: -0.15em;
+	padding: 0;
+	background-color: transparent;
+	letter-spacing: -0.33em;
 	-webkit-text-fill-color: transparent;
 }
 
-.cloze-close[data-cloze-folded] {
-	padding-right: 0;
+/* A monospace font's braces are wider. */
+code :is(.cloze-open, .cloze-close)[data-cloze-folded] {
+	letter-spacing: -0.6em;
 }
 
-:is(.cloze-open, .cloze-close)[data-cloze-folded]::before {
-	margin-inline-end: -0.3em;
-	letter-spacing: normal;
-	-webkit-text-fill-color: var(--cloze-color);
+/* So the answer's first and last runs round the tint instead. An Anki number or an escape may come before it, and a hint
+   after. */
+:is(
+		.cloze-open[data-cloze-folded],
+		.cloze-open[data-cloze-folded] + .cloze-escape,
+		.cloze-open[data-cloze-folded] + .cloze-separator,
+		.cloze-open[data-cloze-folded] + .cloze-separator + .cloze-escape
+	)
+	+ :is(.cloze-answer, [data-in-cloze]) {
+	padding-left: 0.15em;
+	border-top-left-radius: var(--mantine-radius-sm);
+	border-bottom-left-radius: var(--mantine-radius-sm);
 }
 
-/* The alt text after the slash tells a screen reader it's a cloze, which the brackets alone don't. */
+:is(.cloze-answer, [data-in-cloze]):has(
+	+ :is(.cloze-close, .cloze-separator)[data-cloze-folded]
+) {
+	padding-right: 0.15em;
+	border-top-right-radius: var(--mantine-radius-sm);
+	border-bottom-right-radius: var(--mantine-radius-sm);
+}
+
+/* Two clozes side by side stay apart. */
+.cloze-close[data-cloze-folded] + .cloze-open[data-cloze-folded] {
+	margin-inline-start: 0.15em;
+}
+
+/* Nothing to see (a word joiner), but the alt text after the slash tells a screen reader it's a cloze. */
 .cloze-open[data-cloze-folded]::before {
-	content: "[" / "cloze: ";
+	content: "\2060" / "cloze: ";
 }
 
 .cloze-close[data-cloze-folded]::before {
-	content: "]" / ", end of cloze";
+	content: "\2060" / ", end of cloze";
 }
 
 /* A cloze while asked: [hint], one unit of the text, the hint edited in place. */
@@ -92,7 +113,6 @@ code[data-in-cloze] {
 	border-radius: var(--mantine-radius-sm);
 	background-color: var(--cloze-bg);
 	color: var(--cloze-color);
-	font-weight: 700;
 	cursor: text;
 }
 
@@ -113,4 +133,9 @@ code[data-in-cloze] {
 
 .cloze-token-hint:empty::before {
 	content: attr(data-placeholder);
+}
+
+/* Cleared while edited, so its dots don't seem to come back; a zero-width space keeps the caret's height. */
+.cloze-token-hint:empty:focus::before {
+	content: "\200b";
 }

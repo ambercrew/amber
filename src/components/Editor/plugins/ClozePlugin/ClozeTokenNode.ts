@@ -84,6 +84,10 @@ export function readHint(field: HTMLElement): HintPiece[] {
 	});
 }
 
+/** A hint's pieces, none when it's only the dots an empty one is given to edit. */
+export const withoutDots = (pieces: HintPiece[]): HintPiece[] =>
+	pieces.length === 1 && pieces[0] === EMPTY_HINT ? [] : pieces;
+
 /** The DOM range of a token's `getHintText` between two offsets. */
 export function createHintRange(
 	token: HTMLElement | null,
@@ -110,9 +114,10 @@ export function createHintRange(
 	return null;
 }
 
+/** Whether two hints read alike; the dots put in an empty one to edit are still none. */
 const isSameHint = (a: HintPiece[], b: HintPiece[]) => {
 	const asText = (pieces: HintPiece[]) =>
-		pieces
+		withoutDots(pieces)
 			.map(piece =>
 				typeof piece === "string" ? piece : JSON.stringify(piece),
 			)
