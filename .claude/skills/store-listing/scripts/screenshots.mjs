@@ -159,8 +159,8 @@ const importing = {
 			buffer: Buffer.alloc(1),
 		});
 		await page
+			.getByRole("dialog")
 			.locator("input[type=file]")
-			.first()
 			.setInputFiles([
 				file("How We Learn.epub", "application/epub+zip"),
 				file("Spacing effects, a review.pdf", "application/pdf"),

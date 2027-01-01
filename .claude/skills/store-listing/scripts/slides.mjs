@@ -59,7 +59,7 @@ const steps = [
 	["review", "Review", "before you forget"],
 	["progress", "See your progress", "day by day"],
 ];
-const importing = ["import", "Bring anything", "articles, books, PDFs"];
+const importing = ["import", "One place", "for all you read"];
 const portraitSlides = [...steps, importing];
 const landscapeSlides = [
 	...steps,

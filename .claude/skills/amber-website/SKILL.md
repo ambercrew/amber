@@ -22,15 +22,15 @@ user asks for it.
 
 ## What a change here means for the site
 
-| Change in this repository                         | Update                                                                                                |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| A normal release                                  | Nothing: the site finds the latest release by itself. Bump `<release>` in the metainfo file           |
-| A release file is renamed, added or dropped       | `assetPatterns` in the site's `src/release.ts`, `platforms` in `src/platforms.ts`, the README         |
-| Amber gets into a store                           | Turn its button in the site's `ComingStores.tsx` into a link; the README's Download section           |
-| A new platform, import format, AI provider        | The site's texts, `index.html`'s `operatingSystem` for a platform, the README                         |
-| A major feature, or one the site shows is changed | The site's `HowItWorks.tsx` (the five steps), `Recall.tsx` or `Features.tsx`; the README; screenshots |
-| The look of a screen that's in a screenshot       | Retake the screenshots (below)                                                                        |
-| Data is sent somewhere new, or kept differently   | The privacy policy, in both places (below)                                                            |
+| Change in this repository                         | Update                                                                                        |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A normal release                                  | Nothing: the site finds the latest release by itself. Bump `<release>` in the metainfo file   |
+| A release file is renamed, added or dropped       | `assetPatterns` in the site's `src/release.ts`, `platforms` in `src/platforms.ts`, the README |
+| Amber gets into a store                           | Turn its button in the site's `ComingStores.tsx` into a link; the README's Download section   |
+| A new platform, import format, AI provider        | The site's texts, `index.html`'s `operatingSystem` for a platform, the README                 |
+| A major feature, or one the site shows is changed | The site's `Steps.tsx` (the five steps), or a tile in `More.tsx`; the README; screenshots     |
+| The look of a screen that's in a screenshot       | Retake the screenshots (below)                                                                |
+| Data is sent somewhere new, or kept differently   | The privacy policy, in both places (below)                                                    |
 
 The site matches release files by how their names end, so renaming one in `publish.yml` makes that
 download vanish from the site with no error anywhere. The release tagged `latest` holds only the
@@ -75,13 +75,15 @@ AMBER_DIR=/path/to/this/checkout npm run screenshots -- cards   # one
   in a scene needs an entry in `H`, shaped like its DTO in `src/api/`.
 - Look at every picture before keeping it. A changed label or shortcut breaks a scene, and a scene that
   fails halfway can still leave a wrong picture.
+- The mock's clock runs from the last November 12, so Home's year of activity is nearly full.
 - Demo content must be our own writing, with no real person's data.
-- The `close-*` scenes are close-ups for the site, as a whole window shrinks until it can't be read. `cards` and `review` are whole windows, used only here, by the README and the stores.
+- The `close-*` scenes are close-ups for the site, as a whole window shrinks until it can't be read, and the `phone-*` ones replace them on a phone.
+- The sentence selected in `extract` is the one on the card in `cards` and `close-review`, so change them together. `extract`, `cards` and `review` are whole windows, used only here, by the README and the stores.
 
 Then copy the ones used here, and remake the PNGs the store metadata needs:
 
 ```bash
-for n in main read extract cards review; do
+for n in main extract cards review; do
   cp ../amber-website/src/assets/screenshots/$n{,-dark}.webp docs/screenshots/
 done
 for n in main cards review; do magick docs/screenshots/$n.webp -strip -colors 256 docs/screenshots/$n.png; done

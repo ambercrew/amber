@@ -42,6 +42,7 @@ Load the `copywriting` skill for the wording, and run its self-check (`reference
 - **Sell what the reader can do, not the parts.** Each section opens with a result ("Read many things at once") and names the feature after it; a bare feature list undersells the app, as the user pointed out. The queue and the AI tutor set Amber apart, so they get the most room.
 - **The first two lines count most**, as stores fold the rest away.
 - The descriptions share most of their text on purpose. Change them together, and with the README when the story changes.
+- **Say that everything is read in one quiet place**, and that the tutor can use an AI plan the reader already pays for. Name only plans that store's build can use: Claude Code and Antigravity don't work on phones, or in the Snap Store, Flathub and Mac App Store builds. Choosing a font is desktop only.
 - Leave out rankings, praise, prices and "free" from names, short descriptions and pictures: Google and Apple reject them.
 - Declarations about data come from `docs/LEGAL.md`. When the two disagree with the code, stop and tell the user.
 - Release notes follow "Release notes" in the `amber-website` skill, cut to the store's limit.
@@ -51,7 +52,6 @@ Load the `copywriting` skill for the wording, and run its self-check (`reference
 - They're the app's real frontend on the website's demo library, through `openMock` in the `run-amber` skill. The scenes are in `screenshots.mjs`, and the headlines in `slides.mjs`, in the order the stores show them.
 - **A set tells one story, and the first three pictures carry it**, as few people scroll further: what Amber is for, the AI tutor explaining it, then save, make cards, review and see progress, with search and import last. The passage saved in `extract` is the one made into a card in `cards` (`PASSAGE`), so change the two together.
 - **A headline says what the reader gains**, in words a newcomer knows: "Save the best parts", not "Extract". Prefer a scene full of content, as a mostly white screen looks unfinished.
-- The year of activity ends today, so pictures of it taken early in a year are nearly empty. Keep the older ones then.
 - **Phones and tablets get slides**: a short headline over a device with the app on it, the first device across two pictures. The user chose this look. A headline is two or three words in amber and a few more in ink, true of the app, and never a call to action or a ranking. Keep the text under a fifth of the picture, as Google asks.
 - Google also advises against pictures of devices, and may promote a listing less for them. That's advice, not a rule, and the user has been told.
 - **Desktop pictures are the bare window**, as the Microsoft Store and Flathub want no captions or slogans.
