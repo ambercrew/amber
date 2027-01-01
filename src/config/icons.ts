@@ -173,7 +173,7 @@ export const LastReviewedPropertyIcon = ClockUserIcon;
 export const LapsesPropertyIcon = LinkBreakIcon;
 export const ElementTypePropertyIcon = StackIcon;
 export const DescendantOfPropertyIcon = TreeViewIcon;
-export const StudyProfilePropertyIcon = GraduationCapIcon;
+export const StudyProfilePropertyIcon = FadersHorizontalIcon;
 export const DuePropertyIcon = CalendarIcon;
 export const PriorityPropertyIcon = TrendUpIcon;
 export const StatusPropertyIcon = CircleHalfIcon;
@@ -317,7 +317,8 @@ export const LogOutIcon = SignOutIcon;
 export const SignUpIcon = UserPlusIcon;
 
 // Study
-export const StudyModeIcon = PlayIcon;
+export const StudyModeIcon = GraduationCapIcon;
+export const EditModeIcon = PencilSimpleIcon;
 export const ExitStudySessionIcon = StopIcon;
 export const ReturnToSessionIcon = ArrowUUpLeftIcon;
 export const StudySessionSettingsIcon = SlidersIcon;

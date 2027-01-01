@@ -1,18 +1,28 @@
 import {
 	Anchor,
+	Box,
 	Breadcrumbs,
 	Button,
 	Container,
 	Group,
 	Paper,
+	SimpleGrid,
 	Stack,
 	Text,
 } from "@mantine/core";
+import type { Icon } from "@phosphor-icons/react";
 import { Link } from "react-router";
 import PageTitle, {
 	PAGE_TITLE_FONT_SIZE,
 } from "../../../components/PageTitle/PageTitle";
-import { FolderElementIcon, HomeIcon, ImportIcon } from "../../../config/icons";
+import {
+	FolderElementIcon,
+	HomeIcon,
+	ImportIcon,
+	ReturnToSessionIcon,
+	StudyModeIcon,
+} from "../../../config/icons";
+import { useRunCommand } from "../../../commands/useRunCommand";
 import { useFolderTrail } from "../hooks/useFolderTrail";
 import HomeStatistics from "../HomeStatistics/HomeStatistics";
 import useAppDispatch from "../../../hooks/useAppDispatch";
@@ -23,12 +33,19 @@ import {
 	selectElementTreeError,
 	selectElementTreeIsLoading,
 } from "../../../stores/elements/elementsSelectors";
+import { selectStudyReturnItem } from "../../../stores/study/studySelectors";
 import { openImportModal } from "../../../stores/app/appReducer";
 import { paths } from "../../../paths";
 
+// Two buttons side by side; with less room, each takes a whole row.
+const LARGE_BUTTONS_WIDTH = "33rem";
+
 export default function FolderView() {
 	const dispatch = useAppDispatch();
+	const runCommand = useRunCommand();
 	const currentElement = useAppSelector(selectCurrentElement);
+	// Not the session's status, which changes before the first element opens and would flash the other label.
+	const canReturn = useAppSelector(selectStudyReturnItem) !== null;
 
 	const tree = useAppSelector(selectElementTree);
 	const isLoading = useAppSelector(selectElementTreeIsLoading);
@@ -103,23 +120,60 @@ export default function FolderView() {
 							}
 						/>
 
-						<Group>
-							<Button
-								variant="default"
-								size="xl"
-								h="auto"
-								py="md"
-								onClick={() => dispatch(openImportModal())}>
-								<Stack align="center" gap={4}>
-									<ImportIcon size={28} />
-									<Text>Import file or web page…</Text>
-								</Stack>
-							</Button>
-						</Group>
+						<Box maw={LARGE_BUTTONS_WIDTH}>
+							<SimpleGrid
+								type="container"
+								cols={{ base: 1, "32rem": 2 }}
+								spacing="md">
+								<LargeButton
+									icon={ImportIcon}
+									label="Import file or web page…"
+									onClick={() => dispatch(openImportModal())}
+								/>
+								{!folder && (
+									<LargeButton
+										icon={
+											canReturn
+												? ReturnToSessionIcon
+												: StudyModeIcon
+										}
+										label={
+											canReturn
+												? "Return to session"
+												: "Study what's due"
+										}
+										onClick={() =>
+											runCommand(
+												canReturn
+													? "return-to-study-session"
+													: "enter-study-mode",
+											)
+										}
+									/>
+								)}
+							</SimpleGrid>
+						</Box>
 					</Stack>
 				</Paper>
 				{!folder && <HomeStatistics />}
 			</Stack>
 		</Container>
+	);
+}
+
+interface LargeButtonProps {
+	icon: Icon;
+	label: string;
+	onClick: () => void;
+}
+
+function LargeButton({ icon: ButtonIcon, label, onClick }: LargeButtonProps) {
+	return (
+		<Button variant="default" size="xl" h="auto" py="md" onClick={onClick}>
+			<Stack align="center" gap={4}>
+				<ButtonIcon size={28} />
+				<Text>{label}</Text>
+			</Stack>
+		</Button>
 	);
 }

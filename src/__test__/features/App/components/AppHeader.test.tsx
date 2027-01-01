@@ -52,9 +52,9 @@ describe("AppHeader", () => {
 
 		// Assert
 
-		expect(screen.getAllByRole("button")).toHaveLength(2);
+		expect(screen.getAllByRole("button")).toHaveLength(1);
 		expect(
-			screen.getByRole("button", { name: "Study session" }),
+			screen.getByRole("radio", { name: "Study" }),
 		).toBeInTheDocument();
 	});
 
