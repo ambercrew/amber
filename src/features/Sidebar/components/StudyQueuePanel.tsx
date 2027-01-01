@@ -1,6 +1,5 @@
 import {
 	Box,
-	Button,
 	Divider,
 	Group,
 	Progress,
@@ -117,21 +116,12 @@ function StudyQueuePanel() {
 			<Stack p="md" gap="xs">
 				{header}
 				{loaded && (
-					<Stack gap="xs" align="flex-start">
-						<Text size="sm" c="dimmed">
-							{scopeLabel
-								? `Nothing due in “${scopeLabel}”.`
-								: "Nothing due right now."}
-						</Text>
-						<Button
-							variant="default"
-							size="xs"
-							onClick={() =>
-								dispatch(openStudySessionSettingsModal())
-							}>
-							Study ahead
-						</Button>
-					</Stack>
+					<Text size="sm" c="dimmed">
+						{scopeLabel
+							? `Nothing due in “${scopeLabel}”.`
+							: "Nothing due right now."}{" "}
+						You can study ahead in the session settings.
+					</Text>
 				)}
 			</Stack>
 		);

@@ -166,7 +166,9 @@ describe("StudyQueuePanel", () => {
 		// Assert
 
 		expect(
-			await screen.findByText("Nothing due right now."),
+			await screen.findByText(
+				"Nothing due right now. You can study ahead in the session settings.",
+			),
 		).toBeInTheDocument();
 	});
 
@@ -185,7 +187,7 @@ describe("StudyQueuePanel", () => {
 
 		expect(
 			await screen.findByText(
-				"Nothing due in “Custom query: Name contains Rust”.",
+				"Nothing due in “Custom query: Name contains Rust”. You can study ahead in the session settings.",
 			),
 		).toBeInTheDocument();
 	});
@@ -227,21 +229,5 @@ describe("StudyQueuePanel", () => {
 		expect(
 			screen.getByRole("button", { name: "Study session settings" }),
 		).toBeInTheDocument();
-	});
-
-	it("Should open the session settings when nothing is due and the button is clicked", async () => {
-		// Arrange
-
-		const user = userEvent.setup();
-		vi.mocked(getDueElements).mockResolvedValue([]);
-		const { store } = renderWithProviders(<StudyQueuePanel />);
-
-		// Act
-
-		await user.click(await screen.findByText("Study ahead"));
-
-		// Assert
-
-		expect(store.getState().app.studySessionSettingsModalOpened).toBe(true);
 	});
 });
