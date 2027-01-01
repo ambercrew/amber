@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::elements::utils::cloze_syntax::hide_clozes_in;
+use crate::elements::utils::cloze_syntax::{BlockKind, hide_clozes_in};
 use crate::elements::utils::lexical_json::{
     CLOZE_HIDDEN_NODE_TYPE, TEXT_BLOCK_TYPES, for_each_value, type_of,
 };
@@ -17,7 +17,11 @@ pub(super) fn node_plain_text(node: &Value) -> String {
 /// Like [`node_plain_text`], but each cloze, `{{answer::hint}}` or a placeholder on a front, reads as
 /// `cloze_placeholder`.
 pub(super) fn node_plain_text_hiding_clozes(node: &Value, cloze_placeholder: &str) -> String {
-    hide_clozes_in(&node_text(node, Some(cloze_placeholder)), cloze_placeholder)
+    hide_clozes_in(
+        &node_text(node, Some(cloze_placeholder)),
+        cloze_placeholder,
+        BlockKind::Text,
+    )
 }
 
 fn node_text(node: &Value, cloze_placeholder: Option<&str>) -> String {
@@ -48,7 +52,15 @@ fn walk(node: &Value, out: &mut String, cloze_placeholder: Option<&str>) {
     if let Some(text) = node["text"].as_str() {
         out.push_str(text);
     }
+    let start = out.len();
     for_each_value(node, |value| walk(value, out, cloze_placeholder));
+    // On its own, as its clozes are read a little differently from the text's.
+    if let Some(placeholder) = cloze_placeholder
+        && BlockKind::of(node) == BlockKind::Code
+    {
+        let code = out.split_off(start);
+        out.push_str(&hide_clozes_in(&code, placeholder, BlockKind::Code));
+    }
     if TEXT_BLOCK_TYPES.contains(&node_type) {
         out.push('\n');
     }

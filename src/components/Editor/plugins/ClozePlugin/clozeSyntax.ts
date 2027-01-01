@@ -85,6 +85,10 @@ export const escapeClozeHint = (text: string) =>
 	escapeClozeAnswer(text).replace(/^:/, "\\:") +
 	(text.endsWith("\\") ? "\\" : "");
 
+/** Whether a code block's text holds clozes, or braces escaped not to be one. Otherwise its backslashes are all its
+ * own, as in a regex. Escaping the text doesn't change it. */
+export const codeHoldsSyntax = (code: string) => /\{\\*\{/.test(code);
+
 /** Stands for what isn't plain text (an equation, code), so no syntax starts or ends inside it. */
 export const OPAQUE = "￼";
 
@@ -95,8 +99,8 @@ const isTexArgument = (before: string) =>
 const hasBalancedBraces = (text: string) =>
 	text.split("{").length === text.split("}").length;
 
-/** The clozes in a block's text, in order and apart. */
-export function findClozes(written: string): ClozeMatch[] {
+/** The clozes in a block's text, in order and apart. In code a `$` is its own, so no equation is being typed there. */
+export function findClozes(written: string, inCode = false): ClozeMatch[] {
 	// What's escaped holds no syntax, so it's read as what stands for that, keeping every offset.
 	const chars = written.split("");
 	for (const escape of findEscapes(written)) chars[escape + 1] = OPAQUE;
@@ -104,9 +108,10 @@ export function findClozes(written: string): ClozeMatch[] {
 	const matches: ClozeMatch[] = [];
 	let open = text.indexOf(OPEN);
 	while (open !== -1) {
-		const match = isTexArgument(text.slice(0, open))
-			? null
-			: clozeFrom(text, open);
+		const match =
+			!inCode && isTexArgument(text.slice(0, open))
+				? null
+				: clozeFrom(text, open);
 		if (match) matches.push(match);
 		open = text.indexOf(OPEN, match ? match.end : open + 1);
 	}

@@ -20,7 +20,7 @@ A cloze card's Extra stays as it is, so ask the user to edit that themselves. Im
 #[derive(Deserialize, Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct UpdateClozeCardArgs {
     #[schemars(
-        description = "The card's new text, with the part to hide wrapped in double curly braces, e.g. \"The capital of France is {{Paris}}.\", or {{Paris::city}} to show a hint in its place"
+        description = "The card's new text, with the part to hide wrapped in double curly braces, e.g. \"The capital of France is {{Paris}}.\", or {{Paris::city}} to show a hint in its place. In a code block that holds {{, escape what is the code's own: write {{ as \\{\\{, }} as \\}\\}, two backslashes as four, and :: in a hidden part as \\:\\:"
     )]
     pub text: String,
 }

@@ -13,7 +13,12 @@ import {
 	type PointType,
 	type TextNode,
 } from "lexical";
-import { $isCodeNode } from "@lexical/code-core";
+import {
+	$createCodeHighlightNode,
+	$isCodeHighlightNode,
+	$isCodeNode,
+	type CodeNode,
+} from "@lexical/code-core";
 import { $isLinkNode } from "@lexical/link";
 import { $dfs } from "@lexical/utils";
 import { $isHighlightNode } from "../HighlightPlugin/HighlightNode";
@@ -24,12 +29,14 @@ import {
 } from "./ClozePartNode";
 import {
 	$createClozeTokenNode,
+	$isClozeTokenNode,
 	$isSelectionIn,
 	$serializeTree,
 } from "./ClozeTokenNode";
 import {
 	CLOSE,
 	type ClozeMatch,
+	codeHoldsSyntax,
 	findClozes,
 	findEscapes,
 	HINT_SEPARATOR,
@@ -42,7 +49,7 @@ interface Run {
 	node: LexicalNode;
 	start: number;
 	end: number;
-	/** Whether the syntax is read in it: plain text, not code, an equation or another element. */
+	/** Whether the syntax is read in it: plain text or a code block's, not inline code, an equation or another element. */
 	readable: boolean;
 }
 
@@ -79,11 +86,13 @@ export function $textBlocks(): ElementNode[] {
 		);
 }
 
-/** Text the syntax is read in: plain text and the marked runs of it, never code. */
+/** Text the syntax is read in: plain text, a code block's and the marked runs of either, never inline code. */
 export function $isSyntaxText(node: LexicalNode): node is TextNode {
 	return (
 		$isTextNode(node) &&
-		(node.getType() === "text" || $isClozePartNode(node)) &&
+		(node.getType() === "text" ||
+			$isCodeHighlightNode(node) ||
+			$isClozePartNode(node)) &&
 		!node.hasFormat("code")
 	);
 }
@@ -100,7 +109,13 @@ function $flatten(children: LexicalNode[]): LexicalNode[] {
 }
 
 /** A block's text, as the syntax is read in it, and where each child's sits in it. */
-export function $blockText(block: ElementNode): { text: string; runs: Run[] } {
+export function $blockText(block: ElementNode): {
+	text: string;
+	runs: Run[];
+	/** Whether the text holds syntax to read; code without any is opaque. */
+	isRead: boolean;
+	clozes: ClozeMatch[];
+} {
 	let text = "";
 	const runs: Run[] = [];
 	for (const node of $flatten(block.getChildren())) {
@@ -114,7 +129,12 @@ export function $blockText(block: ElementNode): { text: string; runs: Run[] } {
 				: OPAQUE;
 		runs.push({ node, start, end: text.length, readable });
 	}
-	return { text, runs };
+	const isRead =
+		!$isCodeNode(block) ||
+		codeHoldsSyntax(text) ||
+		runs.some(({ node }) => $isClozeTokenNode(node));
+	if (!isRead) text = OPAQUE.repeat(text.length);
+	return { text, runs, isRead, clozes: findClozes(text, $isCodeNode(block)) };
 }
 
 /** The parts of a cloze, in order. */
@@ -162,9 +182,7 @@ function $forEachPiece<S extends Span>(
 			.filter(boundary => boundary > run.start && boundary < run.end)
 			.map(boundary => boundary - run.start);
 		let start = run.start;
-		for (const piece of inside.length > 0
-			? node.splitText(...inside)
-			: [node]) {
+		for (const piece of $split(node, inside)) {
 			const end = start + piece.getTextContentSize();
 			fn?.(
 				piece,
@@ -173,6 +191,22 @@ function $forEachPiece<S extends Span>(
 			start = end;
 		}
 	}
+}
+
+/** Splits `node` at `offsets`, a code token into tokens, as Lexical would make the rest plain text. */
+function $split(node: TextNode, offsets: number[]): TextNode[] {
+	if (offsets.length === 0) return [node];
+	const pieces = node.splitText(...offsets);
+	if (!$isCodeHighlightNode(node)) return pieces;
+	return pieces.map(piece => {
+		if ($isCodeHighlightNode(piece)) return piece;
+		const token = $createCodeHighlightNode(
+			piece.getTextContent(),
+			node.getHighlightType(),
+		).setStyle(node.getStyle());
+		$replaceKeepingSelection(piece, token);
+		return token;
+	});
 }
 
 /** The selection's anchor and focus that sit in `node`. */
@@ -208,7 +242,8 @@ function $mark(node: TextNode, part: ClozePart | null) {
 			: $createClozePartNode(node.getTextContent(), part);
 	replacement
 		.setFormat(node.getFormat())
-		.setStyle(node.getStyle())
+		// A code token's colour is its theme's, which is never saved.
+		.setStyle($isCodeHighlightNode(node) ? "" : node.getStyle())
 		.setDetail(node.getDetail())
 		.setMode(node.getMode());
 	$replaceKeepingSelection(node, replacement);
@@ -216,24 +251,22 @@ function $mark(node: TextNode, part: ClozePart | null) {
 
 /** Marks each run of the block's syntax as its part of a cloze, and all else as plain text. */
 export function $markClozes(block: ElementNode) {
-	const { text } = $blockText(block);
+	const { text, clozes } = $blockText(block);
 	// Escapes first, as one in a cloze is also in its part's span.
 	const escapes = findEscapes(text).map((start): PartSpan => ({
 		start,
 		end: start + 1,
 		part: "escape",
 	}));
-	const spans = [...escapes, ...findClozes(text).flatMap(clozeSpans)];
+	const spans = [...escapes, ...clozes.flatMap(clozeSpans)];
 	$forEachPiece(block, spans, (node, span) =>
 		$mark(node, span?.part ?? null),
 	);
 }
 
-/** Leaves each cloze's answer alone in the text, without its braces and hint, and escaped text as it reads.
- * Code is kept as it is, as its braces are its own. */
+/** Leaves each cloze's answer alone in the text, without its braces and hint, and escaped text as it reads. */
 export function $unwrapClozes() {
 	for (const block of $textBlocks()) {
-		if ($isCodeNode(block)) continue;
 		$markClozes(block);
 		// What's in a hint but isn't text, such as an equation, has no part of its own.
 		let inHint = false;
@@ -312,13 +345,26 @@ function $tokenize(block: ElementNode, match: ClozeMatch) {
 	if (hadCaret) token.selectNext(0, 0);
 }
 
+/** Puts a code block back to the plain tokens it's made of without clozes, which Lexical's own keys for code need.
+ * Its clozes are marked again by the same update's transforms. */
+export function $unmarkCode(code: CodeNode) {
+	for (const { node } of $blockText(code).runs)
+		if ($isClozeTokenNode(node)) node.expand();
+	for (const { node } of $blockText(code).runs)
+		if ($isSyntaxText(node) && !$isCodeHighlightNode(node))
+			$replaceKeepingSelection(
+				node,
+				$createCodeHighlightNode(node.getTextContent()),
+			);
+}
+
 /** Turns each of the block's clozes into a token. */
 export function $tokenizeClozes(block: ElementNode) {
 	// One at a time, as each moves the ones after it.
 	for (;;) {
-		const matches = findClozes($blockText(block).text);
-		if (matches.length === 0) return;
-		$tokenize(block, matches[0]);
+		const [cloze] = $blockText(block).clozes;
+		if (!cloze) return;
+		$tokenize(block, cloze);
 	}
 }
 

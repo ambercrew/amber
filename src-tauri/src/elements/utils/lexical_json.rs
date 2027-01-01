@@ -8,6 +8,10 @@ pub const CLOZE_HIDDEN_NODE_TYPE: &str = "cloze-hidden";
 pub const HIGHLIGHT_NODE_TYPE: &str = "highlight";
 /// Mirrors `LinkNode.getType()` of `@lexical/link`.
 pub const LINK_NODE_TYPE: &str = "link";
+/// Mirrors `CodeNode.getType()` of `@lexical/code-core`.
+pub const CODE_BLOCK_NODE_TYPE: &str = "code";
+/// Mirrors `CodeHighlightNode.getType()` of `@lexical/code-core`: a highlighted token in a code block.
+pub const CODE_TOKEN_NODE_TYPE: &str = "code-highlight";
 /// Mirrors `HorizontalRuleNode.getType()` of `@lexical/extension`.
 pub const HORIZONTAL_RULE_NODE_TYPE: &str = "horizontalrule";
 /// Blocks holding a line of text. Keep in step with `BLOCK_NODE_TYPES` in `offsetToPoint.ts`, so search

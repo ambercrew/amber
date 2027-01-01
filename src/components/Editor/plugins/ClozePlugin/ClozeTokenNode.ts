@@ -235,7 +235,7 @@ export class ClozeTokenNode extends DecoratorNode<null> {
 		const textOf = (node: SerializedTree): string =>
 			node.type === "equation"
 				? `$${(node as SerializedEquationNode).equation}$`
-				: (node.text ?? "") +
+				: (node.type === "linebreak" ? "\n" : (node.text ?? "")) +
 					(node.children ?? []).map(textOf).join("");
 		const { __answer, __hint } = this.getLatest();
 		return [...__answer, ...__hint].map(textOf).join("");

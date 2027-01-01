@@ -141,18 +141,21 @@ describe("Cloze from a cloze card", () => {
 		},
 	);
 
-	it("Should keep a code block's text when it holds braces", async () => {
+	it("Should keep a code block's escaped braces and leave its clozes as their answers when it holds both", async () => {
 		// Arrange & Act
 
 		const { made } = await clozeIn(
-			"Paris\n\n```js\n{{ user::name }}\n```",
+			String.raw`Paris
+
+~~~js
+\{\{ user }} = {{name::hint}}
+~~~`,
 			"Paris",
 		);
 
 		// Assert
 
-		// Its braces are escaped only until it's highlighted.
-		expect(unescapeCloze(made!)).toBe("{{Paris}}\n\n{{ user::name }}");
+		expect(unescapeCloze(made!)).toBe("{{Paris}}\n\n{{ user }} = name");
 	});
 
 	it("Should make no card or highlight when only a hint is selected", async () => {

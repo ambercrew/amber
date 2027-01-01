@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use crate::elements::utils::cloze_answers::{
     Answers, BackAnswers, comparable, find_answers, is_plain_text, text_of,
 };
+use crate::elements::utils::cloze_rewrite::Rewrite;
 use crate::elements::utils::cloze_syntax::{
-    Segment, escape_cloze_answer, escape_cloze_text, is_readable, read_clozes, unescape_cloze_text,
+    BlockKind, Segment, escape_cloze_hint, is_readable, read_clozes, unescape_cloze_text,
 };
 use crate::elements::utils::lexical_json::{
     CLOZE_HIDDEN_NODE_TYPE, TEXT_BLOCK_TYPES, children_of, element, for_each_value_mut, text_field,
@@ -39,7 +40,7 @@ pub fn cloze_from_sides(
     };
     let Answers { answers, .. } = found.unwrap_or_default();
     // Only the placeholders are clozes here, so braces already in the text (a template's `{{name}}`) stay text.
-    change_text(&mut front, &escape_cloze_text);
+    Rewrite::EscapeText.apply_to(&mut front);
     fill_placeholders(&mut front, &mut answers.into_iter());
     let extra = Some(extra).filter(|extra| !extra.is_blank());
     Some((front.to_string().into(), extra))
@@ -57,13 +58,16 @@ pub fn sides_of_cloze(text: &LexicalDocument, extra: Option<&LexicalDocument>) -
     let mut blocks = Vec::new();
     hide_clozes(&mut front, &mut blocks);
     if blocks.is_empty() {
-        return as_is();
+        return CardSides {
+            front: Rewrite::Unescape.code_in(text),
+            ..as_is()
+        };
     }
     // What's read without the syntax takes its escaped braces as written.
-    change_text(&mut front, &unescape_cloze_text);
+    Rewrite::Unescape.apply_to(&mut front);
     blocks
         .iter_mut()
-        .for_each(|block| change_text(block, &unescape_cloze_text));
+        .for_each(|block| Rewrite::Unescape.apply_to(block));
     let extra = extra.and_then(LexicalDocument::parse).unwrap_or_default();
     blocks.extend_from_slice(children_of(&extra["root"]));
     CardSides {
@@ -97,13 +101,9 @@ fn text_node(text: &str) -> Value {
     })
 }
 
-/// Rewrites the text the cloze syntax is read in, as `change` gives it.
-fn change_text(node: &mut Value, change: &impl Fn(&str) -> String) {
-    if is_readable(node) {
-        node["text"] = Value::String(change(node["text"].as_str().unwrap_or_default()));
-        return;
-    }
-    for_each_value_mut(node, |value| change_text(value, change));
+/// A text hiding nothing yet as a cloze's: its code's own `{{` stay code, while those in text may be meant as clozes.
+pub fn cloze_from_text(text: &LexicalDocument) -> LexicalDocument {
+    Rewrite::EscapeText.code_in(text)
 }
 
 /// Writes each placeholder as a cloze of its answer, `{{answer::hint}}`, or of the text it remembers when
@@ -130,14 +130,14 @@ fn fill_placeholders(node: &mut Value, answers: &mut impl Iterator<Item = Vec<Va
             if hidden.is_empty() {
                 Vec::new()
             } else {
-                vec![text_node(&hidden)]
+                lines_as_nodes(&hidden)
             }
         });
         answer
             .iter_mut()
-            .for_each(|node| change_text(node, &escape_cloze_answer));
+            .for_each(|node| Rewrite::EscapeAnswer.apply_to(node));
         let close = hint.map_or("}}".to_string(), |hint| {
-            format!("::{}}}}}", escape_cloze_answer(hint))
+            format!("::{}}}}}", escape_cloze_hint(hint))
         });
         filled.push(text_node("{{"));
         filled.extend(answer);
@@ -146,10 +146,25 @@ fn fill_placeholders(node: &mut Value, answers: &mut impl Iterator<Item = Vec<Va
     *children = filled;
 }
 
+/// A remembered text's nodes, its lines apart as Lexical keeps them.
+fn lines_as_nodes(text: &str) -> Vec<Value> {
+    let mut nodes = Vec::new();
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            nodes.push(json!({ "type": "linebreak", "version": 1 }));
+        }
+        if !line.is_empty() {
+            nodes.push(text_node(line));
+        }
+    }
+    nodes
+}
+
 /// Replaces each cloze with its placeholder, adding what it hid to `answers` as a paragraph.
 fn hide_clozes(node: &mut Value, answers: &mut Vec<Value>) {
-    if TEXT_BLOCK_TYPES.contains(&type_of(node))
-        && let Some(segments) = read_clozes(children_of(node))
+    let kind = BlockKind::of(node);
+    if (kind == BlockKind::Code || TEXT_BLOCK_TYPES.contains(&type_of(node)))
+        && let Some(segments) = read_clozes(children_of(node), kind)
     {
         node["children"] = segments
             .into_iter()
@@ -161,7 +176,13 @@ fn hide_clozes(node: &mut Value, answers: &mut Vec<Value>) {
                     });
                     let hidden =
                         unescape_cloze_text(&answer.iter().map(text_of).collect::<String>());
-                    answers.push(element("paragraph", answer));
+                    answers.push(element(
+                        "paragraph",
+                        match kind {
+                            BlockKind::Code => as_text(answer),
+                            BlockKind::Text => answer,
+                        },
+                    ));
                     json!({
                         "type": CLOZE_HIDDEN_NODE_TYPE,
                         "version": 1,
@@ -178,6 +199,17 @@ fn hide_clozes(node: &mut Value, answers: &mut Vec<Value>) {
         return;
     }
     for_each_value_mut(node, |value| hide_clozes(value, answers));
+}
+
+/// A code block's tokens as plain text, which is all they are outside one.
+fn as_text(nodes: Vec<Value>) -> Vec<Value> {
+    nodes
+        .into_iter()
+        .map(|node| match is_readable(&node) {
+            true => text_node(&text_field(&node, "text")),
+            false => node,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -205,7 +237,7 @@ mod tests {
     /// The clozes' hints and answers, in order.
     fn clozes(document: &str) -> Vec<(Option<String>, Value)> {
         fn walk(node: &Value, out: &mut Vec<(Option<String>, Value)>) {
-            if let Some(segments) = read_clozes(children_of(node)) {
+            if let Some(segments) = read_clozes(children_of(node), BlockKind::of(node)) {
                 for segment in segments {
                     if let Segment::Cloze { answer, hint } = segment {
                         out.push((hint, json!(answer)));
@@ -552,6 +584,162 @@ mod tests {
             vec!["{{Vec::std}}"],
             hidden_texts(&sides.front.parse().unwrap())
         );
+    }
+
+    #[test]
+    fn sides_of_cloze_in_a_code_block_hides_it_and_reads_back_the_same_text() {
+        // Arrange
+
+        let token = |text: &str| json!({ "type": "code-highlight", "text": text });
+        let line_break = json!({ "type": "linebreak" });
+        let code = |children: &[Value]| json!({ "type": "code", "children": children });
+        let text = doc(&[code(&[
+            token(r"a(\{"),
+            token(r"\{ x }}, {"),
+            token("{f("),
+            line_break.clone(),
+            token("1)"),
+            token("}})"),
+        ])]);
+
+        // Act
+
+        let sides = sides_of_cloze(&text, None);
+        let (again, extra) =
+            cloze_from_sides(&sides.front, &sides.back, BackAnswers::WhenMatching).unwrap();
+
+        // Assert
+
+        let front = sides.front.parse().unwrap();
+        assert_eq!(vec!["f(1)"], hidden_texts(&front));
+        assert_eq!(
+            "a({{ x }}, ",
+            children_of(&front["root"])[0]["children"][0]["text"]
+        );
+        assert_eq!("f(1)", sides.back.plain_text());
+        assert!(!sides.back.contains("code-highlight"));
+        assert_eq!(None, extra);
+        assert_eq!(
+            vec![(None, json!([text_node("f("), line_break, text_node("1)")]))],
+            clozes(&again)
+        );
+    }
+
+    #[test]
+    fn cloze_from_sides_code_right_beside_a_placeholder_keeps_the_cloze_apart() {
+        // Arrange
+
+        let cases = [
+            ("value={", "}", r"value=\{{{x}}\}"),
+            (r"\", "", r"\\{{x}}"),
+            ("${name}", ";", "${name}{{x}};"),
+        ];
+
+        for (before, after, expected) in cases {
+            let code = json!({ "type": "code", "children": [
+                text(before), hidden("x", "[...]"), text(after),
+            ] });
+
+            // Act
+
+            let (content, _) = cloze_from_sides(
+                &doc(&[code]),
+                &LexicalDocument::default(),
+                BackAnswers::WhenMatching,
+            )
+            .unwrap();
+
+            // Assert
+
+            assert_eq!(expected, content.plain_text());
+            assert_eq!(vec![(None, json!([text_node("x")]))], clozes(&content));
+            let front = sides_of_cloze(&content, None).front;
+            assert_eq!(format!("{before}[...]{after}"), front.plain_text());
+        }
+    }
+
+    #[test]
+    fn sides_of_cloze_code_with_braces_on_lines_of_their_own_keeps_its_backslashes() {
+        // Arrange
+
+        let code = json!({ "type": "code", "children": [
+            text("{"), json!({ "type": "linebreak" }), text(r#"{"re": "\\d"}"#),
+        ] });
+        let cloze = doc(&[paragraph(&[text("{{a}}")]), code.clone()]);
+
+        // Act
+
+        let front = sides_of_cloze(&cloze, None).front;
+
+        // Assert
+
+        assert_eq!(code, children_of(&front.parse().unwrap()["root"])[1]);
+    }
+
+    #[test]
+    fn cloze_from_sides_answer_over_lines_the_back_no_longer_holds_keeps_its_lines() {
+        // Arrange
+
+        let line_break = json!({ "type": "linebreak", "version": 1 });
+        let code = json!({ "type": "code", "children": [
+            text("{{x = 1"), line_break.clone(), text("y = 2}}"),
+        ] });
+        let front = sides_of_cloze(&doc(&[code]), None).front;
+        let back = doc(&[paragraph(&[text("Something else")])]);
+
+        // Act
+
+        let (content, _) = cloze_from_sides(&front, &back, BackAnswers::WhenMatching).unwrap();
+
+        // Assert
+
+        let expected = json!([text_node("x = 1"), line_break, text_node("y = 2")]);
+        assert_eq!(vec![(None, expected)], clozes(&content));
+    }
+
+    #[test]
+    fn cloze_from_sides_code_without_syntax_keeps_its_backslashes() {
+        // Arrange
+
+        let code = json!({ "type": "code", "children": [text(r#""\\d\{""#)] });
+        let front = doc(&[paragraph(&[hidden("Paris", "[...]")]), code.clone()]);
+
+        // Act
+
+        let (content, _) = cloze_from_sides(
+            &front,
+            &LexicalDocument::default(),
+            BackAnswers::WhenMatching,
+        )
+        .unwrap();
+        let sides = sides_of_cloze(&content, None);
+
+        // Assert
+
+        for document in [content, sides.front] {
+            assert_eq!(code, children_of(&document.parse().unwrap()["root"])[1]);
+        }
+    }
+
+    #[test]
+    fn sides_of_cloze_escape_saved_apart_from_its_brace_is_undone() {
+        // Arrange
+
+        let text = doc(&[paragraph(&[
+            text("\\"),
+            text("{"),
+            text("\\"),
+            text("{a"),
+            text(" {{b}}"),
+        ])]);
+
+        // Act
+
+        let sides = sides_of_cloze(&text, None);
+
+        // Assert
+
+        assert_eq!("{{a [...]", sides.front.plain_text());
     }
 
     #[test]

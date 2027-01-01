@@ -138,11 +138,20 @@ function $turnHighlightIntoCloze(highlightId: string): boolean {
 			cloze.getAllTextNodes().map(node => node.getKey()),
 		),
 	);
+	// Before escaping, as code is read only once it holds a cloze, and what's beside the braces may join them.
+	const braces = new Set<string>();
+	for (const cloze of clozes) {
+		const [open, close] = ["{{", "}}"].map(text => $createTextNode(text));
+		cloze.insertBefore(open);
+		cloze.insertAfter(close);
+		braces.add(open.getKey()).add(close.getKey());
+	}
 	// Only the highlight is a cloze, so what reads as syntax elsewhere, or in it (`{{Vec::std}}`), is escaped.
 	for (const block of $textBlocks()) {
-		const { text, runs } = $blockText(block);
+		const { text, runs, isRead } = $blockText(block);
+		if (!isRead) continue;
 		for (const { node, start, end } of runs) {
-			if (!$isSyntaxText(node)) continue;
+			if (!$isSyntaxText(node) || braces.has(node.getKey())) continue;
 			const escape = answers.has(node.getKey())
 				? escapeClozeAnswer
 				: escapeClozeText;
@@ -150,11 +159,7 @@ function $turnHighlightIntoCloze(highlightId: string): boolean {
 			if (escaped !== node.getTextContent()) node.setTextContent(escaped);
 		}
 	}
-	for (const cloze of clozes) {
-		cloze.insertBefore($createTextNode("{{"));
-		cloze.insertAfter($createTextNode("}}"));
-		$unwrapMarkNode(cloze);
-	}
+	clozes.forEach($unwrapMarkNode);
 	return clozes.length > 0;
 }
 

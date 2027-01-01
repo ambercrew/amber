@@ -12,6 +12,7 @@ import {
 	ListItemNode,
 	ListNode,
 } from "@lexical/list";
+import { CodeHighlightNode, CodeNode } from "@lexical/code-core";
 import { $createLinkNode, $isLinkNode, LinkNode } from "@lexical/link";
 import {
 	$createParagraphNode,
@@ -60,7 +61,12 @@ function renderToggleable(answerHidden: boolean) {
 			<LexicalComposer
 				initialConfig={{
 					namespace: "cloze-test",
-					nodes: [ClozePartNode, ClozeTokenNode],
+					nodes: [
+						ClozePartNode,
+						ClozeTokenNode,
+						CodeHighlightNode,
+						CodeNode,
+					],
 					onError: error => {
 						throw error;
 					},
@@ -95,6 +101,8 @@ function renderListEditor(answerHidden: boolean): LexicalEditor {
 					nodes: [
 						ClozePartNode,
 						ClozeTokenNode,
+						CodeHighlightNode,
+						CodeNode,
 						ListNode,
 						ListItemNode,
 						HighlightNode,

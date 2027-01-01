@@ -33,7 +33,7 @@ pub enum CardToolError {
     #[error("The chat has no open card")]
     NoCard,
     #[error(
-        "The text must wrap each part to hide, one at least, in {{{{ and }}}}: around code or an equation, never inside one, and within one paragraph or list item"
+        "The text must wrap each part to hide, one at least, in {{{{ and }}}}: around inline code or an equation, never inside one, and within one paragraph, list item or code block"
     )]
     InvalidCloze,
     #[error("Failed to create the card")]

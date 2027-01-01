@@ -310,6 +310,25 @@ mod tests {
     }
 
     #[test]
+    fn plain_text_hiding_clozes_cloze_over_lines_of_code_returns_placeholder_in_its_place() {
+        // Arrange
+
+        let content = r#"{"root":{"children":[{"type":"code","children":[
+            {"type":"code-highlight","text":"a = {{f("},
+            {"type":"linebreak"},
+            {"type":"code-highlight","text":"1)}};"}
+        ]}]}}"#;
+
+        // Act
+
+        let actual = LexicalDocument::from(content).plain_text_hiding_clozes("...");
+
+        // Assert
+
+        assert_eq!("a = ...;", actual);
+    }
+
+    #[test]
     fn plain_text_cloze_syntax_is_hidden_only_when_asked() {
         // Arrange
 

@@ -23,7 +23,7 @@ passage, create one card for each, unless they only make sense recalled together
 #[derive(Deserialize, Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct CreateClozeCardArgs {
     #[schemars(
-        description = "The card's text, with the part to hide wrapped in double curly braces, e.g. \"The capital of France is {{Paris}}.\", or {{Paris::city}} to show a hint in its place"
+        description = "The card's text, with the part to hide wrapped in double curly braces, e.g. \"The capital of France is {{Paris}}.\", or {{Paris::city}} to show a hint in its place. In a code block that holds {{, escape what is the code's own: write {{ as \\{\\{, }} as \\}\\}, two backslashes as four, and :: in a hidden part as \\:\\:"
     )]
     pub text: String,
 }

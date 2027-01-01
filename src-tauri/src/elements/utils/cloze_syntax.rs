@@ -1,10 +1,13 @@
 //! Reading a cloze's `{{answer}}`, `{{answer::hint}}` or Anki's `{{c1::answer::hint}}` in its text. Mirrors
 //! `clozeSyntax.ts` and `clozeText.ts`, so both sides read the same clozes.
 
+use std::ops::Range;
+
 use serde_json::{Value, json};
 
 use crate::elements::utils::lexical_json::{
-    HIGHLIGHT_NODE_TYPE, LINK_NODE_TYPE, children_of, type_of,
+    CODE_BLOCK_NODE_TYPE, CODE_TOKEN_NODE_TYPE, HIGHLIGHT_NODE_TYPE, LINK_NODE_TYPE, children_of,
+    type_of,
 };
 
 const OPEN: [char; 2] = ['{', '{'];
@@ -15,6 +18,22 @@ const OPAQUE: char = '\u{FFFC}';
 /// Lexical's format bit for inline code, whose text the syntax isn't read in.
 const CODE_FORMAT: i64 = 16;
 
+/// What a block holds, as the syntax is read a little differently in code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockKind {
+    Text,
+    Code,
+}
+
+impl BlockKind {
+    pub fn of(block: &Value) -> Self {
+        match type_of(block) {
+            CODE_BLOCK_NODE_TYPE => Self::Code,
+            _ => Self::Text,
+        }
+    }
+}
+
 /// Where a cloze sits in a block's text, counted in characters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClozeMatch {
@@ -24,6 +43,19 @@ pub struct ClozeMatch {
     pub answer_end: usize,
     /// The hint's span, after its `::`, which may still be empty (`is_empty_hint`).
     pub hint: Option<(usize, usize)>,
+}
+
+impl ClozeMatch {
+    /// The same cloze in a longer text, which the one it was found in starts `by` characters into.
+    pub fn moved_by(self, by: usize) -> Self {
+        Self {
+            start: self.start + by,
+            end: self.end + by,
+            answer_start: self.answer_start + by,
+            answer_end: self.answer_end + by,
+            hint: self.hint.map(|(start, end)| (start + by, end + by)),
+        }
+    }
 }
 
 fn find(text: &[char], pattern: [char; 2], from: usize) -> Option<usize> {
@@ -86,6 +118,13 @@ fn escapes(text: &[char]) -> Vec<usize> {
     found
 }
 
+/// Whether a code block's text holds clozes, or braces escaped not to be one. Otherwise its backslashes are all its
+/// own, as in a regex.
+pub fn code_holds_syntax(code: &str) -> bool {
+    code.match_indices('{')
+        .any(|(at, _)| code[at + 1..].trim_start_matches('\\').starts_with('{'))
+}
+
 /// `text` with what's escaped made opaque, as it holds no syntax, keeping every offset.
 fn without_escaped(text: &[char]) -> Vec<char> {
     let mut masked = text.to_vec();
@@ -98,13 +137,23 @@ fn without_escaped(text: &[char]) -> Vec<char> {
 /// `text` with a `\` before each `\` that would escape, and before what `escaped` says must stay text.
 fn escape_where(text: &str, escaped: impl Fn(&[char], usize) -> bool) -> String {
     let chars: Vec<char> = text.chars().collect();
-    let mut result = String::with_capacity(text.len());
-    for (index, &ch) in chars.iter().enumerate() {
+    escape_within(&chars, 0..chars.len(), escaped)
+}
+
+/// As `escape_where`, for the characters in `range` alone, what's around them counting too.
+fn escape_within(
+    chars: &[char],
+    range: Range<usize>,
+    escaped: impl Fn(&[char], usize) -> bool,
+) -> String {
+    let mut result = String::with_capacity(range.len());
+    for index in range {
+        let ch = chars[index];
         let escapes = ch == '\\'
             && chars
                 .get(index + 1)
                 .is_some_and(|next| ESCAPABLE.contains(next));
-        if escapes || escaped(&chars, index) {
+        if escapes || escaped(chars, index) {
             result.push('\\');
         }
         result.push(ch);
@@ -117,18 +166,48 @@ fn doubled(text: &[char], index: usize, ch: char) -> bool {
     text[index] == ch && (index > 0 && text[index - 1] == ch || text.get(index + 1) == Some(&ch))
 }
 
+/// Which sides of a text a cloze is right beside, whose braces the text's own would join.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Beside {
+    pub cloze_before: bool,
+    pub cloze_after: bool,
+}
+
 /// Text around a cloze written from elsewhere, its `{{` and `}}` kept as text (a template's `{{name}}`).
-pub fn escape_cloze_text(text: &str) -> String {
-    escape_where(text, |text, index| {
+pub fn escape_cloze_text(text: &str, beside: Beside) -> String {
+    let before = beside.cloze_before.then_some(CLOSE[1]);
+    let after = beside.cloze_after.then_some(OPEN[0]);
+    let chars: Vec<char> = before
+        .into_iter()
+        .chain(text.chars())
+        .chain(after)
+        .collect();
+    let range = before.iter().len()..chars.len() - after.iter().len();
+    escape_within(&chars, range, |text, index| {
         doubled(text, index, '{') || doubled(text, index, '}')
     })
 }
 
-/// A cloze's answer written from elsewhere: its braces and `::` kept as text, so `{{Vec::std}}` stays whole.
+/// A cloze's answer written from elsewhere: its braces and `::` kept as text, so `{{Vec::std}}` stays whole, and a
+/// `\` at its end, which would escape what closes it.
 pub fn escape_cloze_answer(text: &str) -> String {
-    escape_where(text, |text, index| {
+    let mut escaped = escape_where(text, |text, index| {
         matches!(text[index], '{' | '}') || doubled(text, index, ':')
-    })
+    });
+    if text.ends_with('\\') {
+        escaped.push('\\');
+    }
+    escaped
+}
+
+/// A cloze's hint written from elsewhere: as an answer's text, and so it doesn't join the `::` before it.
+pub fn escape_cloze_hint(text: &str) -> String {
+    let escaped = escape_cloze_answer(text);
+    if escaped.starts_with(':') {
+        format!("\\{escaped}")
+    } else {
+        escaped
+    }
 }
 
 /// `text` without the `\`s escaping, for what doesn't read the syntax, such as Anki.
@@ -156,14 +235,14 @@ fn anki_number(content: &[char]) -> usize {
     if has_number { 3 + digits } else { 0 }
 }
 
-/// The clozes in a block's text, in order and apart.
-pub fn find_clozes(written: &[char]) -> Vec<ClozeMatch> {
+/// The clozes in a block's text, in order and apart. In code a `$` is its own, so no equation is being typed there.
+pub fn find_clozes(written: &[char], kind: BlockKind) -> Vec<ClozeMatch> {
     let masked = without_escaped(written);
     let text = &masked[..];
     let mut matches = Vec::new();
     let mut open = find(text, OPEN, 0);
     while let Some(start) = open {
-        let found = if is_tex_argument(&text[..start]) {
+        let found = if kind == BlockKind::Text && is_tex_argument(&text[..start]) {
             None
         } else {
             cloze_from(text, start)
@@ -175,12 +254,12 @@ pub fn find_clozes(written: &[char]) -> Vec<ClozeMatch> {
 }
 
 /// Whether a `{{` outside `clozes`, found in the same text, opens none: one left open, empty or around another.
-pub fn has_stray_opening(written: &[char], clozes: &[ClozeMatch]) -> bool {
+pub fn has_stray_opening(written: &[char], clozes: &[ClozeMatch], kind: BlockKind) -> bool {
     let text = without_escaped(written);
     let mut open = find(&text, OPEN, 0);
     while let Some(start) = open {
         let cloze = clozes.iter().find(|cloze| cloze.start == start);
-        if cloze.is_none() && !is_tex_argument(&text[..start]) {
+        if cloze.is_none() && (kind == BlockKind::Code || !is_tex_argument(&text[..start])) {
             return true;
         }
         open = find(&text, OPEN, cloze.map_or(start + 1, |cloze| cloze.end));
@@ -229,9 +308,10 @@ pub enum Segment {
     },
 }
 
-/// Plain text, or the editor's marked runs of it (`ClozePartNode`) should any be saved, but not code.
+/// Plain text, a code block's tokens, or the editor's marked runs of them (`ClozePartNode`) should any be saved, but
+/// not inline code.
 pub fn is_readable(node: &Value) -> bool {
-    ["text", "cloze-part"].contains(&type_of(node))
+    ["text", "cloze-part", CODE_TOKEN_NODE_TYPE].contains(&type_of(node))
         && node["format"].as_i64().unwrap_or(0) & CODE_FORMAT == 0
 }
 
@@ -301,7 +381,7 @@ fn in_their_links(pieces: Vec<(Value, Option<&Value>)>) -> Vec<Value> {
 
 /// A block's children with its clozes read: the text around them as it is, and each cloze's answer and hint.
 /// `None` when it has none.
-pub fn read_clozes(children: &[Value]) -> Option<Vec<Segment>> {
+pub fn read_clozes(children: &[Value], kind: BlockKind) -> Option<Vec<Segment>> {
     let mut text = Vec::new();
     let mut runs = Vec::new();
     for leaf in flatten(children, None) {
@@ -309,7 +389,7 @@ pub fn read_clozes(children: &[Value]) -> Option<Vec<Segment>> {
         text.extend(read_as(leaf.node));
         runs.push((leaf, start, text.len()));
     }
-    let matches = find_clozes(&text);
+    let matches = find_clozes(&text, kind);
     if matches.is_empty() {
         return None;
     }
@@ -355,13 +435,13 @@ pub fn read_clozes(children: &[Value]) -> Option<Vec<Segment>> {
 }
 
 /// `text` with each cloze in it as `placeholder`, a line at a time, for a name that doesn't give answers away.
-pub fn hide_clozes_in(text: &str, placeholder: &str) -> String {
+pub fn hide_clozes_in(text: &str, placeholder: &str, kind: BlockKind) -> String {
     text.lines()
         .map(|line| {
             let chars: Vec<char> = line.chars().collect();
             let mut out = String::new();
             let mut at = 0;
-            for found in find_clozes(&chars) {
+            for found in find_clozes(&chars, kind) {
                 out.extend(&chars[at..found.start]);
                 out.push_str(placeholder);
                 at = found.end;
@@ -379,7 +459,7 @@ mod tests {
 
     fn clozes(text: &str) -> Vec<(String, Option<String>)> {
         let chars: Vec<char> = text.chars().collect();
-        find_clozes(&chars)
+        find_clozes(&chars, BlockKind::Text)
             .into_iter()
             .map(|found| {
                 let answer = chars[found.answer_start..found.answer_end].iter().collect();
@@ -446,7 +526,7 @@ mod tests {
 
         // Act
 
-        let escaped_text = escape_cloze_text(text);
+        let escaped_text = escape_cloze_text(text, Beside::default());
         let escaped_answer = escape_cloze_answer(answer);
 
         // Assert
@@ -456,6 +536,22 @@ mod tests {
         assert!(clozes(&escaped_text).is_empty());
         assert_eq!(text, unescape_cloze_text(&escaped_text));
         assert_eq!(answer, unescape_cloze_text(&escaped_answer));
+    }
+
+    #[test]
+    fn find_clozes_after_an_interpolation_in_code_finds_it() {
+        // Arrange
+
+        let text: Vec<char> = "${name}{{suffix}}".chars().collect();
+
+        // Act
+
+        let [in_text, in_code] =
+            [BlockKind::Text, BlockKind::Code].map(|kind| find_clozes(&text, kind).len());
+
+        // Assert
+
+        assert_eq!((0, 1), (in_text, in_code));
     }
 
     #[test]
@@ -469,7 +565,11 @@ mod tests {
 
         let has_stray = |text: &str| {
             let chars: Vec<char> = text.chars().collect();
-            has_stray_opening(&chars, &find_clozes(&chars))
+            has_stray_opening(
+                &chars,
+                &find_clozes(&chars, BlockKind::Text),
+                BlockKind::Text,
+            )
         };
 
         // Assert
@@ -508,7 +608,7 @@ mod tests {
 
         // Act
 
-        let actual = read_clozes(&children).unwrap();
+        let actual = read_clozes(&children, BlockKind::Text).unwrap();
 
         // Assert
 
@@ -537,7 +637,7 @@ mod tests {
 
         // Act
 
-        let actual = read_clozes(&children).unwrap();
+        let actual = read_clozes(&children, BlockKind::Text).unwrap();
 
         // Assert
 
@@ -567,7 +667,7 @@ mod tests {
 
         // Act
 
-        let actual = read_clozes(&children).unwrap();
+        let actual = read_clozes(&children, BlockKind::Text).unwrap();
 
         // Assert
 
@@ -598,7 +698,7 @@ mod tests {
 
             // Act
 
-            let actual = read_clozes(&children).unwrap();
+            let actual = read_clozes(&children, BlockKind::Text).unwrap();
 
             // Assert
 
@@ -621,7 +721,7 @@ mod tests {
 
         // Act
 
-        let actual = hide_clozes_in(text, "...");
+        let actual = hide_clozes_in(text, "...", BlockKind::Text);
 
         // Assert
 

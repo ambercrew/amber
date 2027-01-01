@@ -1,19 +1,28 @@
 import { useEffect, useLayoutEffect } from "react";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $dfs, mergeRegister } from "@lexical/utils";
+import { $isCodeNode, CodeHighlightNode, CodeNode } from "@lexical/code-core";
+import { $dfs, $findMatchingParent, mergeRegister } from "@lexical/utils";
 import {
 	$getSelection,
 	$isElementNode,
 	$isRangeSelection,
 	$isTextNode,
 	BLUR_COMMAND,
+	COMMAND_PRIORITY_CRITICAL,
 	COMMAND_PRIORITY_LOW,
 	type ElementNode,
 	FOCUS_COMMAND,
 	HISTORIC_TAG,
 	HISTORY_MERGE_TAG,
+	INDENT_CONTENT_COMMAND,
+	KEY_ARROW_DOWN_COMMAND,
+	KEY_ARROW_UP_COMMAND,
+	KEY_TAB_COMMAND,
 	type LexicalCommand,
 	type LexicalEditor,
+	MOVE_TO_END,
+	MOVE_TO_START,
+	OUTDENT_CONTENT_COMMAND,
 	type PointType,
 	type RangeSelection,
 	SKIP_DOM_SELECTION_TAG,
@@ -23,7 +32,7 @@ import {
 import { registerClozeHints } from "./clozeHints";
 import { $isClozePartNode, ClozePartNode } from "./ClozePartNode";
 import { $isClozeTokenNode } from "./ClozeTokenNode";
-import { type ClozeMatch, findClozes } from "./clozeSyntax";
+import type { ClozeMatch } from "./clozeSyntax";
 import {
 	$blockOf,
 	$blockText,
@@ -31,6 +40,7 @@ import {
 	$offsetIn,
 	$textBlocks,
 	$tokenizeClozes,
+	$unmarkCode,
 } from "./clozeText";
 
 const isFocused = (editor: LexicalEditor) =>
@@ -66,7 +76,7 @@ function $selectedClozes(selection: RangeSelection): {
 		(a, b) => a - b,
 	);
 	// A caret touches the cloze it's inside; a selection, any it overlaps.
-	const clozes = findClozes($blockText(block).text).filter(match =>
+	const clozes = $blockText(block).clozes.filter(match =>
 		from === to
 			? match.start < from && match.end > from
 			: match.start < to && match.end > from,
@@ -84,8 +94,7 @@ function setClozeAttributes(editor: LexicalEditor) {
 				? $selectedClozes(selection)
 				: null;
 		for (const block of $textBlocks()) {
-			const { text, runs } = $blockText(block);
-			const matches = findClozes(text);
+			const { runs, clozes: matches } = $blockText(block);
 			const editingHere = editing?.block.is(block) ? editing : null;
 			const unfolded = new Set(
 				editingHere?.clozes.map(match => match.start) ?? [],
@@ -119,7 +128,51 @@ function setClozeAttributes(editor: LexicalEditor) {
 /** Turns the text's clozes into what they are now, tokens while asked and text else, by marking them changed. */
 function $convertAll() {
 	for (const { node } of $dfs())
-		if ($isTextNode(node) || $isClozeTokenNode(node)) node.markDirty();
+		if (
+			$isCodeNode(node) ||
+			$isClozeTokenNode(node) ||
+			($isTextNode(node) && !$isCodeNode($blockOf(node)))
+		)
+			node.markDirty();
+}
+
+/** The selected code blocks that hold clozes. */
+function $selectedClozeCode(): CodeNode[] {
+	const selection = $getSelection();
+	if (!$isRangeSelection(selection)) return [];
+	const blocks = [selection.anchor, selection.focus].map(point =>
+		$findMatchingParent(point.getNode(), $isCodeNode),
+	);
+	return [...new Set(blocks)].filter(
+		(block): block is CodeNode =>
+			block !== null &&
+			$blockText(block).runs.some(
+				({ node }) => $isClozePartNode(node) || $isClozeTokenNode(node),
+			),
+	);
+}
+
+/** Lexical's keys for code know only code tokens, so a cloze would make them fail or stop at it. */
+function registerCodeKeys(editor: LexicalEditor) {
+	const $unmark = () => {
+		$selectedClozeCode().forEach($unmarkCode);
+		return false;
+	};
+	const $unmarkToShift = (event: KeyboardEvent) =>
+		event.altKey ? $unmark() : false;
+	// Taken without preventing it, so the browser moves the caret.
+	const $leaveToBrowser = () => $selectedClozeCode().length > 0;
+	const on = <T>(command: LexicalCommand<T>, $run: (payload: T) => boolean) =>
+		editor.registerCommand(command, $run, COMMAND_PRIORITY_CRITICAL);
+	return mergeRegister(
+		on(KEY_TAB_COMMAND, $unmark),
+		on(INDENT_CONTENT_COMMAND, $unmark),
+		on(OUTDENT_CONTENT_COMMAND, $unmark),
+		on(KEY_ARROW_UP_COMMAND, $unmarkToShift),
+		on(KEY_ARROW_DOWN_COMMAND, $unmarkToShift),
+		on(MOVE_TO_START, $leaveToBrowser),
+		on(MOVE_TO_END, $leaveToBrowser),
+	);
 }
 
 /**
@@ -141,17 +194,23 @@ export function ClozeSyntaxPlugin({ answerHidden }: { answerHidden: boolean }) {
 				],
 			});
 		// Marks a block's syntax again whenever its text changes.
-		const $mark = (node: TextNode) => {
+		const $markBlock = (block: ElementNode) => {
 			// A composition would break if its text were replaced; it marks the text again when it ends.
 			if (editor.isComposing()) return;
-			const block = $blockOf(node);
-			if (!block) return;
 			if (answerHidden) $tokenizeClozes(block);
-			if (node.isAttached()) $markClozes(block);
+			if (block.isAttached()) $markClozes(block);
+		};
+		const $mark = (node: TextNode) => {
+			const block = $blockOf(node);
+			// Code is many tokens, so it's marked once for all of them, by its own transform.
+			if ($isCodeNode(block)) block.markDirty();
+			else if (block) $markBlock(block);
 		};
 		convert();
 		return mergeRegister(
 			editor.registerNodeTransform(TextNode, $mark),
+			editor.registerNodeTransform(CodeHighlightNode, $mark),
+			editor.registerNodeTransform(CodeNode, $markBlock),
 			editor.registerNodeTransform(ClozePartNode, $mark),
 			// Undoing past showing the answer brings back the other form, and runs no transforms.
 			editor.registerUpdateListener(({ tags }) => {
@@ -178,6 +237,8 @@ export function ClozeSyntaxPlugin({ answerHidden }: { answerHidden: boolean }) {
 			markOn(BLUR_COMMAND),
 		);
 	}, [editor]);
+
+	useEffect(() => registerCodeKeys(editor), [editor]);
 
 	useEffect(
 		() => (answerHidden ? registerClozeHints(editor) : undefined),

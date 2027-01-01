@@ -224,6 +224,65 @@ describe("useHighlightCreatedHandler", () => {
 		).toEqual([String.raw`\{\{Vec\:\:std\}\}`]);
 	});
 
+	it.each([
+		[
+			"its braces",
+			"style={{ a: ",
+			"1",
+			" }}",
+			String.raw`style=\{\{ a: {{1}} \}\}`,
+		],
+		[
+			"an interpolation before it",
+			"$" + "{name}",
+			"suffix",
+			"`",
+			"$" + "{name}{{suffix}}`",
+		],
+		["a brace beside it", "{", "a", "}", String.raw`\{{{a}}\}`],
+		[
+			"backslashes",
+			String.raw`"\\d" + `,
+			"a",
+			"",
+			String.raw`"\\\d" + {{a}}`,
+		],
+	])(
+		"Should keep the code's own syntax as text when a cloze is made in a code block with %s",
+		(_, before, answer, after, expected) => {
+			// Arrange
+
+			const handleHighlightCreated = renderHandler();
+			const code = [
+				text(before),
+				highlight("new-id", "blue", [text(answer)]),
+				...(after ? [text(after)] : []),
+			];
+
+			// Act
+
+			handleHighlightCreated({
+				id: "new-id",
+				selectionNodes: [text(answer)],
+				fullNodes: [{ type: "code", version: 1, children: code }],
+				color: "blue",
+				endBlockIndex: 0,
+			});
+
+			// Assert
+
+			const written = collectText(
+				clozeTextOf(vi.mocked(createCardAction).mock.calls[0][0]),
+			);
+			expect(written).toBe(expected);
+			expect(
+				findClozes(written, true).map(match =>
+					written.slice(match.answerStart, match.answerEnd),
+				),
+			).toEqual([answer]);
+		},
+	);
+
 	it("Should strip every other highlight from the cloze's text when there is more than one", () => {
 		// Arrange
 

@@ -1,4 +1,4 @@
-//! Where in Markdown a cloze can be: in one block of text, outside code and equations.
+//! Where in Markdown a cloze can be: in one block of text or code, outside code spans and equations.
 
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -60,19 +60,29 @@ pub fn mask_equations(markdown: &str) -> String {
 
 /// Where each block of text (a paragraph, a list item's too, a heading, a table cell) is, in characters.
 pub fn text_blocks(markdown: &str) -> Vec<Range<usize>> {
-    let Ok(root) = to_mdast(markdown, &ParseOptions::gfm()) else {
-        return Vec::new();
-    };
-    let chars_to = |byte: usize| markdown[..byte].chars().count();
-    ranges_of(&root, &|node| {
+    char_ranges_of(markdown, &|node| {
         matches!(
             node,
             Node::Paragraph(_) | Node::Heading(_) | Node::TableCell(_) | Node::Html(_)
         )
     })
-    .into_iter()
-    .map(|range| chars_to(range.start)..chars_to(range.end))
-    .collect()
+}
+
+/// Where each code block is, in characters, its fences included.
+pub fn code_blocks(markdown: &str) -> Vec<Range<usize>> {
+    char_ranges_of(markdown, &|node| matches!(node, Node::Code(_)))
+}
+
+/// The characters of the outermost nodes that are `wanted`.
+fn char_ranges_of(markdown: &str, wanted: &impl Fn(&Node) -> bool) -> Vec<Range<usize>> {
+    let Ok(root) = to_mdast(markdown, &ParseOptions::gfm()) else {
+        return Vec::new();
+    };
+    let chars_to = |byte: usize| markdown[..byte].chars().count();
+    ranges_of(&root, wanted)
+        .into_iter()
+        .map(|range| chars_to(range.start)..chars_to(range.end))
+        .collect()
 }
 
 /// The bytes of the outermost nodes that are `wanted`.

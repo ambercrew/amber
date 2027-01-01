@@ -215,6 +215,7 @@ pub(super) fn text_of(node: &Value) -> String {
     match type_of(node) {
         CLOZE_HIDDEN_NODE_TYPE => text("hiddenText"),
         "equation" => format!("${}$", text("equation")),
+        "linebreak" => "\n".into(),
         _ if node["text"].is_string() => text("text"),
         _ => children_of(node).iter().map(text_of).collect(),
     }

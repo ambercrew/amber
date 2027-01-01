@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::elements::utils::cloze_answers::BackAnswers;
-use crate::elements::utils::cloze_sides::{cloze_from_sides, sides_of_cloze};
+use crate::elements::utils::cloze_sides::{cloze_from_sides, cloze_from_text, sides_of_cloze};
 use crate::elements::utils::occlusion_sides::{occlusion_from_sides, sides_of_occlusion};
 use crate::elements::value_objects::card_sides::CardSides;
 use crate::elements::value_objects::card_type::CardType;
@@ -85,7 +85,7 @@ impl CardContent {
             CardType::Cloze => match Self::from_sides(sides) {
                 // Nothing is hidden yet.
                 Self::Basic { front, back } => Self::Cloze {
-                    text: front,
+                    text: cloze_from_text(&front),
                     extra: Some(back),
                 }
                 .normalized(),
@@ -163,6 +163,29 @@ mod tests {
         };
         assert_eq!(expected, actual);
         assert_eq!(basic, actual.into_type(CardType::Basic));
+    }
+
+    #[test]
+    fn into_type_basic_with_braces_in_code_to_cloze_hides_none_and_reads_back() {
+        // Arrange
+
+        let code = r#"{"root":{"children":[{"type":"code","children":[{"type":"text","text":"{{ a }} \\\\d"}]}]}}"#;
+        let basic = CardContent::basic(code, document("A"));
+
+        // Act
+
+        let cloze = basic.into_type(CardType::Cloze);
+
+        // Assert
+
+        let CardContent::Cloze { text, .. } = &cloze else {
+            panic!("not a cloze");
+        };
+        assert_eq!(r"\{\{ a \}\} \\\d", text.plain_text());
+        let CardContent::Basic { front, .. } = cloze.into_type(CardType::Basic) else {
+            panic!("not basic");
+        };
+        assert_eq!(r"{{ a }} \\d", front.plain_text());
     }
 
     #[test]
