@@ -1,5 +1,10 @@
 import { ActionIcon, Box } from "@mantine/core";
-import { Range, useVirtualizer } from "@tanstack/react-virtual";
+import {
+	observeElementOffset,
+	Range,
+	useVirtualizer,
+	Virtualizer,
+} from "@tanstack/react-virtual";
 import { KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import AppTooltip from "../../../components/AppTooltip/AppTooltip";
 import { LatestMessagesIcon } from "../../../config/icons";
@@ -16,6 +21,22 @@ const FOLLOW_DISTANCE = 70;
 
 function messageId(message: DisplayMessage) {
 	return message.id;
+}
+
+/**
+ * Opens the chat at its end, so the messages there are the first to mount. Says where that is, as one that fits never
+ * scrolls, which is all the virtualizer listens for.
+ */
+function observeOffsetFromEnd(
+	virtualizer: Virtualizer<HTMLDivElement, Element>,
+	onOffset: (offset: number, isScrolling: boolean) => void,
+) {
+	const viewport = virtualizer.scrollElement;
+	if (viewport) {
+		viewport.scrollTop = viewport.scrollHeight;
+		onOffset(viewport.scrollTop, false);
+	}
+	return observeElementOffset(virtualizer, onOffset);
 }
 
 /** Whether a key pressed in the chat scrolls it up, rather than being typed in a field or used by a menu. */
@@ -80,8 +101,7 @@ function ChatMessageList({
 		anchorTo: "end",
 		followOnAppend: true,
 		scrollEndThreshold: isFollowing ? FOLLOW_DISTANCE : 0,
-		// The browser stops at the end, so its messages are the first to mount.
-		initialOffset: Number.MAX_SAFE_INTEGER,
+		observeElementOffset: observeOffsetFromEnd,
 	});
 
 	const { scrollToEnd } = virtualizer;

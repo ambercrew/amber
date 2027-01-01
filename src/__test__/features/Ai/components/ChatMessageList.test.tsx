@@ -1,5 +1,5 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { Range } from "@tanstack/react-virtual";
+import { Range, Virtualizer } from "@tanstack/react-virtual";
 import ChatMessageList from "../../../../features/Ai/components/ChatMessageList";
 import { DisplayMessage } from "../../../../features/Ai/utils/buildDisplayMessages";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders";
@@ -11,17 +11,29 @@ const visible = vi.hoisted(() => ({
 	scrollEndThreshold: 0,
 }));
 
+type ObserveOffset = (
+	virtualizer: Virtualizer<HTMLElement, Element>,
+	onOffset: (offset: number, isScrolling: boolean) => void,
+) => void;
+
+const observed = vi.hoisted(() => ({
+	observeElementOffset: undefined as ObserveOffset | undefined,
+}));
+
 vi.mock("@tanstack/react-virtual", async importOriginal => ({
 	...(await importOriginal<typeof import("@tanstack/react-virtual")>()),
 	useVirtualizer: ({
 		count,
 		rangeExtractor,
 		scrollEndThreshold,
+		observeElementOffset,
 	}: {
 		count: number;
 		rangeExtractor: (range: Range) => number[];
 		scrollEndThreshold: number;
+		observeElementOffset: ObserveOffset;
 	}) => {
+		observed.observeElementOffset = observeElementOffset;
 		visible.scrollEndThreshold = scrollEndThreshold;
 		return {
 			getVirtualItems: () =>
@@ -105,6 +117,51 @@ describe("ChatMessageList", () => {
 		expect(queryByText("message 1")).not.toBeInTheDocument();
 		expect(queryByText("The approved card")).not.toBeInTheDocument();
 	});
+
+	it.each([
+		["at its end when it's long", 1000, 800],
+		["at its start when it fits", 200, 0],
+	])(
+		"Should say without being scrolled that the chat opened %s",
+		(_, scrollHeight, expected) => {
+			// Arrange
+
+			showOnly(0);
+			renderWithProviders(
+				<ChatMessageList messages={[makeMessage("1")]} />,
+			);
+			let scrollTop = 0;
+			const viewport = Object.defineProperties(
+				document.createElement("div"),
+				{
+					scrollHeight: { value: scrollHeight },
+					// Stops at the end, as in a browser.
+					scrollTop: {
+						get: () => scrollTop,
+						set: (top: number) => {
+							scrollTop = Math.min(top, scrollHeight - 200);
+						},
+					},
+				},
+			);
+			const onOffset = vi.fn();
+
+			// Act
+
+			observed.observeElementOffset?.(
+				{
+					scrollElement: viewport,
+					targetWindow: window,
+					options: {},
+				} as unknown as Virtualizer<HTMLElement, Element>,
+				onOffset,
+			);
+
+			// Assert
+
+			expect(onOffset).toHaveBeenCalledExactlyOnceWith(expected, false);
+		},
+	);
 
 	it("Should keep what's written on a card awaiting approval when it's scrolled away", () => {
 		// Arrange
