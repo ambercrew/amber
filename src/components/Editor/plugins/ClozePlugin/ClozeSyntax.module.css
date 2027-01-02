@@ -37,8 +37,14 @@ code[data-in-cloze] {
 	padding: 0;
 	border-radius: 0;
 	color: var(--cloze-color);
+	font-family: inherit;
 	font-size: inherit;
 	line-height: inherit;
+}
+
+/* Only the text inside is monospace: a tint is as tall as its own element's font, so the code's would leave a step. */
+code[data-in-cloze] > * {
+	font-family: var(--mantine-font-family-monospace);
 }
 
 .cloze-open {
